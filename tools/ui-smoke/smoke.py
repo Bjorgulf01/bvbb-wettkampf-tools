@@ -465,6 +465,7 @@ def run(p, bname, first):
     hdr = s.headers()
     check(f"{bname} K2: coach – Tabelle ohne Kontaktspalten", not any(h in hdr for h in ["E-Mail 1", "Telefon Spieler", "SpoMed", "Schule/Klasse/Lehrer"]), hdr)
     check(f"{bname} K2: coach – Ampel sichtbar", "SpoMed (Ampel)" in hdr, hdr)
+    check(f"{bname} K23: coach – Spalte „nuLiga-ID“ sichtbar", "nuLiga-ID" in hdr, hdr)
     pg = s.page
     check(f"{bname} K2: coach – keine Bearbeiten/Import/Datenprüfung/Neu",
           all(pg.get_by_role("button", name=n).count() == 0 for n in ["Bearbeiten", "Import", "Datenprüfung", "Neuer Spieler"]))
@@ -492,6 +493,7 @@ def run(p, bname, first):
     s = Session(browser, bname, "Bert Basis")
     s.open_roster()
     check(f"{bname} K3: basis – nur Grunddaten", s.headers() == ["Name", "Vorname", "Verein", "Kürzel"], s.headers())
+    check(f"{bname} K23: basis – keine Spalte „nuLiga-ID“", "nuLiga-ID" not in s.headers(), s.headers())
     check(f"{bname} F7: basis – Filter nur Suche und Verein", s.filter_labels() == ["search", "club_name"], s.filter_labels())
     s.close("basis")
 
@@ -499,6 +501,9 @@ def run(p, bname, first):
     s = Session(browser, bname, "Karl Kaderpflege")
     rows = s.open_roster()
     pg = s.page
+    hdr = s.headers()
+    check(f"{bname} K23: kaderpflege – Spalte „nuLiga-ID“ direkt nach „Nummer“",
+          "Nummer" in hdr and hdr[hdr.index("Nummer") + 1:hdr.index("Nummer") + 2] == ["nuLiga-ID"], hdr)
     total = len(rows)
     flt = pg.locator(".filters")
     flt.locator('label[data-filter="ak"] select').select_option("U13")

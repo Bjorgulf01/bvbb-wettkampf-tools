@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace App\Api;
 
 use App\Auth\AuthGuard;
+use App\Auth\User;
 use App\Domain\AgeClass;
 use App\Domain\BirthYear;
 use App\Domain\HealthStatus;
@@ -21,6 +22,7 @@ use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
 use PDO;
+use PDOException;
 use Throwable;
 
 /**
@@ -132,13 +134,31 @@ final class PlayersController
         $data['club_name'] ??= '';
         $user = $this->guard->currentUser();
 
-        $id = $this->transaction(function () use ($data, $user): int {
-            $data['club_id'] = $this->clubs->directory()->lookup($data['club_name'])['club_id'];
-            $id = $this->players->create($data);
-            $this->audit->log($user?->id, 'create', 'player', $id, 'fields: ' . implode(', ', array_keys($data)));
-            return $id;
-        });
+        try {
+            $id = $this->transaction(function () use ($data, $user): int {
+                $data['club_id'] = $this->clubs->directory()->lookup($data['club_name'])['club_id'];
+                $id = $this->players->create($data);
+                $this->audit->log($user?->id, 'create', 'player', $id, 'fields: ' . implode(', ', array_keys($data)));
+                return $id;
+            });
+        } catch (PDOException $e) {
+            return self::duplicateNuligaId($e) ?? throw $e;
+        }
         return Response::json(['id' => $id], 201);
+    }
+
+    /**
+     * Übersetzt den Verstoß gegen die eindeutige nuLiga-ID in 422. Die Datenbank entscheidet,
+     * damit auch zwei gleichzeitige Anfragen mit derselben Nummer sicher abgewiesen werden.
+     */
+    private static function duplicateNuligaId(PDOException $e): ?Response
+    {
+        $info = $e->errorInfo ?? [];
+        if (($info[0] ?? null) === '23000' && ($info[1] ?? null) === 1062
+            && str_contains((string) ($info[2] ?? ''), 'uq_players_nuliga_id')) {
+            return Response::json(['error' => 'invalid', 'fields' => ['nuliga_id'], 'reason' => 'duplicate'], 422);
+        }
+        return null;
     }
 
     private function update(Request $r, array $params): Response
@@ -160,7 +180,21 @@ final class PlayersController
         }
         $user = $this->guard->currentUser();
 
-        $result = $this->transaction(function () use ($id, $data, $user): array {
+        try {
+            $result = $this->updateInTransaction($id, $data, $user);
+        } catch (PDOException $e) {
+            return self::duplicateNuligaId($e) ?? throw $e;
+        }
+        if (isset($result['invalid'])) {
+            return Response::json(['error' => 'invalid', 'fields' => $result['invalid']], 422);
+        }
+        return Response::json(['id' => $id, 'changed' => $result['changed']]);
+    }
+
+    /** @return array{invalid?: list<string>, changed?: list<string>} */
+    private function updateInTransaction(int $id, array $data, ?User $user): array
+    {
+        return $this->transaction(function () use ($id, $data, $user): array {
             // Jahrgang und Geburtstag abgleichen, mit dem gespeicherten Geburtstag als Grundlage.
             $stored = $this->players->find($id, ['birth_date'])['birth_date'] ?? null;
             ['changes' => $data, 'invalid' => $invalid] = BirthYear::reconcile($data, $stored);
@@ -177,10 +211,6 @@ final class PlayersController
             }
             return ['changed' => $changed];
         });
-        if (isset($result['invalid'])) {
-            return Response::json(['error' => 'invalid', 'fields' => $result['invalid']], 422);
-        }
-        return Response::json(['id' => $id, 'changed' => $result['changed']]);
     }
 
     private function issues(Request $r, array $params): Response

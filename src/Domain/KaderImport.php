@@ -14,8 +14,8 @@ final class KaderImport
     /** Größte Excel-Seriennummer, die als Geburtsdatum gedeutet wird (31.12.2099). */
     private const MAX_SERIAL = 73050;
 
-    /** Felder, die der Import nicht mehr übernimmt (AK aus der Liste: Spalte bleibt in der Datenbank). */
-    private const NOT_IMPORTED = ['list_ak'];
+    /** Felder, die der Import nicht übernimmt: AK aus der Liste (Spalte bleibt in der Datenbank), nuLiga-ID (nur von Hand). */
+    private const NOT_IMPORTED = ['list_ak', 'nuliga_id'];
 
     /**
      * @param array<string, mixed> $row

@@ -35,7 +35,7 @@ const HEADERS = [
 ];
 
 const LABELS = {
-  list_no: 'Nummer', last_name: 'Name', first_name: 'Vorname', ak: 'AK', gender: 'm/w',
+  list_no: 'Nummer', nuliga_id: 'nuLiga-ID', last_name: 'Name', first_name: 'Vorname', ak: 'AK', gender: 'm/w',
   roster_status: 'Kaderstatus', active: 'Status', club_name: 'Verein', club_short: 'Kürzel', state: 'Bundesland',
   birth_year: 'Jahrgang', birth_date: 'Geburtstag', trainer_info: 'Trainer Mail/Verein', school: 'Schule/Klasse/Lehrer',
   school_contact: 'Kontakt Schulbefreiungen', training_site: 'Trainingsort', sportmed_status: 'SpoMed (Ampel)',
@@ -45,7 +45,7 @@ const LABELS = {
 };
 
 /** Anzeigereihenfolge wie in der Kaderliste. Felder, die hier fehlen, kommen ans Ende. */
-const ORDER = ['list_no', 'last_name', 'first_name', 'ak', 'gender', 'roster_status', 'active',
+const ORDER = ['list_no', 'nuliga_id', 'last_name', 'first_name', 'ak', 'gender', 'roster_status', 'active',
   'club_name', 'club_short', 'state', 'birth_year', 'birth_date', 'trainer_info', 'school', 'school_contact',
   'training_site', 'sportmed_status', 'sportmed_note', 'antidoping_status', 'antidoping_note', 'email1', 'email2',
   'phone_player', 'phone_mother', 'phone_father', 'shirt_size'];
@@ -289,7 +289,7 @@ class PlayersView {
       } catch (e) {
         for (const f of (e.body && e.body.fields) || []) {
           const l = form.querySelector(`label[data-field="${CSS.escape(f)}"]`);
-          if (l) { l.classList.add('bad'); l.querySelector('.fe').textContent = 'ungültig'; }
+          if (l) { l.classList.add('bad'); l.querySelector('.fe').textContent = e.body.reason === 'duplicate' ? 'schon vergeben' : 'ungültig'; }
         }
         msg.textContent = errorText(e);
         msg.hidden = false;
@@ -516,6 +516,7 @@ function inputFor(key, v) {
   if (key === 'roster_status') return select(['', ...ROSTER_STATUS_ORDER], v);
   if (key === 'birth_date') return el('input', { type: 'date', value: v || '' });
   if (key === 'list_no' || key === 'birth_year') return el('input', { type: 'text', inputmode: 'numeric', value: v ?? '' });
+  if (key === 'nuliga_id') return el('input', { type: 'text', placeholder: '08-000000', maxlength: '9', value: v ?? '' });
   if (LONG.includes(key)) return el('textarea', { rows: '3', maxlength: HEALTH_NOTES.includes(key) ? '200' : null, value: v ?? '' });
   return el('input', { type: key.startsWith('email') ? 'email' : 'text', value: v ?? '' });
 }

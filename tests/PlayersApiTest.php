@@ -78,7 +78,7 @@ $get = static fn(Router $router, string $path, array $query = []): Response =>
     $router->dispatch(new Request('GET', $path, $query));
 
 $basicKeys = ['id', 'last_name', 'first_name', 'club_name', 'club_short'];
-$rosterKeys = ['list_no', 'gender', 'birth_year', 'roster_status', 'active', 'training_site', 'state'];
+$rosterKeys = ['list_no', 'nuliga_id', 'gender', 'birth_year', 'roster_status', 'active', 'training_site', 'state'];
 $lightKeys = ['sportmed_status', 'antidoping_status'];
 $privateKeys = ['birth_date', 'trainer_info', 'school', 'school_contact', 'sportmed_note', 'antidoping_note',
     'email1', 'email2', 'phone_player', 'phone_mother', 'phone_father', 'shirt_size'];
@@ -419,5 +419,54 @@ return [
         assertSame(null, $row['email1']);
         assertSame(200, $send($router, $token, 'PUT', '/api/players/3', ['school' => 'Grundschule am See'])->status);
         assertSame('Grundschule am See', $env->pdo->query('SELECT school FROM player_private WHERE player_id = 3')->fetchColumn());
+    },
+    'nuLiga-ID: kaderpflege setzt sie, trainer sieht sie, basis nicht' => function () use ($setup, $send, $get): void {
+        $env = $setup();
+        [$router, $token] = $env->as('kaderpflege');
+        $res = $send($router, $token, 'PUT', '/api/players/1', ['nuliga_id' => '08-000123']);
+        assertSame(200, $res->status);
+        assertSame(['nuliga_id'], $res->body['changed']);
+        assertSame('08-000123', $get($router, '/api/players/1')->body['player']['nuliga_id']);
+        [$coach] = $env->as('trainer');
+        assertSame('08-000123', array_column($get($coach, '/api/players')->body['players'], null, 'id')[1]['nuliga_id']);
+        [$basic] = $env->as('basis');
+        assertTrue(!array_key_exists('nuliga_id', $get($basic, '/api/players')->body['players'][0]), 'basis sieht keine nuLiga-ID');
+    },
+    'nuLiga-ID: trainer darf sie nicht schreiben' => function () use ($setup, $send): void {
+        $env = $setup();
+        [$router, $token] = $env->as('trainer');
+        $res = $send($router, $token, 'PUT', '/api/players/1', ['nuliga_id' => '08-000123']);
+        assertSame(403, $res->status);
+        assertSame(['nuliga_id'], $res->body['fields']);
+        assertSame(null, $env->pdo->query('SELECT nuliga_id FROM players WHERE id = 1')->fetchColumn());
+    },
+    'nuLiga-ID: Format 08- und sechs Ziffern, Rand wird gekürzt' => function () use ($setup, $send): void {
+        $env = $setup();
+        [$router, $token] = $env->as('kaderpflege');
+        foreach (['08-00123', '18-000123', '08-0001234', '080001234', 'ab-000123', "08-000\u{0661}23"] as $bad) {
+            $res = $send($router, $token, 'PUT', '/api/players/1', ['nuliga_id' => $bad]);
+            assertSame(422, $res->status, $bad);
+            assertSame(['nuliga_id'], $res->body['fields'], $bad);
+        }
+        assertSame(422, $send($router, $token, 'PUT', '/api/players/1', ['nuliga_id' => 8000123])->status, 'Zahl statt Text');
+        assertSame(200, $send($router, $token, 'PUT', '/api/players/1', ['nuliga_id' => "\u{00A0}08-000123 "])->status);
+        assertSame('08-000123', $env->pdo->query('SELECT nuliga_id FROM players WHERE id = 1')->fetchColumn());
+    },
+    'nuLiga-ID: doppelt ergibt 422 duplicate, leer mehrfach möglich' => function () use ($setup, $send): void {
+        $env = $setup();
+        [$router, $token] = $env->as('kaderpflege');
+        assertSame(200, $send($router, $token, 'PUT', '/api/players/1', ['nuliga_id' => '08-000123'])->status);
+        $res = $send($router, $token, 'PUT', '/api/players/2', ['nuliga_id' => '08-000123', 'training_site' => 'LLZ']);
+        assertSame(422, $res->status);
+        assertSame(['error' => 'invalid', 'fields' => ['nuliga_id'], 'reason' => 'duplicate'], $res->body);
+        assertSame('BSP', $env->pdo->query('SELECT training_site FROM players WHERE id = 2')->fetchColumn(), 'nichts gespeichert');
+        $res = $send($router, $token, 'POST', '/api/players', ['last_name' => 'Muster', 'first_name' => 'Mia', 'nuliga_id' => '08-000123']);
+        assertSame(422, $res->status, 'auch beim Anlegen');
+        assertSame('duplicate', $res->body['reason']);
+        assertSame(0, (int) $env->pdo->query("SELECT COUNT(*) FROM players WHERE first_name = 'Mia'")->fetchColumn());
+        assertSame(0, (int) $env->pdo->query("SELECT COUNT(*) FROM audit_log WHERE action = 'create'")->fetchColumn(), 'kein Protokoll');
+        assertSame(200, $send($router, $token, 'PUT', '/api/players/1', ['nuliga_id' => ''])->status);
+        assertSame(200, $send($router, $token, 'PUT', '/api/players/2', ['nuliga_id' => ''])->status);
+        assertSame(0, (int) $env->pdo->query('SELECT COUNT(*) FROM players WHERE nuliga_id IS NOT NULL')->fetchColumn());
     },
 ];
