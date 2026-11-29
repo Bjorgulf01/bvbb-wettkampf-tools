@@ -15,7 +15,9 @@ Geplant und spezifiziert wird im Claude-Projekt „BVBB-Wettkampf-Tools“, geba
 | `superpowers/specs/2026-11-24-kaderliste-anpassungen-design.md` | `claude/design-kaderliste-anpassungen.md` |
 | `superpowers/plans/2026-11-24-kaderliste-anpassungen.md` | `claude/umsetzungsplan-kaderliste-anpassungen.md` |
 | `superpowers/specs/2026-11-26-vereinsimport-design.md` | `beispieldaten/README.md`, Abschnitt `nuliga/vereine-stammdaten-2026-11-26.csv` („Besonderheiten für den Import“, „Geklärt am 26.11.2026“), dazu „Festlegungen“ aus dem Plan |
-| `superpowers/plans/2026-11-26-vereinsimport.md` | `claude/umsetzungsplan-vereinsimport.md` (Name im Projekt noch zu bestätigen) |
+| `superpowers/plans/2026-11-26-vereinsimport.md` | `claude/umsetzungsplan-9b-vereinsimport.md` |
+| `superpowers/specs/2026-11-29-turnierabrechnung-design.md` | `claude/design-turnierabrechnung-etappe-2.md` (freigegeben am 29.11.2026) |
+| `superpowers/plans/2026-11-29-turnierabrechnung-2a.md` | `claude/umsetzungsplan-turnierabrechnung-2a.md` |
 
 Kommt im Projekt ein Dokument dazu, kommt hier eine Zeile dazu. Steht ein Projektdokument nicht in dieser Tabelle, fehlt es im Repository.
 
