@@ -1,10 +1,12 @@
 # Turnierabrechnung (Etappe 2) – Design
 
-Stand: 29.11.2026, Brainstorming mit Torsten, **zur Freigabe** (ergänzt um das netXP-Format aus Torstens Beispieldatei; Task 9b ist seit 29.11.2026 erledigt)
+Stand: 29.11.2026, Brainstorming mit Torsten, **von Torsten freigegeben am 29.11.2026** (mit dem netXP-Format aus Torstens Beispieldatei; Task 9b ist seit 29.11.2026 erledigt)
 
 Kennzeichnung: **[Du]** = so von Torsten gesagt oder bestätigt. **[meine Festlegung]** = von Claude entschieden, damit die Umsetzung planbar ist. Bitte beim Lesen prüfen, die Liste steht am Ende noch einmal.
 
 Grundlage: Prototyp „Wettkampf-Tools“ v1.5.1 (Artefakt), `entwurf.md` Abschnitte 7.3 und 11, `claude/ideenliste.md`, `STATUS.md` (Stand Etappe 1), Beispieldatei für den netXP-Import (nur der Aufbau übernommen, die Datei enthält echte Namen und liegt nicht im Projekt).
+
+Umsetzungspläne: Stufe 2a in `claude/umsetzungsplan-turnierabrechnung-2a.md`. 2b und 2c folgen.
 
 ## 1. Worum es geht und warum
 
@@ -52,7 +54,7 @@ Erfolg heißt: Ein Turnier lässt sich ohne Excel von der Planung bis zum geprü
 - Technik wie Etappe 1: PHP 8.4, MariaDB, Oberfläche ohne Framework (`public/js/…`, Aufbau nur über Textknoten), Schnittstelle unter `/api/`, Rechte über `Permissions` und `role_permissions`, Protokoll über `AuditRepo`. Kein Zeitplan (cron) auf dem Webspace vorausgesetzt.
 - Alles rechnet in Kalenderjahren. Beträge werden gespeichert, Summen, Aufteilung und Erstattung immer berechnet (Projektregel).
 - Die echte Anmeldung ist bisher vertagt (`STATUS.md`). Entwickelt und getestet wird mit der Testanmeldung auf `staging`. **Vor dem Echtbetrieb von Etappe 2 muss die echte Anmeldung (vermutlich über DiGS) stehen**, weil Betreuer selbst eintragen.
-- Die netXP-Datei braucht die Vereinsnummer (`clubs.member_no`). Sie kommt aus Task 9b (Vereinsimport), der laut Torsten seit 29.11.2026 erledigt ist. Beim Plan für 2c prüfen, wie `member_no` für neu angelegte Vereine gepflegt wird.
+- Die netXP-Datei braucht die Vereinsnummer (`clubs.member_no`). Sie kommt aus Task 9b (Vereinsimport), der laut Torsten seit 29.11.2026 erledigt ist. Beim Plan für 2c prüfen, wie `member_no` für neu angelegte Vereine gepflegt wird (heute setzt sie nur der Import).
 - Testdaten sind erfunden. Das Beispiel Friedrichsdorf aus dem Prototyp dient als Abnahmefall.
 
 ## 6. Wege (Approaches)
@@ -186,13 +188,13 @@ Automatischer Wechsel auf „In Abrechnung“, Bestätigen je Betreuer, automati
 - Die Kachel „Turniere“ auf der Startseite (heute gesperrt) wird aktiv.
 
 ### 8.13 Rechte
-Neue Rechte in `role_permissions` (Namen für den Plan) **[meine Festlegung]**:
-- `tournaments`:
+Neue Rechte in `role_permissions` **[meine Festlegung]**:
+- Turniere (im Plan 2a umgesetzt als zwei Bereiche: `tournaments` für eigene Turniere, `tournaments.all` für alle):
   - Trainer: lesen und schreiben, nur eigene Turniere
   - Prüfer: alle lesen
   - Administrator: alles
-- `tournaments.review`: Prüfen und Zurückgeben, nur Prüfer und Administrator.
-- `tournaments.export`: netXP-Export und Gastspielerliste, nur Prüfer und Administrator.
+- `tournaments.review`: Prüfen und Zurückgeben, nur Prüfer und Administrator (2c).
+- `tournaments.export`: netXP-Export und Gastspielerliste, nur Prüfer und Administrator (2c).
 - `coaches`: Betreuerliste lesen alle angemeldeten Rollen, schreiben Administrator und Kaderpflege.
 - `settings.fees`: Sätze, Kostenpunkte und Konten, schreiben nur der Administrator.
 
@@ -228,7 +230,7 @@ Erstattung: J. Muster 5,20 €, sonst niemand.
 
 netXP-Datei: 9 Zeilen, Summe der Spalte `Total` 843,50 €. Die Absage erscheint mit `41,00` und „(Absage)“ in `Konkurrenzen`.
 
-Die alten Werte (Berlin 546,76 €, Brandenburg 68,35 €) gelten nicht mehr, weil Absagen nicht mehr mitzählen. **[Du, 29.11.2026]**
+Die alten Werte (Berlin 546,76 €, Brandenburg 68,35 €) gelten nicht mehr, weil Absagen nicht mehr mitzählen. **[Du, 29.11.2026]** Die Referenzwerte in `CLAUDE.md` im Repository sind entsprechend nachzuziehen.
 
 Weitere Testfälle für den Rechenkern und den Export:
 - Gastspieler aus einem anderen Landesverband: zählt nicht, sein Betrag aber in den Einnahmen. Er steht in der Gastspielerliste und nicht in der netXP-Datei.
@@ -244,22 +246,22 @@ Weitere Testfälle für den Rechenkern und den Export:
 
 - `players`: neues Feld `nuliga_id` (eindeutig, leer erlaubt)
 - `coaches`: Name, Vorname, aktiv, `user_id` (eindeutig, leer erlaubt), `player_id` (eindeutig, leer erlaubt)
-- `fee_settings`: Sätze für Geschwisterkind, Absage und anderen Landesverband; Listen für Kostenpunkte und Konten (Tabelle oder Einstellungszeilen, Entscheidung im Plan)
+- `fee_settings`: Sätze für Geschwisterkind, Absage und anderen Landesverband; Listen für Kostenpunkte und Konten (im Plan 2a: Tabelle `setting_lists`)
 - `tournaments`:
   - Art, Maßnahme, Ort, `start_date`, `end_date`, Status, Grundbetrag und Sätze (in Cent bzw. Prozent), Konto, Informationen
   - angelegt von, geprüft von und am, Rückgabekommentar, Zeitstempel
 - `tournament_coaches`: Turnier, Betreuer, Vorschuss (Cent), bestätigt am, eingefrorener Name
-- `tournament_participants`: Turnier, Spieler, Teilnahme, Fall, Betrag (Cent), überschrieben ja/nein, Grund, eingefrorene Spielerfelder (leer bis zum Einfrieren)
+- `tournament_participants`: Turnier, Spieler, Fall (daraus die Teilnahme), Betrag (Cent), überschrieben ja/nein, Grund, eingefrorene Spielerfelder (leer bis zum Einfrieren)
 - `tournament_expenses`: Datum, Kostenpunkt (Text), Beschreibung, Betrag (Cent), Zahler (Kreditkarte oder Betreuer), Fremdwährungsnotiz, angelegt von
-- `tournament_incomes`: Beschreibung, Betrag (Cent)
-- `tournament_exports`: Turnier, Art (netXP oder Gastspieler), Zeitpunkt, Person, exportierte Zeilen (JSON)
+- `tournament_incomes`: Beschreibung, Betrag (Cent) (2b)
+- `tournament_exports`: Turnier, Art (netXP oder Gastspieler), Zeitpunkt, Person, exportierte Zeilen (JSON) (2c)
 
 Alle Beträge sind ganze Cent. **[meine Festlegung]** Spieler und Betreuer, die in Turnieren vorkommen, werden nie gelöscht.
 
 ## 11. Für die Umsetzung offen (nicht blockierend)
 
 - Satz für „anderer Landesverband“ (trägt Torsten in der Verwaltung ein).
-- Pflege der Vereinsnummer bei neu angelegten Vereinen nach Task 9b (beim Plan für 2c gegen den aktuellen Stand des Repositorys prüfen).
+- Pflege der Vereinsnummer bei neu angelegten Vereinen nach Task 9b (beim Plan für 2c klären).
 - Echte Anmeldung vor dem Echtbetrieb (eigenes Thema, siehe `STATUS.md`).
 - Testpersonen für die Betreuerliste: Die vorhandenen Personen `trainer` und `trainer-kaderpflege` werden im Vorschau-Seed als Betreuer verknüpft, dazu ein zweiter erfundener Trainer, damit Bestätigen mit zwei Betreuern testbar ist.
 - Gestaltung im Stil von Etappe 1. Die Druckansicht übernimmt das CSS aus dem Prototyp.
