@@ -19,6 +19,11 @@ function expectedGrants(): array
         'clubs'               => ['write', 'write', 'read',  'read',  'read',  'read'],
         'users'               => ['write', null,    null,    null,    null,    null],
         'audit'               => ['read',  null,    null,    'read',  null,    null],
+        // Turnierabrechnung Stufe 2a (Migration 005)
+        'tournaments'         => ['write', null,    null,    null,    'write', null],
+        'tournaments.all'     => ['write', null,    null,    'read',  null,    null],
+        'coaches'             => ['write', 'write', 'read',  'read',  'read',  'read'],
+        'settings.fees'       => ['write', null,    null,    null,    null,    null],
     ];
     $roles = ['admin', 'roster_editor', 'health_staff', 'reviewer', 'coach', 'basic'];
     $out = [];
@@ -225,12 +230,90 @@ return [
         $tables = array_column($rows, 'TABLE_NAME');
         sort($tables, SORT_STRING);
         assertSame([
-            'audit_log', 'club_aliases', 'clubs', 'player_private', 'players',
-            'role_permissions', 'roles', 'schema_migrations', 'user_roles', 'users',
+            'audit_log', 'club_aliases', 'clubs', 'coaches', 'fee_settings', 'player_private', 'players',
+            'role_permissions', 'roles', 'schema_migrations', 'setting_lists',
+            'tournament_coaches', 'tournament_expenses', 'tournament_participants', 'tournaments',
+            'user_roles', 'users',
         ], $tables);
         foreach ($rows as $r) {
             assertSame('InnoDB', $r['ENGINE'], $r['TABLE_NAME']);
             assertSame('utf8mb4_unicode_ci', $r['TABLE_COLLATION'], $r['TABLE_NAME']);
         }
+    },
+    'fee_settings hat genau eine Zeile mit den Vorgaben' => function (): void {
+        $pdo = testPdo();
+        (new Migrator($pdo, MIGRATIONS_DIR))->migrate();
+        $rows = $pdo->query('SELECT id, sibling_pct, cancel_pct, guest_pct FROM fee_settings')->fetchAll(PDO::FETCH_ASSOC);
+        assertSame([['id' => 1, 'sibling_pct' => 75, 'cancel_pct' => 50, 'guest_pct' => null]], array_map(
+            fn($r) => ['id' => (int) $r['id'], 'sibling_pct' => (int) $r['sibling_pct'],
+                'cancel_pct' => (int) $r['cancel_pct'], 'guest_pct' => $r['guest_pct']],
+            $rows
+        ));
+        assertThrows(fn() => $pdo->exec('INSERT INTO fee_settings (id, sibling_pct, cancel_pct) VALUES (2, 75, 50)'), PDOException::class);
+        assertThrows(fn() => $pdo->exec('UPDATE fee_settings SET sibling_pct = 1001 WHERE id = 1'), PDOException::class);
+    },
+    'setting_lists mit Kostenpunkten und Konten in fester Reihenfolge' => function (): void {
+        $pdo = testPdo();
+        (new Migrator($pdo, MIGRATIONS_DIR))->migrate();
+        $list = function (string $kind) use ($pdo): array {
+            $st = $pdo->prepare('SELECT position, label FROM setting_lists WHERE kind = ? AND active = 1 ORDER BY position');
+            $st->execute([$kind]);
+            $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+            assertSame(range(1, count($rows)), array_map('intval', array_column($rows, 'position')), $kind . ': position 1 bis n');
+            return array_column($rows, 'label');
+        };
+        assertSame(['Reisekosten', 'Unterkunft', 'Unterkunftsverpflegung', 'Verpflegung', 'Bälle', 'Startgeld', 'sonstige Kosten'],
+            $list('cost_item'));
+        assertSame([
+            'Wettkämpfe BER/BRA', 'Wettkämpfe BER', 'Sonstige Kosten LS BER', 'Sonstige Kosten LLZ BER',
+            'Maßnahmen BVBB BER', 'Maßn. BVBB BER/BRA', 'Lehrgänge DBV BRA/BER', 'Lehrgänge DBV BRA',
+            'Lehrgänge DBV BER', 'Lehrgänge BVBB', 'Honorare LLZ BER', 'Hon. Stg. Maßn. BRA',
+            'Hon. Stg. Maßn. BER/BRA', 'Hon. Stg. Maßn. BER',
+        ], $list('account'));
+    },
+    'Turnier mit Ende vor dem Anfang wird abgelehnt' => function (): void {
+        $pdo = testPdo();
+        (new Migrator($pdo, MIGRATIONS_DIR))->migrate();
+        $ins = $pdo->prepare('INSERT INTO tournaments (title, place, start_date, end_date, base_fee_cents, sibling_pct, cancel_pct)
+            VALUES (?, ?, ?, ?, 15000, 75, 50)');
+        $ins->execute(['A-RLT', 'Friedrichsdorf', '2026-12-30', '2027-01-02']);
+        assertThrows(fn() => $ins->execute(['A-RLT', 'Friedrichsdorf', '2026-03-01', '2026-02-27']), PDOException::class);
+        assertSame(1, (int) $pdo->query('SELECT COUNT(*) FROM tournaments')->fetchColumn());
+        $row = $pdo->query('SELECT kind, status FROM tournaments')->fetch(PDO::FETCH_ASSOC);
+        assertSame(['kind' => 'tournament', 'status' => 'planning'], $row);
+    },
+    'Löschen eines Turniers löscht Athleten, Betreuer und Ausgaben' => function (): void {
+        $pdo = testPdo();
+        (new Migrator($pdo, MIGRATIONS_DIR))->migrate();
+        $pdo->exec("INSERT INTO players (last_name, first_name) VALUES ('Muster', 'Mia')");
+        $playerId = (int) $pdo->lastInsertId();
+        $pdo->exec("INSERT INTO coaches (last_name, first_name) VALUES ('Muster', 'Jana')");
+        $coachId = (int) $pdo->lastInsertId();
+        $pdo->exec("INSERT INTO tournaments (title, place, start_date, end_date, base_fee_cents, sibling_pct, cancel_pct)
+            VALUES ('A-RLT', 'Friedrichsdorf', '2026-02-27', '2026-03-01', 15000, 75, 50)");
+        $t = (int) $pdo->lastInsertId();
+        $pdo->exec("INSERT INTO tournament_coaches (tournament_id, coach_id) VALUES ($t, $coachId)");
+        $pdo->exec("INSERT INTO tournament_participants (tournament_id, player_id, fee_case, fee_cents) VALUES ($t, $playerId, 'normal', 15000)");
+        assertThrows(fn() => $pdo->exec("INSERT INTO tournament_participants (tournament_id, player_id, fee_case, fee_cents) VALUES ($t, $playerId, 'normal', 15000)"),
+            PDOException::class);
+        $pdo->exec("INSERT INTO tournament_expenses (tournament_id, cost_item, amount_cents, payer_coach_id) VALUES ($t, 'Reisekosten', 520, $coachId)");
+        $pdo->exec("DELETE FROM tournaments WHERE id = $t");
+        foreach (['tournament_coaches', 'tournament_participants', 'tournament_expenses'] as $table) {
+            assertSame(0, (int) $pdo->query("SELECT COUNT(*) FROM $table")->fetchColumn(), $table);
+        }
+        assertSame(1, (int) $pdo->query('SELECT COUNT(*) FROM players')->fetchColumn(), 'Spieler bleibt');
+        assertSame(1, (int) $pdo->query('SELECT COUNT(*) FROM coaches')->fetchColumn(), 'Betreuer bleibt');
+    },
+    'players.nuliga_id ist eindeutig, leer mehrfach erlaubt' => function (): void {
+        $pdo = testPdo();
+        (new Migrator($pdo, MIGRATIONS_DIR))->migrate();
+        $ins = $pdo->prepare('INSERT INTO players (last_name, first_name, nuliga_id) VALUES (?, ?, ?)');
+        $ins->execute(['Muster', 'Mia', '08-000123']);
+        $ins->execute(['Muster', 'Max', null]);
+        $ins->execute(['Muster', 'Moritz', null]);
+        assertThrows(fn() => $ins->execute(['Muster', 'Mila', '08-000123']), PDOException::class);
+        $cols = $pdo->query("SELECT COLUMN_NAME FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'players' ORDER BY ORDINAL_POSITION")->fetchAll(PDO::FETCH_COLUMN);
+        assertSame('nuliga_id', $cols[array_search('list_no', $cols, true) + 1], 'nuliga_id steht nach list_no');
     },
 ];
