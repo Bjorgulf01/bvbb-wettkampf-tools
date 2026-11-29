@@ -56,7 +56,8 @@ Ergänzen das Design, wo es dem Plan die Wahl lässt (zur Prüfung durch Torsten
 - Create: `docs/superpowers/plans/2026-11-29-turnierabrechnung-2a.md` (dieser Plan, unverändert)
 - Modify: `docs/README.md` (zwei Zeilen in der Zuordnung), `docs/ideenliste.md` (Fassung aus dem Projekt, `claude/ideenliste.md`)
 
-- [ ] **Step 1:** Zweig `docs-turnierabrechnung-2a`, Dateien wie oben ablegen. Weichen `docs/ideenliste.md` und die Projektfassung über die Änderungen vom 29.11.2026 hinaus voneinander ab, anhalten und nachfragen (Regel in `CLAUDE.md`).
+- [ ] **Step 1:** Zweig `docs-turnierabrechnung-2a`, Dateien wie oben ablegen. **`docs/ideenliste.md` wird vollständig durch die Projektfassung ersetzt** (vom Projektinhaber am 29.11.2026 so festgelegt). Die Fassung im Repository ist vom 25.11.2026 und ein älterer Teilstand der Projektfassung: Alles, was sie enthält, steht auch in der Projektfassung, dazu kommen die Kader- und Schnittstellen-Ideen vom 26.11.2026 und die Ergänzungen vom 29.11.2026. Das ist keine Abweichung im Sinne von `CLAUDE.md`, hier also nicht anhalten. Die drei Dateien liefert der Projektinhaber, weil Claude Code das Claude-Projekt nicht lesen kann.
+- [ ] **Step 1b:** In `docs/README.md` die Zeilen ergänzen: `superpowers/specs/2026-11-29-turnierabrechnung-design.md` zu `claude/design-turnierabrechnung-etappe-2.md` und `superpowers/plans/2026-11-29-turnierabrechnung-2a.md` zu `claude/umsetzungsplan-turnierabrechnung-2a.md`.
 - [ ] **Step 2:** Abschluss wie ein Task (Pull-Request, Freigabe abwarten). Commit: `git commit -m "docs: tournament accounting design and plan 2a"`
 
 ### Task 1: Migrationen 004 und 005
