@@ -17,6 +17,7 @@ use App\Api\AuthController;
 use App\Api\ClubsController;
 use App\Api\HealthController;
 use App\Api\PlayersController;
+use App\Api\SettingsController;
 use App\Api\UsersController;
 use App\Auth\AuthGuard;
 use App\Auth\Session;
@@ -147,6 +148,7 @@ try {
     (new AuthController($session, $users, $guard, $testAuth, $config, null, $permissions))->routes($router);
     (new PlayersController($pdo, $permissions, $guard))->routes($router);
     (new ClubsController($pdo, $permissions, $guard))->routes($router);
+    (new SettingsController($pdo, $permissions, $guard))->routes($router);
     (new UsersController($pdo, $permissions, $guard))->routes($router);
     (new AuditController($pdo, $permissions, $guard))->routes($router);
 
