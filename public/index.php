@@ -15,6 +15,7 @@ declare(strict_types=1);
 use App\Api\AuditController;
 use App\Api\AuthController;
 use App\Api\ClubsController;
+use App\Api\CoachesController;
 use App\Api\HealthController;
 use App\Api\PlayersController;
 use App\Api\SettingsController;
@@ -149,6 +150,7 @@ try {
     (new PlayersController($pdo, $permissions, $guard))->routes($router);
     (new ClubsController($pdo, $permissions, $guard))->routes($router);
     (new SettingsController($pdo, $permissions, $guard))->routes($router);
+    (new CoachesController($pdo, $permissions, $guard))->routes($router);
     (new UsersController($pdo, $permissions, $guard))->routes($router);
     (new AuditController($pdo, $permissions, $guard))->routes($router);
 
