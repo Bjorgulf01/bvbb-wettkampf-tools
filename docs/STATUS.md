@@ -4,7 +4,7 @@ Diese Datei ist das gemeinsame Gedächtnis für beide Entwicklungsrechner. Claud
 
 | Feld | Wert |
 |---|---|
-| Zuletzt bearbeitet | 30.11.2026, MacBook (Claude Code), Zweig docs-status-2a-merged |
+| Zuletzt bearbeitet | 30.11.2026, MacBook (Claude Code), Zweig docs-status-2a-merged (Pull-Request #34) |
 | Aktueller Zweig | main (Turnierabrechnung Stufe 2a zusammengeführt) |
 | Letzte fertige Aufgabe | Turnierabrechnung Stufe 2a, Tasks 1 bis 10 (Pull-Request #33, zusammengeführt 30.11.2026); Paket 1.3.0 gebaut |
 | In Arbeit | nichts; beim Projektinhaber: 1.3.0 auf den Test-Webspace (Migrationen 004 und 005 zuerst) und Checkliste W, B, T |
