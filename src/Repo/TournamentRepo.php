@@ -251,6 +251,72 @@ final class TournamentRepo
         return $out;
     }
 
+    /** Felder einer Ausgabe, die über die Schnittstelle geändert werden können. */
+    public const EXPENSE_FIELDS = ['spent_on', 'cost_item', 'description', 'amount_cents', 'payer_coach_id', 'foreign_note'];
+
+    /**
+     * Ausgaben nach Datum (ohne Datum zuletzt), dann ID. created_by bleibt für die Rechteprüfung des Aufrufers.
+     * @return list<array<string, mixed>>
+     */
+    public function expenses(int $tournamentId, ?int $expenseId = null): array
+    {
+        $st = $this->pdo->prepare(
+            "SELECT e.id, e.spent_on, e.cost_item, e.description, e.amount_cents, e.payer_coach_id,
+                    CASE WHEN c.id IS NULL THEN NULL ELSE CONCAT(c.last_name, ', ', c.first_name) END AS payer_name,
+                    e.foreign_note, u.name AS created_by_name, e.created_by
+             FROM tournament_expenses e
+             LEFT JOIN coaches c ON c.id = e.payer_coach_id
+             LEFT JOIN users u ON u.id = e.created_by
+             WHERE e.tournament_id = ?" . ($expenseId === null ? '' : ' AND e.id = ?') . '
+             ORDER BY e.spent_on IS NULL, e.spent_on, e.id'
+        );
+        $st->execute($expenseId === null ? [$tournamentId] : [$tournamentId, $expenseId]);
+        return array_map(static fn(array $r): array => [
+            'id' => (int) $r['id'],
+            'spent_on' => $r['spent_on'] === null ? null : (string) $r['spent_on'],
+            'cost_item' => (string) $r['cost_item'],
+            'description' => (string) $r['description'],
+            'amount_cents' => (int) $r['amount_cents'],
+            'payer_coach_id' => $r['payer_coach_id'] === null ? null : (int) $r['payer_coach_id'],
+            'payer_name' => $r['payer_name'] === null ? null : (string) $r['payer_name'],
+            'foreign_note' => $r['foreign_note'] === null ? null : (string) $r['foreign_note'],
+            'created_by_name' => $r['created_by_name'] === null ? null : (string) $r['created_by_name'],
+            'created_by' => $r['created_by'] === null ? null : (int) $r['created_by'],
+        ], $st->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    /** @param array<string, mixed> $data geprüft, alle Felder aus EXPENSE_FIELDS */
+    public function addExpense(int $tournamentId, array $data, ?int $createdBy): int
+    {
+        $cols = [...self::EXPENSE_FIELDS, 'tournament_id', 'created_by'];
+        $values = [...array_map(static fn(string $f) => $data[$f], self::EXPENSE_FIELDS), $tournamentId, $createdBy];
+        $this->pdo->prepare('INSERT INTO tournament_expenses (' . implode(', ', $cols) . ') VALUES ('
+            . implode(', ', array_fill(0, count($cols), '?')) . ')')->execute($values);
+        return (int) $this->pdo->lastInsertId();
+    }
+
+    /**
+     * @param array<string, mixed> $data geprüft, nur Felder aus EXPENSE_FIELDS
+     * @param array<string, mixed> $current gespeicherte Ausgabe
+     * @return list<string> geänderte Felder
+     */
+    public function updateExpense(int $expenseId, array $data, array $current): array
+    {
+        $changed = array_values(array_filter(self::EXPENSE_FIELDS,
+            static fn(string $f): bool => array_key_exists($f, $data) && $data[$f] !== $current[$f]));
+        if ($changed !== []) {
+            $set = implode(', ', array_map(static fn(string $f): string => $f . ' = ?', $changed));
+            $values = array_map(static fn(string $f) => $data[$f], $changed);
+            $this->pdo->prepare('UPDATE tournament_expenses SET ' . $set . ' WHERE id = ?')->execute([...$values, $expenseId]);
+        }
+        return $changed;
+    }
+
+    public function removeExpense(int $expenseId): void
+    {
+        $this->pdo->prepare('DELETE FROM tournament_expenses WHERE id = ?')->execute([$expenseId]);
+    }
+
     /** @return list<array<string, mixed>> */
     private function participantRows(string $where, array $args): array
     {

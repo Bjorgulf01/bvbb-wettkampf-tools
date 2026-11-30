@@ -56,6 +56,9 @@ final class TournamentsController
     {
         // Feste Teilpfade vor /{id}.
         $router->add('PUT', '/api/tournaments/{id}/coaches', $this->setCoaches(...));
+        $router->add('POST', '/api/tournaments/{id}/expenses', $this->addExpense(...));
+        $router->add('PUT', '/api/tournaments/{id}/expenses/{eid}', $this->updateExpense(...));
+        $router->add('DELETE', '/api/tournaments/{id}/expenses/{eid}', $this->removeExpense(...));
         $router->add('POST', '/api/tournaments/{id}/participants', $this->addParticipant(...));
         $router->add('PUT', '/api/tournaments/{id}/participants/{pid}', $this->updateParticipant(...));
         $router->add('DELETE', '/api/tournaments/{id}/participants/{pid}', $this->removeParticipant(...));
@@ -143,7 +146,8 @@ final class TournamentsController
             'created_by_name' => $t['created_by_name'],
             'coaches' => $this->tournaments->coaches($t['id'], $me),
             'participants' => $this->tournaments->participants($t['id'], $akYear),
-            'expenses' => [],
+            'expenses' => array_map(fn(array $e): array => $this->presentExpense($e, $t, $access),
+                $this->tournaments->expenses($t['id'])),
         ];
         $labels = static fn(array $items): array => array_column($items, 'label');
         return Response::json([
@@ -377,6 +381,181 @@ final class TournamentsController
             $this->audit->log($user?->id, 'participant_remove', 'tournament', $t['id'], 'participant: ' . $pid);
         });
         return Response::json(['deleted' => true]);
+    }
+
+    private function addExpense(Request $r, array $params): Response
+    {
+        [$t, $access, $me] = $this->load($params);
+        if ($t === null) {
+            return self::notFound();
+        }
+        $body = self::object($r->json);
+        if ($body === null) {
+            return Response::json(['error' => 'invalid_body'], 422);
+        }
+        if (($denied = self::denied($body, TournamentRepo::EXPENSE_FIELDS)) !== null) {
+            return $denied;
+        }
+        $defaults = ['spent_on' => null, 'cost_item' => null, 'description' => null, 'amount_cents' => null, 'foreign_note' => null];
+        [$data, $invalid] = $this->validateExpense($body + $defaults, $t, null);
+        if (!array_key_exists('payer_coach_id', $body)) {
+            $invalid[] = 'payer_coach_id'; // Pflicht: null heißt Kreditkarte
+        }
+        if ($invalid !== []) {
+            return self::invalid(self::ordered($invalid, TournamentRepo::EXPENSE_FIELDS));
+        }
+        if (!$access->canEdit($t['status'], $t['coach_ids'])) {
+            return Response::json(['error' => 'forbidden'], 403);
+        }
+        if (!$access->isAdmin() && $data['payer_coach_id'] !== null && $data['payer_coach_id'] !== $me) {
+            return Response::json(['error' => 'forbidden', 'fields' => ['payer_coach_id']], 403);
+        }
+        $user = $this->user();
+        $eid = $this->transaction(function () use ($t, $data, $body, $user): int {
+            $eid = $this->tournaments->addExpense($t['id'], $data, $user?->id);
+            $this->audit->log($user?->id, 'expense_add', 'tournament', $t['id'], 'fields: ' . implode(', ', array_keys($body)));
+            return $eid;
+        });
+        return Response::json(['expense' => $this->presentExpense($this->tournaments->expenses($t['id'], $eid)[0], $t, $access)], 201);
+    }
+
+    private function updateExpense(Request $r, array $params): Response
+    {
+        [$t, $access, $me] = $this->load($params);
+        $current = $t === null ? null : $this->findExpense($t, $params);
+        if ($current === null) {
+            return self::notFound();
+        }
+        $body = self::object($r->json);
+        if ($body === null) {
+            return Response::json(['error' => 'invalid_body'], 422);
+        }
+        if (($denied = self::denied($body, TournamentRepo::EXPENSE_FIELDS)) !== null) {
+            return $denied;
+        }
+        [$data, $invalid] = $this->validateExpense($body, $t, $current);
+        if ($invalid !== []) {
+            return self::invalid(self::ordered($invalid, array_keys($body)));
+        }
+        if (!$this->canEditExpense($current, $t, $access)) {
+            return Response::json(['error' => 'forbidden'], 403);
+        }
+        if (!$access->isAdmin() && array_key_exists('payer_coach_id', $data) && $data['payer_coach_id'] !== null
+            && $data['payer_coach_id'] !== $me && $data['payer_coach_id'] !== $current['payer_coach_id']) {
+            return Response::json(['error' => 'forbidden', 'fields' => ['payer_coach_id']], 403);
+        }
+        $user = $this->user();
+        $this->transaction(function () use ($t, $current, $data, $user): void {
+            $changed = $this->tournaments->updateExpense($current['id'], $data, $current);
+            if ($changed !== []) {
+                $this->audit->log($user?->id, 'expense_update', 'tournament', $t['id'], 'fields: ' . implode(', ', $changed));
+            }
+        });
+        return Response::json(['expense' => $this->presentExpense($this->tournaments->expenses($t['id'], $current['id'])[0], $t, $access)]);
+    }
+
+    private function removeExpense(Request $r, array $params): Response
+    {
+        [$t, $access] = $this->load($params);
+        $current = $t === null ? null : $this->findExpense($t, $params);
+        if ($current === null) {
+            return self::notFound();
+        }
+        if (!$this->canEditExpense($current, $t, $access)) {
+            return Response::json(['error' => 'forbidden'], 403);
+        }
+        $user = $this->user();
+        $this->transaction(function () use ($t, $current, $user): void {
+            $this->tournaments->removeExpense($current['id']);
+            $this->audit->log($user?->id, 'expense_remove', 'tournament', $t['id'], 'expense: ' . $current['id']);
+        });
+        return Response::json(['deleted' => true]);
+    }
+
+    private function findExpense(array $t, array $params): ?array
+    {
+        $eid = self::id($params['eid'] ?? '');
+        return $eid === null ? null : ($this->tournaments->expenses($t['id'], $eid)[0] ?? null);
+    }
+
+    /** Turnier bearbeitbar und (mit Gesamtrecht oder selbst angelegt). */
+    private function canEditExpense(array $expense, array $t, TournamentAccess $access): bool
+    {
+        if (!$access->canEdit($t['status'], $t['coach_ids'])) {
+            return false;
+        }
+        return $access->isAdmin() || ($expense['created_by'] !== null && $expense['created_by'] === $this->user()?->id);
+    }
+
+    private function presentExpense(array $e, array $t, TournamentAccess $access): array
+    {
+        $out = $e;
+        unset($out['created_by']);
+        $out['can_edit'] = $this->canEditExpense($e, $t, $access);
+        return $out;
+    }
+
+    /**
+     * Felder einer Ausgabe prüfen (Design 8.5). Beim Ändern dürfen Kostenpunkt und Zahler ihren gespeicherten
+     * Wert behalten, auch wenn der Kostenpunkt inzwischen inaktiv ist oder der Zahler nicht mehr Betreuer ist.
+     * @return array{0: array<string, mixed>, 1: list<string>}
+     */
+    private function validateExpense(array $body, array $t, ?array $current): array
+    {
+        $data = [];
+        $invalid = [];
+        foreach ($body as $f => $v) {
+            $ok = true;
+            switch ($f) {
+                case 'spent_on':
+                    $ok = $v === null || (is_string($v) && preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $v, $m) === 1
+                        && checkdate((int) $m[2], (int) $m[3], (int) $m[1]));
+                    break;
+                case 'amount_cents':
+                    $ok = is_int($v) && $v !== 0 && abs($v) <= Fee::MAX_CENTS;
+                    break;
+                case 'payer_coach_id':
+                    $ok = $v === null || (is_int($v) && (in_array($v, $t['coach_ids'], true) || $v === ($current['payer_coach_id'] ?? null)));
+                    break;
+                case 'cost_item':
+                    [$ok, $v] = self::text($v, 100);
+                    $ok = $ok && $v !== null && ($v === ($current['cost_item'] ?? null)
+                        || in_array($v, array_column($this->settings->list('cost_item', true), 'label'), true));
+                    break;
+                case 'description':
+                    [$ok, $v] = self::text($v, 190);
+                    $v ??= '';
+                    break;
+                case 'foreign_note':
+                    [$ok, $v] = self::text($v, 100);
+                    break;
+            }
+            if ($ok) {
+                $data[$f] = $v;
+            } else {
+                $invalid[] = (string) $f;
+            }
+        }
+        return [$data, $invalid];
+    }
+
+    /**
+     * Einzeiliger Text: Rand-Leerraum entfernt, keine Steuerzeichen, leer wird null.
+     * @return array{0: bool, 1: ?string}
+     */
+    private static function text(mixed $v, int $max): array
+    {
+        if ($v === null) {
+            return [true, null];
+        }
+        if (!is_string($v) || !mb_check_encoding($v, 'UTF-8')) {
+            return [false, null];
+        }
+        $v = (string) preg_replace(PlayerInput::EDGE_SPACE, '', $v);
+        if (mb_strlen($v, 'UTF-8') > $max || preg_match('/\p{Cc}/u', $v) === 1) {
+            return [false, null];
+        }
+        return [true, $v === '' ? null : $v];
     }
 
     /**
