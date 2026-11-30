@@ -141,8 +141,13 @@ return [
         assertSame([['id' => $id, 'kind' => 'tournament', 'title' => 'A-RLT U11/U13', 'place' => 'Friedrichsdorf',
             'start_date' => '2026-02-27', 'end_date' => '2026-03-01', 'status' => 'planning', 'athletes' => 0,
             'coaches_total' => 1, 'coaches_confirmed' => 0, 'mine' => true]], $list);
+        $options = $get($router, '/api/tournaments')->body['options'];
+        assertSame(['accounts'], array_keys($options), 'Konten für den Dialog „Neues Turnier“');
+        assertSame('Wettkämpfe BER/BRA', $options['accounts'][0]);
         [$b] = $env->as('trainer-kaderpflege');
         assertSame([], $get($b, '/api/tournaments')->body['tournaments'], 'Trainer B sieht es nicht');
+        [$p] = $env->as('pruefer');
+        assertTrue(!array_key_exists('options', $get($p, '/api/tournaments')->body), 'ohne Anlegen keine Auswahl');
         assertSame(1, $env->count("SELECT COUNT(*) FROM audit_log WHERE action = 'create' AND object_type = 'tournament'"));
     },
     'Sätze werden beim Anlegen kopiert, spätere Änderungen in der Verwaltung wirken nicht (Review Focus 4)' => function () use ($setup, $create, $get): void {

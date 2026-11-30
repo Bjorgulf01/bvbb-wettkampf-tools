@@ -37,9 +37,9 @@ class Session:
         self.errors = []
         self.foreign = []
         self.bname = bname
-        # Erwartete Fehlerantworten (401 vor der Anmeldung, absichtlich ausgelöste 409 und 422) meldet der
+        # Erwartete Fehlerantworten (401 vor der Anmeldung, absichtlich ausgelöste 404, 409 und 422) meldet der
         # Browser als „Failed to load resource“; alles andere (Skriptfehler, CSP-Verstöße) zählt.
-        expected = re.compile(r"Failed to load resource: the server responded with a status of (401|409|422)\b")
+        expected = re.compile(r"Failed to load resource: the server responded with a status of (401|404|409|422)\b")
         self.page.on("console", lambda m: self.errors.append(m.text) if m.type == "error" and not expected.search(m.text) else None)
         self.page.on("pageerror", lambda e: self.errors.append(str(e)))
         self.page.on("request", lambda r: self.foreign.append(r.url) if not r.url.startswith(HOST) and not r.url.startswith("blob:") and not r.url.startswith("data:") else None)
@@ -384,6 +384,7 @@ def coaches_read_only(s, bname, who):
     check(f"{bname} B1: {who} – ohne Bearbeiten", pg.get_by_role("button", name="Betreuer hinzufügen").count() == 0
           and pg.locator("table.coaches button").count() == 0)
     check(f"{bname} B1: {who} – Hash #/kader/betreuer", pg.evaluate("location.hash") == "#/kader/betreuer")
+    check(f"{bname} B1: {who} – kein Text „null“ auf der Seite", "null" not in pg.locator("#app").inner_text())
 
 
 def coaches_edit(s, bname):
@@ -438,6 +439,176 @@ def coaches_edit(s, bname):
     expect(table.locator("tr.passive", has_text="Tina Training")).to_have_count(0)
 
 
+MONEY_JS = """async () => {
+  const m = await import('/js/money.js');
+  const nb = (s) => s.replace(/\\u00a0/g, ' ');
+  return {
+    parse: ['1.234,56', '12,5', '12.50', '1.234', ' 150 € ', '\\u00a0150\\u00a0€', '0,5', '1.234.567,89',
+            '12,345', 'abc', '', '   ', '-5,20', '1.2345', '12,', ',5', '1,234.56'].map((t) => m.parseEuro(t)),
+    negative: [m.parseEuro('-5,20', { allowNegative: true }), m.parseEuro('-1.234,00 €', { allowNegative: true })],
+    format: [nb(m.formatEuro(123456)), nb(m.formatEuro(4100)), nb(m.formatEuro(-520))],
+    term: [m.formatTerm('2026-12-30', '2027-01-02'), m.formatTerm('2026-02-27', '2026-03-01'), m.formatTerm('2026-05-09', '2026-05-09')],
+  };
+}"""
+
+
+def check_money_module(page, bname):
+    """Review Focus 3: Betragseingabe auf Deutsch; Termin-Anzeige (money.js, ohne DOM)."""
+    v = page.evaluate(MONEY_JS)
+    check(f"{bname} T1: parseEuro (Review Focus 3)", v["parse"] == [123456, 1250, 1250, 123400, 15000, 15000, 50, 123456789,
+                                                              None, None, None, None, None, None, None, None, None], v["parse"])
+    check(f"{bname} T1: parseEuro mit allowNegative", v["negative"] == [-520, -123400], v["negative"])
+    check(f"{bname} T1: formatEuro", v["format"] == ["1.234,56 €", "41,00 €", "-5,20 €"], v["format"])
+    check(f"{bname} T1: formatTerm", v["term"] == ["30.12.2026–02.01.2027", "27.02.–01.03.2026", "09.05.2026"], v["term"])
+
+
+def new_tournament(pg, title, place, start, end, fee):
+    """Dialog „Neues Turnier“ ausfüllen, ohne abzuschicken. Liefert den Dialog."""
+    pg.get_by_role("button", name="Neues Turnier").click()
+    dlg = pg.locator("dialog[open]")
+    for key, value in [("title", title), ("place", place), ("start_date", start), ("end_date", end), ("base_fee", fee)]:
+        dlg.locator(f'label[data-field="{key}"] input').fill(value)
+    return dlg
+
+
+def tournaments_trainer(s, bname):
+    """Task 9: Trainer legt ein Turnier an, plant Athleten und Ausgaben. Liefert die ID des Turniers."""
+    import datetime
+    pg = s.page
+    check_money_module(pg, bname)
+    tile = pg.locator(".tile", has_text="Turniere")
+    check(f"{bname} T2: trainer – Kachel „Turniere“ aktiv", tile.is_enabled())
+    tile.click()
+    expect(pg.locator(".count")).to_be_visible()
+    mine = pg.locator('label[data-filter="mine"] input')
+    check(f"{bname} T2: „nur meine“ angehakt und gesperrt", mine.is_checked() and mine.is_disabled())
+    year = pg.locator('label[data-filter="year"] select')
+    check(f"{bname} T2: Jahresfilter steht auf dem laufenden Jahr", year.input_value() == str(datetime.date.today().year), year.input_value())
+
+    posts = []
+    pg.on("request", lambda r: posts.append(r.url) if r.method == "POST" and r.url.endswith("/api/tournaments") else None)
+    dlg = new_tournament(pg, f"A-RLT {bname}", "Friedrichsdorf", "2026-03-01", "2026-02-27", "150,00")
+    dlg.get_by_role("button", name="Anlegen").click()
+    expect(dlg.locator(".msg.err")).to_contain_text("Das Ende liegt vor dem Anfang.")
+    check(f"{bname} T3: Ende vor Anfang wird gemeldet (Review Focus 5)", True)
+    dlg.locator('label[data-field="start_date"] input').fill("2026-02-27")
+    dlg.locator('label[data-field="end_date"] input').fill("2026-03-01")
+    dlg.locator('label[data-field="base_fee"] input').fill("12,345")
+    dlg.get_by_role("button", name="Anlegen").click()
+    expect(dlg.locator(".msg.err")).to_contain_text("Bitte einen Betrag wie 12,50 eingeben.")
+    check(f"{bname} T3: „12,345“ wird gemeldet, keine Anfrage (Review Focus 3)", not posts, posts)
+    dlg.locator('label[data-field="base_fee"] input').fill("150,00")
+    with pg.expect_response(lambda r: r.url.endswith("/api/tournaments") and r.request.method == "POST") as res:
+        dlg.get_by_role("button", name="Anlegen").click()
+    check(f"{bname} T3: Turnier angelegt", res.value.status == 201, res.value.status)
+    tid = res.value.json()["id"]
+    expect(pg).to_have_url(re.compile(rf"#/turniere/{tid}$"))
+    expect(pg.locator("section.master")).to_be_visible()
+    check(f"{bname} T4: Sätze „aus der Verwaltung übernommen“", pg.get_by_text("aus der Verwaltung übernommen").count() >= 1)
+    coaches = pg.locator("section.tcoaches")
+    check(f"{bname} T4: Betreuerin Tina eingetragen, ohne „entfernen“ bei sich selbst",
+          coaches.locator("tr", has_text="Training, Tina").count() == 1
+          and coaches.locator("tr", has_text="Training, Tina").get_by_role("button", name="entfernen").count() == 0)
+
+    # Zwei Athleten aus einem Berliner Verein (Fall „normal“)
+    players = pg.evaluate("() => fetch('/api/players').then((r) => r.json())")["players"]
+    ber = [p for p in players if p.get("state") == "BER" and p.get("active")][:2]
+    names = [f"{p['last_name']}, {p['first_name']}" for p in ber]
+    ath = pg.locator("section.athletes")
+    for n in names:
+        ath.locator("select.pick").select_option(label=n)
+        with pg.expect_response(lambda r: "/participants" in r.url and r.request.method == "POST"):
+            ath.get_by_role("button", name="Hinzufügen").click()
+        expect(ath.locator("tbody tr", has_text=n)).to_have_count(1)
+    check(f"{bname} T5: hinzugefügte Athleten sind in der Auswahl ausgeblendet",
+          all(ath.locator("select.pick option", has_text=n).count() == 0 for n in names))
+    row1 = ath.locator("tbody tr", has_text=names[0])
+    row2 = ath.locator("tbody tr", has_text=names[1])
+    expect(row1.locator("td.amount")).to_have_text(re.compile(r"^150,00\s€$"))
+    with pg.expect_response(lambda r: "/participants/" in r.url and r.request.method == "PUT"):
+        row2.locator("select.case").select_option("cancel")
+    expect(row2.locator("td.amount")).to_have_text(re.compile(r"^75,00\s€$"))
+    check(f"{bname} T5: Absage ergibt 75,00 €", True)
+    row2.get_by_role("button", name="Betrag ändern").click()
+    row2.locator("input.override-amount").fill("41,00")
+    row2.locator("input.override-reason").fill("Stornokosten")
+    with pg.expect_response(lambda r: "/participants/" in r.url and r.request.method == "PUT"):
+        row2.get_by_role("button", name="Übernehmen").click()
+    expect(row2.locator("td.amount")).to_have_text(re.compile(r"^41,00\s€$"))
+    check(f"{bname} T5: überschriebener Betrag markiert", "overridden" in (row2.locator("td.amount").get_attribute("class") or "")
+          and row2.get_by_role("button", name="zurücksetzen").count() == 1,
+          (row2.locator("td.amount").get_attribute("class"), row2.get_by_role("button", name="zurücksetzen").count(), row2.inner_text()))
+
+    # Review Focus 4: Grundbetrag ändern rechnet nur nicht überschriebene neu
+    master = pg.locator("section.master")
+    master.locator('label[data-field="base_fee"] input').fill("120,00")
+    with pg.expect_response(lambda r: r.url.endswith(f"/api/tournaments/{tid}") and r.request.method == "PUT"):
+        master.get_by_role("button", name="Stammdaten speichern").click()
+    expect(row1.locator("td.amount")).to_have_text(re.compile(r"^120,00\s€$"))
+    check(f"{bname} T6: Grundbetrag 120,00 – normal neu, Absage bleibt 41,00 € (Review Focus 4)",
+          re.match(r"^41,00\s€$", row2.locator("td.amount").inner_text()) is not None, row2.locator("td.amount").inner_text())
+
+    # Ausgabe mit Zahler „er selbst“
+    exp = pg.locator("section.expenses")
+    payers = exp.locator('label[data-field="payer"] select option').all_inner_texts()
+    check(f"{bname} T7: Zahler nur Kreditkarte und man selbst", payers == ["Kreditkarte", "Training, Tina"], payers)
+    exp.locator('label[data-field="cost_item"] select').select_option(label="Reisekosten")
+    exp.locator('label[data-field="description"] input').fill("Handyticket")
+    exp.locator('label[data-field="amount"] input').fill("5,20")
+    exp.locator('label[data-field="payer"] select').select_option(label="Training, Tina")
+    with pg.expect_response(lambda r: "/expenses" in r.url and r.request.method == "POST") as res:
+        exp.get_by_role("button", name="Ausgabe hinzufügen").click()
+    check(f"{bname} T7: Ausgabe gespeichert", res.value.status == 201, res.value.status)
+    erow = exp.locator("tbody tr", has_text="Handyticket")
+    expect(erow).to_contain_text(re.compile(r"5,20\s€"))
+    check(f"{bname} T7: Ausgabe mit Zahler in der Tabelle", "Training, Tina" in erow.inner_text(), erow.inner_text())
+
+    # Übersicht und Turnier über den Jahreswechsel (Review Focus 5)
+    pg.goto(BASE + "/#/turniere")
+    row = pg.locator(f'tr[data-id="{tid}"]')
+    expect(row).to_be_visible()
+    text = row.inner_text()
+    check(f"{bname} T2: Zeile mit Termin, Status und Athleten", "27.02.–01.03.2026" in text and "Planung" in text, text)
+    dlg = new_tournament(pg, f"Silvester {bname}", "Cottbus", "2026-12-30", "2027-01-02", "90")
+    with pg.expect_response(lambda r: r.url.endswith("/api/tournaments") and r.request.method == "POST") as res:
+        dlg.get_by_role("button", name="Anlegen").click()
+    sid = res.value.json()["id"]
+    expect(pg.locator("section.master")).to_be_visible()
+    pg.goto(BASE + "/#/turniere")
+    year = pg.locator('label[data-filter="year"] select')
+    year.select_option("2026")
+    expect(pg.locator(f'tr[data-id="{sid}"]')).to_be_visible()
+    opts = year.locator("option").evaluate_all("os => os.map((o) => o.value)")
+    check(f"{bname} T8: Silvester-Turnier unter 2026, kein Jahr 2027 (Review Focus 5)", "2027" not in opts, opts)
+    count = pg.locator(".count").inner_text()
+    check(f"{bname} T8: Zählung „n von m Turnieren“", re.fullmatch(r"\d+ von \d+ Turnieren", count) is not None, count)
+    pg.locator('label[data-filter="search"] input').fill("Cottbus")
+    check(f"{bname} T8: Suche nach Ort", pg.locator(f'tr[data-id="{tid}"]').count() == 0
+          and pg.locator(f'tr[data-id="{sid}"]').count() == 1)
+    pg.locator(f'tr[data-id="{sid}"]').click()
+    expect(pg).to_have_url(re.compile(rf"#/turniere/{sid}$"))
+    pg.get_by_role("button", name="Turnier löschen").click()
+    with pg.expect_response(lambda r: r.url.endswith(f"/api/tournaments/{sid}") and r.request.method == "DELETE"):
+        pg.locator("dialog[open]").get_by_role("button", name="Löschen").click()
+    expect(pg.locator(".count")).to_be_visible()
+    check(f"{bname} T8: Turnier gelöscht", pg.locator(f'tr[data-id="{sid}"]').count() == 0)
+    return tid
+
+
+def tournament_read_only(s, bname, tid):
+    """Task 9: Prüfer sieht das Turnier, alles nur lesend."""
+    pg = s.page
+    pg.goto(BASE + f"/#/turniere/{tid}")
+    expect(pg.locator("section.master")).to_be_visible()
+    editable = pg.locator("#app input:not([disabled]), #app select:not([disabled]), #app textarea:not([disabled])").count()
+    check(f"{bname} T9: pruefer – Turnier nur lesend", editable == 0
+          and pg.get_by_role("button", name="Turnier löschen").count() == 0
+          and pg.get_by_role("button", name="Hinzufügen").count() == 0, editable)
+    check(f"{bname} T9: pruefer – kein Text „null“ auf der Seite", "null" not in pg.locator("#app").inner_text())
+    check(f"{bname} T9: pruefer – Athleten und Ausgaben sichtbar",
+          pg.locator("section.athletes tbody tr").count() == 2 and pg.locator("section.expenses tbody tr").count() == 1)
+
+
 def run(p, bname, first):
     browser = getattr(p, bname).launch()
     page_ctx = browser.new_context()
@@ -454,7 +625,7 @@ def run(p, bname, first):
     check_csv_module(pg, bname)
     check(f"{bname} S1: Kaderliste aktiv", pg.locator(".tile", has_text="Kaderliste").is_enabled())
     check(f"{bname} S1: Verwaltung aktiv", pg.locator(".tile", has_text="Verwaltung").is_enabled())
-    check(f"{bname} S1: Turniere gesperrt", pg.locator(".tile", has_text="Turniere").is_disabled())
+    check(f"{bname} S1: Turniere aktiv (tournaments.all)", pg.locator(".tile", has_text="Turniere").is_enabled())
     s.open_roster()
     with pg.expect_file_chooser() as fc:
         pg.get_by_role("button", name="Import").click()
@@ -602,6 +773,8 @@ def run(p, bname, first):
     check(f"{bname} K23: basis – keine Spalte „nuLiga-ID“", "nuLiga-ID" not in s.headers(), s.headers())
     check(f"{bname} F7: basis – Filter nur Suche und Verein", s.filter_labels() == ["search", "club_name"], s.filter_labels())
     coaches_read_only(s, bname, "basis")
+    s.page.locator("#nav-home").click()
+    check(f"{bname} T9: basis – Kachel „Turniere“ gesperrt", s.page.locator(".tile", has_text="Turniere").is_disabled())
     s.close("basis")
 
     # ---- Kaderpflege: Sortieren, Filter, Zählung, Zurücksetzen, Export der Ansicht (Review Focus 4)
@@ -672,11 +845,18 @@ def run(p, bname, first):
     coaches_edit(s, bname)
     s.close("kaderpflege")
 
-    # ---- Prüfer: nur Protokoll
+    # ---- Trainer: Turnier planen (Task 9); Tina ist seit coaches_edit als Betreuerin verknüpft
+    s = Session(browser, bname, "Tina Training")
+    tid = tournaments_trainer(s, bname)
+    s.close("trainer-turniere")
+
+    # ---- Prüfer: nur Protokoll; Turniere nur lesend
     s = Session(browser, bname, "Paul Prüfer")
     s.page.locator(".tile", has_text="Verwaltung").click()
     expect(s.page.get_by_text("Änderungsprotokoll")).to_be_visible()
     check(f"{bname} U4: Prüfer ohne Benutzerliste", s.page.get_by_text("Benutzer und Rollen").count() == 0)
+    if tid:
+        tournament_read_only(s, bname, tid)
     s.close("pruefer")
 
     # ---- ohne Rolle
@@ -693,6 +873,15 @@ def run(p, bname, first):
     expect(s.page.locator("table.clubs")).to_be_visible()
     check(f"{bname} V2: Vereine bearbeitbar", s.page.locator("table.clubs input").count() > 0
           and s.page.get_by_role("button", name="Speichern").count() == 1)
+    if tid:
+        # Review Focus 1: ohne Zuordnung nicht in der Liste, direkter Aufruf „nicht gefunden“
+        s.page.goto(BASE + "/#/turniere")
+        expect(s.page.locator(".count")).to_be_visible()
+        check(f"{bname} T8: doppelrolle – fremdes Turnier nicht in der Liste",
+              s.page.locator(f'tr[data-id="{tid}"]').count() == 0)
+        s.page.goto(BASE + f"/#/turniere/{tid}")
+        expect(s.page.get_by_text("Turnier nicht gefunden.")).to_be_visible()
+        check(f"{bname} T8: doppelrolle – direkter Aufruf zeigt „Turnier nicht gefunden.“", True)
     s.close("doppelrolle")
 
     browser.close()

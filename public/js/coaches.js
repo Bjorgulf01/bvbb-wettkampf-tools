@@ -18,7 +18,8 @@ export async function renderCoaches(box, sess) {
   }
   const canWrite = sess.can('coaches', 'write');
   const reload = () => renderCoaches(box, sess);
-  clear(box).append(
+  // Natives append setzt null als Text „null“ ein: deshalb über el() (lässt null weg).
+  clear(box).append(el('div', {},
     el('div', { class: 'toolbar' },
       el('span', { class: 'count' }, `${data.coaches.length} Betreuer`),
       canWrite ? el('button', { type: 'button', onclick: () => edit(null, data.users || [], reload) }, 'Betreuer hinzufügen') : null),
@@ -35,7 +36,7 @@ export async function renderCoaches(box, sess) {
         el('td', {}, c.player_name || ''),
         canWrite ? el('td', {}, el('button', { type: 'button', class: 'link', onclick: () => edit(c, data.users || [], reload) }, 'Bearbeiten')) : null)))),
     ),
-  );
+  ));
 }
 
 /** Auswahl mit Suchfeld: Die Suche blendet nicht passende Einträge aus, „keine Verknüpfung“ bleibt immer da. */

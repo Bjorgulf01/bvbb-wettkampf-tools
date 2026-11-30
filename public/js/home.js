@@ -6,6 +6,8 @@ import { el, clear, flash } from './dom.js';
 import { renderLogin, roleName } from './login.js';
 import { renderRoster } from './roster.js';
 import { renderAdmin } from './admin.js';
+import { renderTournaments } from './tournaments.js';
+import { renderTournament } from './tournament.js';
 
 const root = document.getElementById('app');
 let me = null;
@@ -14,6 +16,11 @@ let me = null;
 function can(group, mode = 'read') {
   const m = me && me.permissions ? me.permissions[group] : undefined;
   return m === 'write' || (m === 'read' && mode === 'read');
+}
+
+/** Turniere: eigene (tournaments) oder alle (tournaments.all). */
+function canTournaments() {
+  return can('tournaments') || can('tournaments.all');
 }
 
 /** Verwaltung: Benutzer, Protokoll oder Sätze und Listen. */
@@ -55,7 +62,7 @@ function showLogin() {
 }
 
 const TILES = [
-  { key: 'tournaments', icon: '€', title: 'Turniere', note: 'folgt' },
+  { key: 'tournaments', icon: '€', title: 'Turniere', hash: '#/turniere', show: () => canTournaments() },
   { key: 'roster', icon: '☰', title: 'Kaderliste', hash: '#/kader', show: () => can('player.basic') },
   { key: 'year', icon: '∑', title: 'Jahresübersicht', note: 'folgt' },
   { key: 'health', icon: '✚', title: 'NADA/Sportmedizin', note: 'folgt' },
@@ -92,6 +99,12 @@ function route() {
     setTitle('Kaderliste');
     const tab = h.startsWith('#/kader/vereine') ? 'clubs' : h.startsWith('#/kader/betreuer') ? 'coaches' : 'players';
     renderRoster(root, session(), tab);
+  } else if (h === '#/turniere' && canTournaments()) {
+    setTitle('Turniere');
+    renderTournaments(root, session());
+  } else if (/^#\/turniere\/[1-9]\d{0,9}$/.test(h) && canTournaments()) {
+    setTitle('Turnier');
+    renderTournament(root, session(), Number(h.slice('#/turniere/'.length)));
   } else if (h === '#/verwaltung' && canAdmin()) {
     setTitle('Verwaltung');
     renderAdmin(root, session());

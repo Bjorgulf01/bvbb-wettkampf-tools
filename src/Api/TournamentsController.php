@@ -92,7 +92,12 @@ final class TournamentsController
                 'mine' => $me !== null && in_array($me, $ids, true),
             ];
         }
-        return Response::json(['tournaments' => $out]);
+        $result = ['tournaments' => $out];
+        if ($access->canCreate()) {
+            // Auswahl für den Dialog „Neues Turnier“ (aktive Konten).
+            $result['options'] = ['accounts' => array_column($this->settings->list('account', true), 'label')];
+        }
+        return Response::json($result);
     }
 
     private function create(Request $r, array $params): Response
