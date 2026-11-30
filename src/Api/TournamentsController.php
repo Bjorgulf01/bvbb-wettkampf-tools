@@ -151,7 +151,7 @@ final class TournamentsController
             'created_by_name' => $t['created_by_name'],
             'coaches' => $this->tournaments->coaches($t['id'], $me),
             'participants' => $this->tournaments->participants($t['id'], $akYear),
-            'expenses' => array_map(fn(array $e): array => $this->presentExpense($e, $t, $access),
+            'expenses' => array_map(fn(array $e): array => $this->presentExpense($e, $t, $access, $me),
                 $this->tournaments->expenses($t['id'])),
         ];
         $labels = static fn(array $items): array => array_column($items, 'label');
@@ -421,7 +421,7 @@ final class TournamentsController
             $this->audit->log($user?->id, 'expense_add', 'tournament', $t['id'], 'fields: ' . implode(', ', array_keys($body)));
             return $eid;
         });
-        return Response::json(['expense' => $this->presentExpense($this->tournaments->expenses($t['id'], $eid)[0], $t, $access)], 201);
+        return Response::json(['expense' => $this->presentExpense($this->tournaments->expenses($t['id'], $eid)[0], $t, $access, $me)], 201);
     }
 
     private function updateExpense(Request $r, array $params): Response
@@ -442,11 +442,11 @@ final class TournamentsController
         if ($invalid !== []) {
             return self::invalid(self::ordered($invalid, array_keys($body)));
         }
-        if (!$this->canEditExpense($current, $t, $access)) {
+        if (!$this->canEditExpense($current, $t, $access, $me)) {
             return Response::json(['error' => 'forbidden'], 403);
         }
         if (!$access->isAdmin() && array_key_exists('payer_coach_id', $data) && $data['payer_coach_id'] !== null
-            && $data['payer_coach_id'] !== $me && $data['payer_coach_id'] !== $current['payer_coach_id']) {
+            && $data['payer_coach_id'] !== $me) {
             return Response::json(['error' => 'forbidden', 'fields' => ['payer_coach_id']], 403);
         }
         $user = $this->user();
@@ -456,17 +456,17 @@ final class TournamentsController
                 $this->audit->log($user?->id, 'expense_update', 'tournament', $t['id'], 'fields: ' . implode(', ', $changed));
             }
         });
-        return Response::json(['expense' => $this->presentExpense($this->tournaments->expenses($t['id'], $current['id'])[0], $t, $access)]);
+        return Response::json(['expense' => $this->presentExpense($this->tournaments->expenses($t['id'], $current['id'])[0], $t, $access, $me)]);
     }
 
     private function removeExpense(Request $r, array $params): Response
     {
-        [$t, $access] = $this->load($params);
+        [$t, $access, $me] = $this->load($params);
         $current = $t === null ? null : $this->findExpense($t, $params);
         if ($current === null) {
             return self::notFound();
         }
-        if (!$this->canEditExpense($current, $t, $access)) {
+        if (!$this->canEditExpense($current, $t, $access, $me)) {
             return Response::json(['error' => 'forbidden'], 403);
         }
         $user = $this->user();
@@ -483,20 +483,27 @@ final class TournamentsController
         return $eid === null ? null : ($this->tournaments->expenses($t['id'], $eid)[0] ?? null);
     }
 
-    /** Turnier bearbeitbar und (mit Gesamtrecht oder selbst angelegt). */
-    private function canEditExpense(array $expense, array $t, TournamentAccess $access): bool
+    /**
+     * Turnier bearbeitbar und mit Gesamtrecht, sonst nur selbst angelegt und mit Zahler Kreditkarte oder man selbst.
+     * Design 4: Ein Betreuer ändert nie die Auslagen eines anderen Betreuers (auch nicht, wenn admin den Zahler umgesetzt hat).
+     */
+    private function canEditExpense(array $expense, array $t, TournamentAccess $access, ?int $me): bool
     {
         if (!$access->canEdit($t['status'], $t['coach_ids'])) {
             return false;
         }
-        return $access->isAdmin() || ($expense['created_by'] !== null && $expense['created_by'] === $this->user()?->id);
+        if ($access->isAdmin()) {
+            return true;
+        }
+        return $expense['created_by'] !== null && $expense['created_by'] === $this->user()?->id
+            && ($expense['payer_coach_id'] === null || $expense['payer_coach_id'] === $me);
     }
 
-    private function presentExpense(array $e, array $t, TournamentAccess $access): array
+    private function presentExpense(array $e, array $t, TournamentAccess $access, ?int $me): array
     {
         $out = $e;
         unset($out['created_by']);
-        $out['can_edit'] = $this->canEditExpense($e, $t, $access);
+        $out['can_edit'] = $this->canEditExpense($e, $t, $access, $me);
         return $out;
     }
 

@@ -90,7 +90,7 @@ Stufe 2a der Turnierabrechnung (Entwurf `docs/superpowers/specs/2026-11-29-turni
 - **Betreuerliste:** Reiter „Betreuer“ in der Kaderliste, gepflegt von `kaderpflege` und `admin`. Ein Betreuer wird mit dem Benutzerkonto verknüpft, über das er sich anmeldet; ohne Verknüpfung kann ein Trainer keine Turniere anlegen. Optional ist die Verknüpfung mit einem Kaderspieler (Warnung, wenn jemand im selben Turnier Athlet und Betreuer ist). Betreuer werden nicht gelöscht, nur passiv gesetzt. Kontodaten gehören nicht hierher, sie liegen in DiGS.
 - **Sätze und Listen:** Verwaltung, Abschnitt „Eigenanteile und Listen“ (nur `admin`). Die Sätze für Geschwisterkind, Absage und anderen Landesverband in Prozent vom Grundbetrag werden beim Anlegen in das Turnier kopiert; spätere Änderungen gelten nur für neue Turniere. Kostenpunkte und Konten werden nie gelöscht, nur inaktiv gesetzt.
 - **Eigenanteil:** Je Athlet ein Fall (normal, Geschwisterkind, Absage, anderer Landesverband, Sonderregelung). Der Betrag wird auf dem Server berechnet und kann mit Grund von Hand überschrieben werden. Eine Änderung des Grundbetrags rechnet nur nicht überschriebene Beträge neu. Spieler ohne Verein der Vereinsliste kommen als „anderer Landesverband“ dazu.
-- **Ausgaben:** Kostenpunkt, Betrag (Gutschriften mit Minus) und Zahler: Kreditkarte des Verbands oder ein Betreuer des Turniers. Ein Trainer trägt nur Kreditkarte oder sich selbst ein und ändert nur eigene Einträge.
+- **Ausgaben:** Kostenpunkt, Betrag (Gutschriften mit Minus) und Zahler: Kreditkarte des Verbands oder ein Betreuer des Turniers. Ein Trainer trägt nur Kreditkarte oder sich selbst ein und ändert nur eigene Einträge, deren Zahler die Kreditkarte oder er selbst ist.
 
 ## Prüfen nach dem Hochladen
 

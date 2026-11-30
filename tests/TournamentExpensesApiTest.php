@@ -133,12 +133,15 @@ return [
         assertSame(200, $res->status);
         assertSame([12, 'Doppelrolle, Theo'], [$res->body['expense']['payer_coach_id'], $res->body['expense']['payer_name']]);
         assertSame(true, $get($admin, '/api/tournaments/' . $id)->body['tournament']['expenses'][0]['can_edit']);
-        // A ändert seine eigene Ausgabe weiter, der von admin gesetzte Zahler bleibt.
-        $res = $send($a, $tokenA, 'PUT', "/api/tournaments/$id/expenses/$eid", ['description' => 'Handyticket hin']);
-        assertSame([200, 12], [$res->status, $res->body['expense']['payer_coach_id']]);
-        assertSame(['deleted' => true], $send($a, $tokenA, 'DELETE', "/api/tournaments/$id/expenses/$eid")->body);
+        // Design 4: Ein Betreuer ändert nie die Auslagen eines anderen. Zahler jetzt B: A darf nicht mehr ändern oder löschen.
+        assertSame(false, $get($a, '/api/tournaments/' . $id)->body['tournament']['expenses'][0]['can_edit']);
+        assertSame(403, $send($a, $tokenA, 'PUT', "/api/tournaments/$id/expenses/$eid", ['description' => 'Handyticket hin'])->status);
+        assertSame(403, $send($a, $tokenA, 'DELETE', "/api/tournaments/$id/expenses/$eid")->status);
+        assertSame(['Handyticket', 520], array_map(fn($v) => is_numeric($v) ? (int) $v : $v,
+            $env->pdo->query('SELECT description, amount_cents FROM tournament_expenses')->fetch(PDO::FETCH_NUM)));
+        assertSame(['deleted' => true], $send($admin, $tokenAdmin, 'DELETE', "/api/tournaments/$id/expenses/$eid")->body);
         $actions = $env->pdo->query("SELECT action, summary FROM audit_log WHERE action LIKE 'expense%' ORDER BY id")->fetchAll(PDO::FETCH_ASSOC);
-        assertSame(['expense_add', 'expense_update', 'expense_update', 'expense_remove'], array_column($actions, 'action'));
+        assertSame(['expense_add', 'expense_update', 'expense_remove'], array_column($actions, 'action'));
         assertSame('fields: payer_coach_id', $actions[1]['summary']);
     },
     'Werte: Betrag, Kostenpunkt, Zahler, Texte' => function () use ($setup, $send, $ticket): void {
