@@ -97,3 +97,36 @@ input.bad, select.bad { border-color: var(--err); }
 .filters button { align-self: flex-end; }
 th button.sort { border: none; background: none; padding: 0; font: inherit; font-weight: bold; color: inherit; cursor: pointer; white-space: nowrap; }
 th button.sort:focus-visible { outline: 2px solid var(--ac); outline-offset: 1px; }
+
+/* Verwaltung: Sätze und Listen; Betreuerliste */
+.slists { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; margin-top: 12px; }
+.slist h3 { font-size: 15px; margin: 0 0 6px; }
+.slist td { vertical-align: middle; }
+.slist td input[type=text] { width: 100%; min-width: 160px; }
+.slist .toolbar { padding: 6px 0; }
+.coaches td { vertical-align: middle; }
+.form label.check { flex-direction: row; align-items: center; gap: 6px; }
+
+/* Turniere */
+tr.click { cursor: pointer; }
+tr.click:hover td, tr.click:focus td { background: var(--hl); }
+td.nowrap, .nowrap { white-space: nowrap; }
+small.sub { color: var(--muted); }
+.filters label.inline { flex-direction: row; align-items: center; gap: 4px; align-self: flex-end; }
+h1.thead { font-size: 22px; margin: 4px 12px 8px; }
+h1.thead small { font-size: 16px; font-weight: normal; color: var(--muted); }
+.warnings { margin: 0 12px 12px; }
+.warnings ul { margin: 0; padding-left: 18px; }
+.panel .hint { color: var(--muted); font-size: 13.5px; margin: 0 0 8px; }
+.panel .sc { margin: 8px 0 0; }
+.panel .toolbar { padding: 6px 0; }
+td.amount.overridden { font-weight: bold; background: var(--warn-bg); }
+td.amount.overridden::after { content: " ✎"; color: var(--muted); font-weight: normal; }
+.override input.override-amount { width: 7em; }
+.override .fe { color: var(--err); }
+.addbox:empty { display: none; }
+.expense-form { margin-top: 10px; }
+.expense-form h3 { font-size: 15px; margin: 0 0 4px; }
+button.danger { border-color: var(--err); color: var(--err); }
+button.p.danger { background: var(--err); color: #fff; }
+.athletes table { min-width: 900px; }

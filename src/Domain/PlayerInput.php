@@ -18,6 +18,7 @@ final class PlayerInput
         'first_name' => ['string', 100, true],
         'club_name' => ['string', 190, false],
         'list_no' => ['int', [0, 99999], false],
+        'nuliga_id' => ['nuliga', null, false],
         'list_ak' => ['string', 5, false],
         'gender' => ['string', 10, false],
         'birth_year' => ['int', [1900, 2100], false],
@@ -77,6 +78,19 @@ final class PlayerInput
                         $value = (int) $value;
                     }
                     if ($value !== null && (!is_int($value) || $value < $limit[0] || $value > $limit[1])) {
+                        $ok = false;
+                    }
+                    break;
+                case 'nuliga':
+                    // nuLiga-ID: 08- und sechs Ziffern (nur ASCII), leer ergibt null.
+                    if (is_string($value) && mb_check_encoding($value, 'UTF-8')) {
+                        $value = (string) preg_replace(self::EDGE_SPACE, '', $value);
+                        if ($value === '') {
+                            $value = null;
+                        } else {
+                            $ok = preg_match('/^08-[0-9]{6}$/D', $value) === 1;
+                        }
+                    } elseif ($value !== null) {
                         $ok = false;
                     }
                     break;

@@ -99,6 +99,48 @@ Jeder Punkt in Firefox und Safari. Für „Netzwerk“ die Entwicklerwerkzeuge �
 | U4 | `pruefer` | nur Protokoll, keine Benutzerliste | | |
 | U5 | Protokoll | Zeit als `TT.MM.JJJJ HH:MM` in deutscher Zeit, wer, was, Objekt, nur Feldnamen | | |
 
+## Eigenanteile und Listen (Turnierabrechnung 2a)
+
+| # | Schritt | Erwartet | Firefox | Safari |
+|---|---|---|---|---|
+| W1 | admin: Verwaltung öffnen | Abschnitt „Eigenanteile und Listen“ mit Hinweis „Änderungen gelten nur für neu angelegte Turniere.“; Zahlenfelder zeigen die Zifferntastatur (iPad) | | |
+| W2 | Geschwisterkind auf 80, Speichern, Seite neu laden | 80 steht im Feld | | |
+| W3 | Kostenpunkt hinzufügen, Speichern; danach inaktiv setzen, Speichern | neuer Eintrag am Ende; inaktiv abgeblendet | | |
+| W4 | Konto mit „hoch“/„runter“ verschieben, Speichern, neu laden | neue Reihenfolge bleibt | | |
+| W5 | als `kaderpflege` `#/verwaltung` aufrufen | kein Abschnitt „Eigenanteile und Listen“ (Startseite) | | |
+| W6 | anderer Landesverband leeren, Speichern | gespeichert; Gäste brauchen dann einen Betrag von Hand | | |
+
+## Betreuerliste (Turnierabrechnung 2a)
+
+| # | Schritt | Erwartet | Firefox | Safari |
+|---|---|---|---|---|
+| B1 | als `trainer` und `basis`: Kaderliste, Reiter „Betreuer“ | Tabelle Name, Vorname, aktiv, Benutzerkonto, Kaderspieler; keine Schaltflächen zum Bearbeiten | | |
+| B2 | als `kaderpflege`: „Betreuer hinzufügen“ | Dialog mit Hinweis „Keine Kontodaten eintragen, sie liegen in DiGS.“; Auswahl Benutzerkonto und Kaderspieler mit Suche und „keine Verknüpfung“ | | |
+| B3 | Betreuer anlegen und mit „Tina Training“ verknüpfen | erscheint in der Liste mit Benutzerkonto | | |
+| B4 | zweiten Betreuer mit „Tina Training“ verknüpfen | Meldung „Dieses Benutzerkonto gehört schon zu einem anderen Betreuer.“, nichts gespeichert | | |
+| B5 | Betreuer auf passiv setzen | bleibt in der Liste, abgeblendet; kein Löschen möglich | | |
+
+## Turniere planen (Turnierabrechnung 2a)
+
+| # | Schritt | Erwartet | Firefox | Safari |
+|---|---|---|---|---|
+| T1 | als `trainer`: Kachel „Turniere“ | Übersicht; „nur meine“ angehakt und gesperrt; Jahr steht auf dem laufenden Jahr; Zählung „n von m Turnieren“ | | |
+| T2 | „Neues Turnier“: Ende vor Anfang | Meldung „Das Ende liegt vor dem Anfang.“, nichts gesendet | | |
+| T3 | Grundbetrag `12,345` | Meldung „Bitte einen Betrag wie 12,50 eingeben.“, im Netzwerk-Tab keine Anfrage | | |
+| T4 | Friedrichsdorf, 27.02. bis 01.03.2026, `150,00` | Turnier öffnet sich; Sätze mit Hinweis „aus der Verwaltung übernommen“; Tina als Betreuerin ohne „entfernen“ | | |
+| T5 | zwei Athleten hinzufügen (Suche im Auswahlfeld) | erscheinen in der Tabelle, sind in der Auswahl nicht mehr enthalten | | |
+| T6 | Fall „Absage“ | Betrag 75,00 €; Zeile abgeblendet (nicht teilgenommen) | | |
+| T7 | „Betrag ändern“: `41,00`, Grund „Stornokosten“ | 41,00 € markiert (✎), „zurücksetzen“ vorhanden | | |
+| T8 | Grundbetrag `120,00` speichern | normaler Athlet 120,00 €, Absage bleibt 41,00 € | | |
+| T9 | Fall „Sonderregelung“ oder Gast ohne Satz | Betragsfeld öffnet sich sofort | | |
+| T10 | Ausgabe `5,20`, Zahler | Auswahl nur „Kreditkarte“ und man selbst; Ausgabe erscheint mit 5,20 € | | |
+| T11 | Turnier 30.12.2026 bis 02.01.2027 | erscheint unter Jahr 2026, kein Jahr 2027 in der Auswahl | | |
+| T12 | „Turnier löschen“ | Rückfrage; danach Übersicht ohne das Turnier | | |
+| T13 | als `trainer-kaderpflege` ohne Zuordnung | Turnier fehlt in der Liste; direkter Aufruf zeigt „Turnier nicht gefunden.“ | | |
+| T14 | als `pruefer` | Turnier sichtbar, alles nur lesend, kein Löschen | | |
+| T15 | als `basis` | Kachel „Turniere“ gesperrt | | |
+| T16 | iPad quer: Tabelle der Athleten | scrollt waagerecht, Auswahl „Fall“ und „Betrag ändern“ bedienbar | | |
+
 ## Allgemein
 
 | # | Schritt | Erwartet | Firefox | Safari |

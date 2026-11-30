@@ -67,6 +67,8 @@ docker compose -f tools/dev-env/docker-compose.dev.yml run --rm php php tools/pa
 
 **Von 1.1.0 auf 1.2.0:** keine neue Migration. Neu ist der Vereinsimport aus nuLiga (Abschnitt „Vereine aus nuLiga importieren“). `/api/health` meldet danach `"version":"1.2.0"`.
 
+**Von 1.2.0 auf 1.3.0:** zuerst `migrations/004_tournaments.sql`, dann `migrations/005_seed_tournaments.sql` importieren. 004 legt die Tabellen für Betreuer, Sätze, Listen, Turniere, Athleten und Ausgaben an und ergänzt bei den Spielern die Spalte `nuliga_id`. 005 trägt die Rechte, die Sätze (Geschwisterkind 75 %, Absage 50 %, anderer Landesverband leer) und die Listen der Kostenpunkte und Konten ein. Neu ist die Planung von Turnieren (Abschnitt „Turniere planen“). `/api/health` meldet danach `"version":"1.3.0"`. Danach in der Verwaltung den Satz für „anderer Landesverband“ eintragen.
+
 Gibt es später SSH, ersetzt `php bvbb-app/bin/migrate.php` Schritt 1.
 
 ## Vereine aus nuLiga importieren
@@ -79,6 +81,16 @@ Im Reiter „Vereine“ der Kaderliste (Rolle `kaderpflege` oder `admin`) über 
 - **Was passiert:** Die DBV-Nummer (`08-` plus vierstellige Vereinsnummer) wird Mitgliedsnummer. Fehlt sie, wird sie aus der Vereinsnummer gebildet. Archiv-Vereine kommen als inaktiv dazu, Verbände nicht. Kurz- und Druckname werden Aliasnamen. Kürzel und Bundesland ändert der Import nie. Von Hand angelegte Vereine ohne Mitgliedsnummer werden über den Namen verknüpft.
 - **Ablauf:** Zuerst zeigt eine Vorschau, was neu, geändert, unverändert und übersprungen ist, mit Hinweisen (zum Beispiel „umbenannt: alt → neu“). Bei einer Umbenennung bleibt der alte Name als Alias erhalten, damit Spieler mit diesem Vereinstext beim Verein bleiben. Erst „Übernehmen“ speichert. Danach bei allen aktiven Vereinen das Bundesland pflegen (Kästchen „nur ohne Bundesland“) und die Datenprüfung der Kaderliste aufrufen.
 - Die echte Exportdatei gehört nie ins Repository. Zum Ausprobieren gibt es die erfundene Datei `tests/fixtures/nuliga/vereine-test.csv`.
+
+## Turniere planen
+
+Stufe 2a der Turnierabrechnung (Entwurf `docs/superpowers/specs/2026-11-29-turnierabrechnung-design.md`). Abrechnung, Bestätigung der Betreuer und Prüfung folgen in den Stufen 2b und 2c.
+
+- **Rollen:** `trainer` sieht und bearbeitet nur Turniere, bei denen er Betreuer ist, und legt neue an (er wird dabei selbst Betreuer). `pruefer` sieht alle Turniere nur lesend. `admin` sieht und bearbeitet alle. Löschen kann ein Turnier nur, wer es angelegt hat, oder `admin`, und nur in der Planung.
+- **Betreuerliste:** Reiter „Betreuer“ in der Kaderliste, gepflegt von `kaderpflege` und `admin`. Ein Betreuer wird mit dem Benutzerkonto verknüpft, über das er sich anmeldet; ohne Verknüpfung kann ein Trainer keine Turniere anlegen. Optional ist die Verknüpfung mit einem Kaderspieler (Warnung, wenn jemand im selben Turnier Athlet und Betreuer ist). Betreuer werden nicht gelöscht, nur passiv gesetzt. Kontodaten gehören nicht hierher, sie liegen in DiGS.
+- **Sätze und Listen:** Verwaltung, Abschnitt „Eigenanteile und Listen“ (nur `admin`). Die Sätze für Geschwisterkind, Absage und anderen Landesverband in Prozent vom Grundbetrag werden beim Anlegen in das Turnier kopiert; spätere Änderungen gelten nur für neue Turniere. Kostenpunkte und Konten werden nie gelöscht, nur inaktiv gesetzt.
+- **Eigenanteil:** Je Athlet ein Fall (normal, Geschwisterkind, Absage, anderer Landesverband, Sonderregelung). Der Betrag wird auf dem Server berechnet und kann mit Grund von Hand überschrieben werden. Eine Änderung des Grundbetrags rechnet nur nicht überschriebene Beträge neu. Spieler ohne Verein der Vereinsliste kommen als „anderer Landesverband“ dazu.
+- **Ausgaben:** Kostenpunkt, Betrag (Gutschriften mit Minus) und Zahler: Kreditkarte des Verbands oder ein Betreuer des Turniers. Ein Trainer trägt nur Kreditkarte oder sich selbst ein und ändert nur eigene Einträge, deren Zahler die Kreditkarte oder er selbst ist.
 
 ## Prüfen nach dem Hochladen
 

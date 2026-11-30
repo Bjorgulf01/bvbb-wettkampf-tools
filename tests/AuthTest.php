@@ -194,10 +194,12 @@ return [
         $pdo = $migrated();
         $now = [1000];
         $expect = [
-            'trainer' => [['clubs' => 'read', 'player.basic' => 'read', 'player.health_light' => 'read', 'player.roster' => 'read'], []],
-            'basis' => [['clubs' => 'read', 'player.basic' => 'read'], []],
-            'admin' => [['audit' => 'read', 'clubs' => 'write', 'player.basic' => 'write', 'player.health_light' => 'read',
-                'player.private' => 'write', 'player.roster' => 'write', 'users' => 'write'], null],
+            'trainer' => [['clubs' => 'read', 'coaches' => 'read', 'player.basic' => 'read', 'player.health_light' => 'read',
+                'player.roster' => 'read', 'tournaments' => 'write'], []],
+            'basis' => [['clubs' => 'read', 'coaches' => 'read', 'player.basic' => 'read'], []],
+            'admin' => [['audit' => 'read', 'clubs' => 'write', 'coaches' => 'write', 'player.basic' => 'write', 'player.health_light' => 'read',
+                'player.private' => 'write', 'player.roster' => 'write', 'settings.fees' => 'write', 'tournaments' => 'write',
+                'tournaments.all' => 'write', 'users' => 'write'], null],
         ];
         foreach ($expect as $person => [$groups, $write]) {
             $store = [];

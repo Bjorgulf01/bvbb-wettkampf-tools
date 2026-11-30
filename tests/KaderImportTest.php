@@ -23,6 +23,11 @@ return [
         assertSame([['row' => 1, 'reason' => 'invalid']], $p['skipped']);
         assertSame([], $p['create']);
     },
+    'plan: nuliga_id kennt der Import nicht, die Zeile gilt als ungültig' => function () use ($row): void {
+        $p = KaderImport::plan([$row(['nuliga_id' => '08-000123'])], []);
+        assertSame([['row' => 1, 'reason' => 'invalid']], $p['skipped']);
+        assertSame([], $p['create']);
+    },
     'normalizeRow: geschützte Leerzeichen am Rand, leere Felder werden null' => function (): void {
         $n = KaderImport::normalizeRow(['last_name' => "\u{00A0}Möllendorf\u{00A0}", 'school' => '  ', 'email2' => '']);
         assertSame('Möllendorf', $n['last_name']);

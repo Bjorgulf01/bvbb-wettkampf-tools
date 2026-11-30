@@ -28,7 +28,7 @@ $grants = static function (): array {
 $p = static fn(): Permissions => new Permissions($grants());
 
 $basic = ['last_name', 'first_name', 'club_name', 'club_short'];
-$roster = ['list_no', 'gender', 'birth_year', 'roster_status', 'active', 'training_site', 'state'];
+$roster = ['list_no', 'nuliga_id', 'gender', 'birth_year', 'roster_status', 'active', 'training_site', 'state'];
 $light = ['sportmed_status', 'antidoping_status'];
 $private = ['birth_date', 'trainer_info', 'school', 'school_contact', 'sportmed_note', 'antidoping_note',
     'email1', 'email2', 'phone_player', 'phone_mother', 'phone_father', 'shirt_size'];
@@ -52,6 +52,11 @@ return [
     'basic liest nur einfache Stammdaten' => function () use ($p, $basic): void {
         assertSame($basic, $p()->fieldsFor(['basic'], 'read'));
         assertSame(false, $p()->can(['basic'], 'player.health_light', 'read'), 'keine Ampel für basic');
+    },
+    'roster_editor schreibt die nuLiga-ID direkt nach list_no' => function () use ($p): void {
+        $write = $p()->fieldsFor(['roster_editor'], 'write');
+        $i = array_search('list_no', $write, true);
+        assertSame('nuliga_id', $write[$i + 1] ?? null);
     },
     'roster_editor schreibt private Daten' => function () use ($p, $private): void {
         $write = $p()->fieldsFor(['roster_editor'], 'write');

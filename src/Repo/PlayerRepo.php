@@ -14,7 +14,7 @@ use PDO;
  */
 final class PlayerRepo
 {
-    public const PLAYER_COLUMNS = ['last_name', 'first_name', 'club_id', 'club_name', 'list_no', 'list_ak', 'gender',
+    public const PLAYER_COLUMNS = ['last_name', 'first_name', 'club_id', 'club_name', 'list_no', 'nuliga_id', 'list_ak', 'gender',
         'birth_year', 'roster_status', 'active', 'training_site'];
     public const PRIVATE_COLUMNS = ['birth_date', 'trainer_info', 'school', 'school_contact', 'sportmed_note',
         'antidoping_note', 'email1', 'email2', 'phone_player', 'phone_mother', 'phone_father', 'shirt_size'];

@@ -13,6 +13,7 @@ require __DIR__ . '/../../src/autoload.php';
 require __DIR__ . '/../../tests/support/assert.php';
 require __DIR__ . '/../../tests/support/db.php';
 
+use App\Auth\TestAuthProvider;
 use App\Migrator;
 
 $pdo = testPdo(); // prüft den Namen der Datenbank und löscht alle Tabellen
@@ -45,4 +46,31 @@ foreach ($clubs as [$name, $state, $aliases]) {
         $alias->execute([$id, $a]);
     }
 }
-echo 'Vorschau bereit: ', count($clubs), " erfundene Vereine, keine Spieler.\n";
+// Turnierabrechnung 2a: zwei Testpersonen mit Rollen wie in TestAuthProvider (Rollen gibt es sonst erst beim
+// ersten Anmelden), Betreuer dazu und ein Beispielturnier in Planung, bei dem nur Tina Betreuerin ist.
+$personas = TestAuthProvider::defaultPersonas();
+$userIds = [];
+$user = $pdo->prepare('INSERT INTO users (subject, name, email) VALUES (?, ?, ?)');
+$role = $pdo->prepare('INSERT INTO user_roles (user_id, role_id) SELECT ?, id FROM roles WHERE role_key = ?');
+foreach (['trainer', 'trainer-kaderpflege'] as $key) {
+    [$name, $email, $roles] = $personas[$key];
+    $user->execute(['test:' . $key, $name, $email]);
+    $userIds[$key] = (int) $pdo->lastInsertId();
+    foreach ($roles as $r) {
+        $role->execute([$userIds[$key], $r]);
+    }
+}
+$coach = $pdo->prepare('INSERT INTO coaches (last_name, first_name, user_id) VALUES (?, ?, ?)');
+$coach->execute(['Training', 'Tina', $userIds['trainer']]);
+$tina = (int) $pdo->lastInsertId();
+$coach->execute(['Doppelrolle', 'Theo', $userIds['trainer-kaderpflege']]);
+$coach->execute(['Muster', 'Jana', null]);
+
+$fees = $pdo->query('SELECT sibling_pct, cancel_pct, guest_pct FROM fee_settings WHERE id = 1')->fetch(PDO::FETCH_ASSOC);
+$pdo->prepare("INSERT INTO tournaments (title, place, start_date, end_date, base_fee_cents, sibling_pct, cancel_pct, guest_pct,
+        account, created_by) VALUES ('Beispiel: Ranglistenturnier U13', 'Cottbus', '2026-05-09', '2026-05-10', 9000, ?, ?, ?,
+        'Wettkämpfe BER/BRA', ?)")
+    ->execute([$fees['sibling_pct'], $fees['cancel_pct'], $fees['guest_pct'], $userIds['trainer']]);
+$pdo->prepare('INSERT INTO tournament_coaches (tournament_id, coach_id) VALUES (?, ?)')->execute([(int) $pdo->lastInsertId(), $tina]);
+
+echo 'Vorschau bereit: ', count($clubs), " erfundene Vereine, 3 Betreuer, 1 Beispielturnier, keine Spieler.\n";
