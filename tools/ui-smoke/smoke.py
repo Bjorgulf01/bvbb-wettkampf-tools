@@ -334,6 +334,110 @@ def make_shifted_xlsx(page, bname, drop, extra):
     return path
 
 
+def admin_fees(s, bname):
+    """Task 8: Abschnitt „Eigenanteile und Listen“ in der Verwaltung (admin, Schreibrecht settings.fees)."""
+    pg = s.page
+    fees = pg.locator("section.fees")
+    check(f"{bname} W1: admin – Abschnitt „Eigenanteile und Listen“", fees.count() == 1)
+    check(f"{bname} W1: Hinweis „nur für neu angelegte Turniere“",
+          fees.get_by_text("Änderungen gelten nur für neu angelegte Turniere.").count() == 1)
+    sib = fees.locator('label[data-field="sibling_pct"] input')
+    check(f"{bname} W1: Prozentfeld mit inputmode numeric", sib.get_attribute("inputmode") == "numeric")
+    sib.fill("80")
+    item = f"Testposten {bname}"
+    costs = fees.locator('[data-list="cost_items"]')
+    costs.locator("input.new").fill(item)
+    costs.get_by_role("button", name="Hinzufügen").click()
+    with pg.expect_response(lambda r: "/api/settings/fees" in r.url and r.request.method == "PUT") as put:
+        fees.get_by_role("button", name="Speichern").click()
+    check(f"{bname} W2: Speichern ohne Fehler", put.value.status == 200, put.value.status)
+    pg.reload()
+    fees = pg.locator("section.fees")
+    expect(fees).to_be_visible()
+    check(f"{bname} W2: nach Neuladen Geschwisterkind 80",
+          fees.locator('label[data-field="sibling_pct"] input').input_value() == "80")
+    labels = fees.locator('[data-list="cost_items"] tbody input[type="text"]').evaluate_all("is => is.map((i) => i.value)")
+    check(f"{bname} W3: neuer Kostenpunkt am Ende", bool(labels) and labels[-1] == item, labels[-3:])
+    last = fees.locator('[data-list="cost_items"] tbody tr').last
+    last.locator('input[type="checkbox"]').uncheck()
+    with pg.expect_response(lambda r: "/api/settings/fees" in r.url and r.request.method == "PUT"):
+        fees.get_by_role("button", name="Speichern").click()
+    last = pg.locator('section.fees [data-list="cost_items"] tbody tr').last
+    expect(last).to_have_class(re.compile("passive"))
+    check(f"{bname} W3: inaktiver Kostenpunkt abgeblendet", True)
+    # Reihenfolge: „hoch“ beim letzten Konto schiebt es eine Zeile nach oben (noch nicht gespeichert).
+    acc = pg.locator('section.fees [data-list="accounts"] tbody tr')
+    before = acc.locator('input[type="text"]').evaluate_all("is => is.map((i) => i.value)")
+    acc.last.get_by_role("button", name="hoch").click()
+    after = acc.locator('input[type="text"]').evaluate_all("is => is.map((i) => i.value)")
+    check(f"{bname} W4: „hoch“ tauscht mit der Zeile darüber", after[-2:] == [before[-1], before[-2]], (before[-2:], after[-2:]))
+    pg.reload()
+
+
+def coaches_read_only(s, bname, who):
+    """Task 8: Reiter „Betreuer“ nur lesend (coach, basis)."""
+    pg = s.page
+    pg.get_by_role("button", name="Betreuer").click()
+    expect(pg.locator("table.coaches")).to_be_visible()
+    hdr = pg.locator("table.coaches thead th").all_inner_texts()
+    check(f"{bname} B1: {who} – Betreuerliste sichtbar", hdr[:5] == ["Name", "Vorname", "aktiv", "Benutzerkonto", "Kaderspieler"], hdr)
+    check(f"{bname} B1: {who} – ohne Bearbeiten", pg.get_by_role("button", name="Betreuer hinzufügen").count() == 0
+          and pg.locator("table.coaches button").count() == 0)
+    check(f"{bname} B1: {who} – Hash #/kader/betreuer", pg.evaluate("location.hash") == "#/kader/betreuer")
+
+
+def coaches_edit(s, bname):
+    """Task 8: kaderpflege legt Betreuer an und verknüpft das Konto „Tina Training“; doppelt verknüpft gibt eine Meldung."""
+    pg = s.page
+    pg.goto(BASE + "/#/verwaltung")
+    expect(pg.locator(".tiles")).to_be_visible()
+    check(f"{bname} W5: kaderpflege – kein Abschnitt Eigenanteile", pg.locator("section.fees").count() == 0)
+    pg.goto(BASE + "/#/kader/betreuer")
+    table = pg.locator("table.coaches")
+    expect(table).to_be_visible()
+
+    def add(last, first, user):
+        pg.get_by_role("button", name="Betreuer hinzufügen").click()
+        dlg = pg.locator("dialog[open]")
+        expect(dlg).to_be_visible()  # öffnet nach dem Laden der Spielerauswahl
+        check(f"{bname} B2: Hinweis „Keine Kontodaten“", dlg.get_by_text("Keine Kontodaten eintragen, sie liegen in DiGS.").count() == 1)
+        opts = dlg.locator('label[data-field="player_id"] select option').all_inner_texts()
+        check(f"{bname} B2: Spielerauswahl beginnt mit „keine Verknüpfung“", bool(opts) and opts[0] == "keine Verknüpfung", opts[:2])
+        dlg.locator('label[data-field="player_id"] input[type="search"]').fill("Müßig")
+        shown = dlg.locator('label[data-field="player_id"] select option:not([hidden])').all_inner_texts()
+        check(f"{bname} B2: Suche filtert die Spieler", len(shown) < len(opts) and any("Müßig" in o for o in shown), len(shown))
+        dlg.locator('label[data-field="player_id"] input[type="search"]').fill("")
+        dlg.locator('label[data-field="last_name"] input').fill(last)
+        dlg.locator('label[data-field="first_name"] input').fill(first)
+        dlg.locator('label[data-field="user_id"] select').select_option(label=user)
+        with pg.expect_response(lambda r: r.url.endswith("/api/coaches") and r.request.method == "POST") as res:
+            dlg.get_by_role("button", name="Speichern").click()
+        return res.value.status, dlg
+
+    if table.locator("tr", has_text="Tina Training").count() == 0:
+        status, _ = add("Training", "Tina", "Tina Training")
+        expect(table.locator("tr", has_text="Tina Training")).to_have_count(1)
+        check(f"{bname} B3: Betreuer angelegt und mit „Tina Training“ verknüpft", status == 201, status)
+    status, dlg = add("Probe", bname, "Tina Training")
+    expect(dlg.locator(".msg.err")).to_contain_text("Dieses Benutzerkonto gehört schon zu einem anderen Betreuer.")
+    check(f"{bname} B4: doppelt verknüpftes Konto wird gemeldet", status == 422, status)
+    dlg.get_by_role("button", name="Abbrechen").click()
+    # Bearbeiten: passiv setzen und wieder aktiv, die Zeile bleibt in der Liste.
+    row = table.locator("tr", has_text="Tina Training")
+    row.get_by_role("button", name="Bearbeiten").click()
+    dlg = pg.locator("dialog[open]")
+    dlg.locator('label[data-field="active"] input').uncheck()
+    with pg.expect_response(lambda r: "/api/coaches/" in r.url and r.request.method == "PUT") as put:
+        dlg.get_by_role("button", name="Speichern").click()
+    check(f"{bname} B5: Bearbeiten schickt nur geänderte Felder", put.value.request.post_data_json == {"active": False}, put.value.request.post_data_json)
+    expect(table.locator("tr.passive", has_text="Tina Training")).to_have_count(1)
+    table.locator("tr", has_text="Tina Training").get_by_role("button", name="Bearbeiten").click()
+    pg.locator("dialog[open]").locator('label[data-field="active"] input').check()
+    with pg.expect_response(lambda r: "/api/coaches/" in r.url and r.request.method == "PUT"):
+        pg.locator("dialog[open]").get_by_role("button", name="Speichern").click()
+    expect(table.locator("tr.passive", has_text="Tina Training")).to_have_count(0)
+
+
 def run(p, bname, first):
     browser = getattr(p, bname).launch()
     page_ctx = browser.new_context()
@@ -448,13 +552,14 @@ def run(p, bname, first):
     pg.locator(".tile", has_text="Verwaltung").click()
     expect(pg.get_by_text("Benutzer und Rollen")).to_be_visible()
     expect(pg.get_by_text("Änderungsprotokoll")).to_be_visible()
-    times = pg.locator(".panel").nth(1).locator("tbody tr td:first-child").all_inner_texts()
+    times = pg.locator(".panel", has_text="Änderungsprotokoll").locator("tbody tr td:first-child").all_inner_texts()
     check(f"{bname} U5: Protokollzeit TT.MM.JJJJ HH:MM", bool(times) and all(re.fullmatch(r"\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}", t) for t in times), times[:2])
     me_row = pg.locator("tr", has_text="(ich)")
     me_row.locator('input[value="admin"]').uncheck()
     me_row.get_by_role("button", name="Rollen speichern").click()
     expect(pg.locator("#flash")).to_contain_text("letzte aktive admin")
     check(f"{bname} U2: letzter admin geschützt", True)
+    admin_fees(s, bname)
     s.close("admin")
 
     # ---- coach: keine Kontaktfelder, nichts bearbeiten
@@ -481,6 +586,7 @@ def run(p, bname, first):
     expect(pg.locator("table.clubs")).to_be_visible()
     check(f"{bname} V1: Vereine für coach nur lesend", pg.locator("table.clubs input").count() == 0)
     check(f"{bname} N7: coach ohne Vereinsimport", pg.get_by_role("button", name="Vereine aus nuLiga importieren").count() == 0)
+    coaches_read_only(s, bname, "coach")
     check(f"{bname} S2: coach ohne Verwaltung", pg.locator("#nav-home").count() == 1)
     pg.locator("#nav-home").click()
     check(f"{bname} S2: coach – Kachel Verwaltung gesperrt", pg.locator(".tile", has_text="Verwaltung").is_disabled())
@@ -495,6 +601,7 @@ def run(p, bname, first):
     check(f"{bname} K3: basis – nur Grunddaten", s.headers() == ["Name", "Vorname", "Verein", "Kürzel"], s.headers())
     check(f"{bname} K23: basis – keine Spalte „nuLiga-ID“", "nuLiga-ID" not in s.headers(), s.headers())
     check(f"{bname} F7: basis – Filter nur Suche und Verein", s.filter_labels() == ["search", "club_name"], s.filter_labels())
+    coaches_read_only(s, bname, "basis")
     s.close("basis")
 
     # ---- Kaderpflege: Sortieren, Filter, Zählung, Zurücksetzen, Export der Ansicht (Review Focus 4)
@@ -562,6 +669,7 @@ def run(p, bname, first):
     check(f"{bname} F14: Sortieren per Tastatur – Fokus bleibt, zweites Enter zeigt ▼",
           "Jahrgang" in focused and "▼" in jg.inner_text() and jg.get_attribute("aria-sort") == "descending", (focused, jg.inner_text()))
     club_import(s, bname, first)
+    coaches_edit(s, bname)
     s.close("kaderpflege")
 
     # ---- Prüfer: nur Protokoll

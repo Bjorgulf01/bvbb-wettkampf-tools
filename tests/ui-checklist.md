@@ -99,6 +99,27 @@ Jeder Punkt in Firefox und Safari. Für „Netzwerk“ die Entwicklerwerkzeuge �
 | U4 | `pruefer` | nur Protokoll, keine Benutzerliste | | |
 | U5 | Protokoll | Zeit als `TT.MM.JJJJ HH:MM` in deutscher Zeit, wer, was, Objekt, nur Feldnamen | | |
 
+## Eigenanteile und Listen (Turnierabrechnung 2a)
+
+| # | Schritt | Erwartet | Firefox | Safari |
+|---|---|---|---|---|
+| W1 | admin: Verwaltung öffnen | Abschnitt „Eigenanteile und Listen“ mit Hinweis „Änderungen gelten nur für neu angelegte Turniere.“; Zahlenfelder zeigen die Zifferntastatur (iPad) | | |
+| W2 | Geschwisterkind auf 80, Speichern, Seite neu laden | 80 steht im Feld | | |
+| W3 | Kostenpunkt hinzufügen, Speichern; danach inaktiv setzen, Speichern | neuer Eintrag am Ende; inaktiv abgeblendet | | |
+| W4 | Konto mit „hoch“/„runter“ verschieben, Speichern, neu laden | neue Reihenfolge bleibt | | |
+| W5 | als `kaderpflege` `#/verwaltung` aufrufen | kein Abschnitt „Eigenanteile und Listen“ (Startseite) | | |
+| W6 | anderer Landesverband leeren, Speichern | gespeichert; Gäste brauchen dann einen Betrag von Hand | | |
+
+## Betreuerliste (Turnierabrechnung 2a)
+
+| # | Schritt | Erwartet | Firefox | Safari |
+|---|---|---|---|---|
+| B1 | als `trainer` und `basis`: Kaderliste, Reiter „Betreuer“ | Tabelle Name, Vorname, aktiv, Benutzerkonto, Kaderspieler; keine Schaltflächen zum Bearbeiten | | |
+| B2 | als `kaderpflege`: „Betreuer hinzufügen“ | Dialog mit Hinweis „Keine Kontodaten eintragen, sie liegen in DiGS.“; Auswahl Benutzerkonto und Kaderspieler mit Suche und „keine Verknüpfung“ | | |
+| B3 | Betreuer anlegen und mit „Tina Training“ verknüpfen | erscheint in der Liste mit Benutzerkonto | | |
+| B4 | zweiten Betreuer mit „Tina Training“ verknüpfen | Meldung „Dieses Benutzerkonto gehört schon zu einem anderen Betreuer.“, nichts gespeichert | | |
+| B5 | Betreuer auf passiv setzen | bleibt in der Liste, abgeblendet; kein Löschen möglich | | |
+
 ## Allgemein
 
 | # | Schritt | Erwartet | Firefox | Safari |

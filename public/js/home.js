@@ -16,6 +16,11 @@ function can(group, mode = 'read') {
   return m === 'write' || (m === 'read' && mode === 'read');
 }
 
+/** Verwaltung: Benutzer, Protokoll oder Sätze und Listen. */
+function canAdmin() {
+  return can('users', 'write') || can('audit') || can('settings.fees', 'write');
+}
+
 function session() {
   return {
     me,
@@ -54,7 +59,7 @@ const TILES = [
   { key: 'roster', icon: '☰', title: 'Kaderliste', hash: '#/kader', show: () => can('player.basic') },
   { key: 'year', icon: '∑', title: 'Jahresübersicht', note: 'folgt' },
   { key: 'health', icon: '✚', title: 'NADA/Sportmedizin', note: 'folgt' },
-  { key: 'admin', icon: '⚙', title: 'Verwaltung', hash: '#/verwaltung', show: () => can('users', 'write') || can('audit') },
+  { key: 'admin', icon: '⚙', title: 'Verwaltung', hash: '#/verwaltung', show: () => canAdmin() },
 ];
 
 function renderHome() {
@@ -85,8 +90,9 @@ function route() {
   const h = location.hash;
   if (h.startsWith('#/kader') && can('player.basic')) {
     setTitle('Kaderliste');
-    renderRoster(root, session(), h.startsWith('#/kader/vereine') ? 'clubs' : 'players');
-  } else if (h === '#/verwaltung' && (can('users', 'write') || can('audit'))) {
+    const tab = h.startsWith('#/kader/vereine') ? 'clubs' : h.startsWith('#/kader/betreuer') ? 'coaches' : 'players';
+    renderRoster(root, session(), tab);
+  } else if (h === '#/verwaltung' && canAdmin()) {
     setTitle('Verwaltung');
     renderAdmin(root, session());
   } else {

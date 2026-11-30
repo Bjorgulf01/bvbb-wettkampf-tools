@@ -5,6 +5,7 @@
 import { api, query, errorText, ApiError } from './api.js';
 import { el, clear, formatDate, flash, loadXlsx } from './dom.js';
 import { renderClubs } from './clubs.js';
+import { renderCoaches } from './coaches.js';
 import {
   ROSTER_STATUS_ORDER, defaultFilters, filterOptions, filterRows, sortRows, visibleFilterKeys,
 } from './roster-view.js';
@@ -80,10 +81,12 @@ export function renderRoster(root, sess, tab) {
   root.append(el('nav', { class: 'tabs', 'aria-label': 'Ansicht' },
     el('button', { type: 'button', 'aria-selected': String(tab === 'players'), onclick: () => { location.hash = '#/kader'; } }, 'Spieler'),
     sess.can('clubs') ? el('button', { type: 'button', 'aria-selected': String(tab === 'clubs'), onclick: () => { location.hash = '#/kader/vereine'; } }, 'Vereine') : null,
+    sess.can('coaches') ? el('button', { type: 'button', 'aria-selected': String(tab === 'coaches'), onclick: () => { location.hash = '#/kader/betreuer'; } }, 'Betreuer') : null,
   ));
   const body = el('div');
   root.append(body);
   if (tab === 'clubs' && sess.can('clubs')) renderClubs(body, sess);
+  else if (tab === 'coaches' && sess.can('coaches')) renderCoaches(body, sess);
   else new PlayersView(body, sess).load();
 }
 

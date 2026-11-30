@@ -97,3 +97,12 @@ input.bad, select.bad { border-color: var(--err); }
 .filters button { align-self: flex-end; }
 th button.sort { border: none; background: none; padding: 0; font: inherit; font-weight: bold; color: inherit; cursor: pointer; white-space: nowrap; }
 th button.sort:focus-visible { outline: 2px solid var(--ac); outline-offset: 1px; }
+
+/* Verwaltung: Sätze und Listen; Betreuerliste */
+.slists { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; margin-top: 12px; }
+.slist h3 { font-size: 15px; margin: 0 0 6px; }
+.slist td { vertical-align: middle; }
+.slist td input[type=text] { width: 100%; min-width: 160px; }
+.slist .toolbar { padding: 6px 0; }
+.coaches td { vertical-align: middle; }
+.form label.check { flex-direction: row; align-items: center; gap: 6px; }
