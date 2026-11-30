@@ -4,10 +4,10 @@ Diese Datei ist das gemeinsame Gedächtnis für beide Entwicklungsrechner. Claud
 
 | Feld | Wert |
 |---|---|
-| Zuletzt bearbeitet | 29.11.2026, PC (Claude Code), Zweig docs-etappe-2-entwurf (Pull-Request #32) |
-| Aktueller Zweig | docs-etappe-2-entwurf (Entwurf Etappe 2 und Plan 2a), danach main |
-| Letzte fertige Aufgabe | Etappe 1 Task 9b Vereinsimport aus nuLiga (Pull-Request #30, zusammengeführt 27.11.2026, Paket 1.2.0 gebaut); davor Task 12 und Plan „Kaderliste rund machen“ |
-| In Arbeit | Planungsdokumente Etappe 2 ins Repository (Plan 2a, Task 0); offen ist weiter die Prüfung von 1.2.0 auf dem Test-Webspace (Projektinhaber) |
+| Zuletzt bearbeitet | 30.11.2026, PC (Claude Code), Zweig task-2a-tournament-planning |
+| Aktueller Zweig | task-2a-tournament-planning (Turnierabrechnung Stufe 2a, Tasks 1 bis 10) |
+| Letzte fertige Aufgabe | Turnierabrechnung 2a, Task 0 (Pull-Request #32, zusammengeführt 29.11.2026); Tasks 1 bis 10 auf dem Zweig fertig |
+| In Arbeit | Review des ganzen Zweigs 2a, danach Pull-Request; offen beim Projektinhaber: Prüfung von 1.2.0 auf dem Test-Webspace |
 
 ## Aufgabenstand (Etappe 1)
 
@@ -194,6 +194,38 @@ Plan: `docs/superpowers/plans/2026-11-26-vereinsimport.md`, Entwurf: `docs/super
 - **Entschieden vom Projektinhaber (27.11.2026):** Bei einer Umbenennung bleibt der alte Name als Alias erhalten, damit die Spieler zugeordnet bleiben. Gehört der alte Name schon einem anderen Verein, wird er kein Alias, die Vorschau warnt (`alias_conflict`) und nennt die betroffenen Spieler. Die Ausnahme im Commit-Schutz für die Testdatei ist freigegeben. `name_matches_alias` bleibt eine Warnung (keine Entscheidung dazu, bisheriges Verhalten).
 - Vertagt (gering): Eine ungültige Zelle (zum Beispiel VereinNr länger als 20 Zeichen oder Tabulator im Namen) lehnt den ganzen Import mit „Ungültige Eingabe.“ ohne Zeilennummer ab. Zeilennummern verschieben sich nach Leerzeilen mitten in der Datei. `duplicate_name` hängt von der Reihenfolge der Zeilen ab, wenn ein Verein weiter unten umbenannt wird. Ein Leerzeichen vor einem Anführungszeichen wird nicht als Quote erkannt. Ein zusätzlicher Schlüssel ergibt die Meldung „Dafür fehlt das Recht.“ Für echte nuLiga-Exporte ohne Wirkung.
 
+## Turnierabrechnung Stufe 2a
+
+Plan: `docs/superpowers/plans/2026-11-29-turnierabrechnung-2a.md`, Entwurf: `docs/superpowers/specs/2026-11-29-turnierabrechnung-design.md`. Alle Tasks auf einem Zweig `task-2a-tournament-planning` (ein Pull-Request nach dem Review des ganzen Zweigs, wie bei 9b).
+
+| Task | Stand | Notizen |
+|---|---|---|
+| 0 Planungsdokumente | zusammengeführt (Pull-Request #32, 29.11.2026) | Zweig `docs-etappe-2-entwurf` |
+| 1 Migrationen 004 und 005 | fertig (29.11.2026) | sieben neue Tabellen, Rechte, Sätze 75/50/leer, 7 Kostenpunkte, 14 Konten |
+| 2 nuLiga-ID am Spieler | fertig, Rauchtest grün | `08-000000`, eindeutig, nicht importiert |
+| 3 `Fee`, `TournamentInput`, `TournamentAccess` | fertig | ohne Datenbank |
+| 4 Sätze und Listen (Schnittstelle) | fertig, 347 Tests grün | `GET`/`PUT /api/settings/fees` |
+| 5 Betreuerliste (Schnittstelle) | fertig, 355 Tests grün | `GET`/`POST`/`PUT /api/coaches`, kein Löschen |
+| 6 Turniere, Betreuer, Athleten (Schnittstelle) | fertig, 373 Tests grün | Review Focus 1, 2, 4, 5 als Tests |
+| 7 Ausgaben (Schnittstelle) | fertig, 380 Tests grün | eigene Testdatei |
+| 8 Oberfläche Verwaltung und Betreuer | fertig, Rauchtest grün in Chromium, Firefox, WebKit | Checkliste W1 bis W6, B1 bis B5 |
+| 9 Oberfläche Turniere | fertig, Rauchtest 510 Prüfungen grün in allen drei Browsern | `money.js`, `tournaments.js`, `tournament.js`, Checkliste T1 bis T16 |
+| 10 Vorschau-Daten, 1.3.0 | fertig bis auf Paket (nach dem Zusammenführen) und Prüfung auf dem Test-Webspace | Seed mit Tina, Theo, Jana und Beispielturnier |
+
+**Entscheidungen bei der Umsetzung (Claude, 29. und 30.11.2026), Abweichungen vom Plan:**
+- Gast als Standardfall nur, wenn der Spieler keinem Verein der Vereinsliste zugeordnet ist (Plan). Ein Verein ohne Bundesland ergibt die Warnung `club_without_state`, keinen Gast.
+- Löschen durch den Anlegenden verlangt zusätzlich das Schreibrecht `tournaments`.
+- Die nuLiga-ID wird nicht importiert (eine Importzeile mit dem Feld ist ungültig). Doppelte ID: „schon vergeben“ am Feld.
+- Listen der Verwaltung: Einträge, die im Body fehlen, rücken in alter Reihenfolge hinter die gesendeten; doppelte Bezeichnungen werden ohne Groß- und Kleinschreibung erkannt.
+- `POST /api/tournaments` lehnt Sätze mit 403 ab; sie kommen aus der Verwaltung und können danach im Turnier geändert werden. Ein verknüpfter Anlegender wird Betreuer, auch als `admin`.
+- `GET /api/tournaments` liefert zusätzlich `options.accounts` (aktive Konten), wenn man anlegen darf, für den Dialog „Neues Turnier“.
+- Sich selbst als Betreuer entfernen (409) gilt nur ohne `tournaments.all` write; `admin` darf alle entfernen.
+- Ein gespeichertes, inzwischen inaktives Konto oder ein inaktiver Kostenpunkt darf beim Ändern stehen bleiben. Ebenso bleibt ein Zahler stehen, der nicht mehr Betreuer des Turniers ist (für 2b beachten).
+- Der Grund für einen Betrag wird nur bei überschriebenen Beträgen gespeichert.
+- Protokoll nur bei echter Änderung (`update`, `coaches`, `expense_update`); `participant_update` nennt die gesendeten Felder.
+- Oberfläche: Betreuer werden im Dialog bearbeitet. Ausgaben lassen sich auch bearbeiten. Fehlt für einen Athleten ein Satz, fragt die Oberfläche Betrag und Grund direkt ab. Ein Fehler aus Task 8 (Text „null“ im Reiter „Betreuer“ für Leser) ist in Task 9 behoben und durch den Rauchtest abgesichert.
+- Rauchtest: Kennungen W1 bis W6 für die Sätze (G ist in der Checkliste vergeben). Absichtliche 404 in der Konsole zählen nicht als Fehler.
+
 ## Nächster Schritt
 
 1. **Task 12 abgeschlossen (26.11.2026, Projektinhaber):** Die restliche Webspace-Prüfung (Gegenprobe `production` mit `test_auth` und Passwortschutz für `webseiten/`) ist erledigt.
@@ -203,3 +235,4 @@ Plan: `docs/superpowers/plans/2026-11-26-vereinsimport.md`, Entwurf: `docs/super
 5. Geklärt am 25.11.2026 (Projektinhaber): Drei Planungsdokumente lagen nur im Claude-Projekt und fehlten im Repository. Jetzt abgelegt: `docs/ideenliste.md`, `docs/superpowers/specs/2026-11-24-kaderliste-anpassungen-design.md`, `docs/superpowers/plans/2026-11-24-kaderliste-anpassungen.md`. Neue Regel „Dokumente aus dem Planungsprojekt“ in `CLAUDE.md`, Zuordnung aller Dokumente in `docs/README.md`. Am 26.11.2026 auf dem PC als Patch eingespielt (Zweig `docs-projektdokumente`, ohne Konflikt auf `main` nach Pull-Request #18). Zusammengeführt als Pull-Request #19.
 6. Plan „Kaderliste rund machen“: Alle fünf Tasks zusammengeführt (Pull-Requests #20 bis #24), Paket `dist/bvbb-wettkampf-1.1.0` gebaut (Commit 91b998f, drei Migrationen). Auf dem Test-Webspace zuerst Migration 003 einspielen, dann hochladen und `/api/health` sowie die neuen Punkte der Checkliste prüfen (Abschnitt „Kaderliste rund machen“). Danach ist der Plan abgeschlossen.
 7. **Etappe 2, Turnierabrechnung (29.11.2026):** Entwurf `docs/superpowers/specs/2026-11-29-turnierabrechnung-design.md` (vom Projektinhaber freigegeben am 29.11.2026) und Umsetzungsplan Stufe 2a `docs/superpowers/plans/2026-11-29-turnierabrechnung-2a.md` abgelegt (Plan 2a, Task 0, Pull-Request #32). In `docs/README.md` den Projektnamen des Plans zu 9b berichtigt (`claude/umsetzungsplan-9b-vereinsimport.md`). **Abweichungen beim Ablegen (freigegeben vom Projektinhaber):** Eine nuLiga-ID und ein Betreuername stammten aus echten Unterlagen und sind durch erfundene Werte ersetzt: im Entwurf Format `08-000000` und „J. Muster“, im Plan Testwert `08-000123` (Fehlerfälle `08-00123`, `18-000123`, `08-0001234`) und „Muster, Jana“, in der Ideenliste Format `08-000000`. **Im Planungsprojekt nachziehen.** Zweig heißt `docs-etappe-2-entwurf` statt `docs-turnierabrechnung-2a`. `docs/ideenliste.md` ist vollständig durch die Projektfassung ersetzt (Task 0, Step 1). **Vor dem Rechenkern in 2b nachziehen:** Referenzwerte Friedrichsdorf in `CLAUDE.md` und `docs/entwurf.md` (Berlin 1.276,28 €, 738,06 €, 538,22 €; Brandenburg 182,33 €, 105,44 €, 76,89 €; Absagen zählen nicht mehr). **Nächster Schritt nach der Freigabe:** Plan 2a, Task 1 (Migrationen 004 und 005).
+8. **Turnierabrechnung Stufe 2a umgesetzt (30.11.2026, Abschnitt oben).** Pull-Request folgt nach dem Review des ganzen Zweigs. Nach dem Zusammenführen: Paket mit `php tools/package.php` bauen (1.3.0). **Auf dem Test-Webspace zuerst per phpMyAdmin `migrations/004_tournaments.sql` und dann `migrations/005_seed_tournaments.sql` einspielen**, danach hochladen, `/api/health` muss `1.3.0` melden. Dann die Checkliste W1 bis W6, B1 bis B5 und T1 bis T16 durchgehen und in der Verwaltung den Satz für „anderer Landesverband“ eintragen (Design 11). Danach Plan 2b.
