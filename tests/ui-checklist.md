@@ -155,6 +155,7 @@ Jeder Punkt in Firefox und Safari. Für „Netzwerk“ die Entwicklerwerkzeuge �
 | T24 | Turnier nur mit einer Absage | Berlin und Brandenburg „–“, Hinweis „Keine zählenden Athleten mit Bundesland …“ | | |
 | T25 | Übersicht „Turniere“ | Spalte „Zuschuss“ zeigt denselben Betrag wie die Abrechnung | | |
 | T26 | als `pruefer` | Einnahmen, Abrechnung und Erstattungen sichtbar, nichts bearbeitbar | | |
+| T27 | als `admin`: Betreuer mit Vorschuss entfernen | Meldung „Dieser Betreuer hat einen Vorschuss. Bitte erst den Vorschuss auf 0 setzen.“, Betreuer bleibt | | |
 
 ## Druckansicht (Turnierabrechnung 2b)
 

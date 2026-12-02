@@ -274,6 +274,12 @@ final class TournamentsController
         if (!$access->isAdmin() && $me !== null && in_array($me, $t['coach_ids'], true) && !in_array($me, $ids, true)) {
             return Response::json(['error' => 'self_removal'], 409);
         }
+        // Ein eingetragener Vorschuss ginge mit der Zeile verloren (Entscheidung Projektinhaber, 02.12.2026).
+        $withAdvance = array_values(array_filter(array_diff($t['coach_ids'], $ids),
+            fn(int $gone): bool => $this->tournaments->coaches($t['id'], null, $gone)[0]['advance_cents'] !== 0));
+        if ($withAdvance !== []) {
+            return Response::json(['error' => 'advance_set', 'coach_ids' => $withAdvance], 409);
+        }
         $before = $t['coach_ids'];
         $after = $ids;
         sort($after);

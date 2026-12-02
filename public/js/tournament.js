@@ -151,6 +151,7 @@ function coachesSection(v) {
       await api('PUT', `/api/tournaments/${t.id}/coaches`, { coach_ids: coachIds });
     } catch (e) {
       if (e.body && e.body.error === 'self_removal') flash('Sich selbst kann man nicht als Betreuer entfernen.', 'err');
+      else if (e.body && e.body.error === 'advance_set') flash('Dieser Betreuer hat einen Vorschuss. Bitte erst den Vorschuss auf 0 setzen.', 'err');
       else fail(e);
       return;
     }
@@ -523,7 +524,8 @@ export function splitHints(s) {
   const out = [];
   if (s.split === null) out.push('Keine zählenden Athleten mit Bundesland. Abgesagte und Gastspieler zählen nicht.');
   if (s.heads.no_state > 0) {
-    out.push(`${s.heads.no_state} ${s.heads.no_state === 1 ? 'Athlet' : 'Athleten'} ohne Bundesland zählen nicht. Verein in der Vereinsliste prüfen.`);
+    out.push(s.heads.no_state === 1 ? '1 Athlet ohne Bundesland zählt nicht. Verein in der Vereinsliste prüfen.'
+      : `${s.heads.no_state} Athleten ohne Bundesland zählen nicht. Verein in der Vereinsliste prüfen.`);
   }
   return out;
 }

@@ -15,9 +15,9 @@ let version = null;
 async function appVersion() {
   if (version === null) {
     try {
-      version = (await api('GET', '/api/health')).version || '';
+      version = (await api('GET', '/api/health')).version || null; // bei einem Fehler beim nächsten Mal neu fragen
     } catch (e) {
-      version = '';
+      return null;
     }
   }
   return version;
@@ -44,6 +44,7 @@ const table = (head, rows, cls) => el('table', { class: cls || null },
 const euro = (cents) => el('td', { class: 'num nowrap' }, formatEuro(cents));
 
 export async function renderPrint(root, sess, id) {
+  const hash = location.hash;
   let data;
   try {
     data = await api('GET', '/api/tournaments/' + id);
@@ -55,6 +56,7 @@ export async function renderPrint(root, sess, id) {
     return;
   }
   const ver = await appVersion();
+  if (location.hash !== hash) return; // inzwischen weiternavigiert: die neue Seite nicht überschreiben
   const t = data.tournament;
   const s = data.settlement;
 
@@ -144,5 +146,5 @@ export async function renderPrint(root, sess, id) {
       el('div', { class: 'signs' },
         ['Ort, Datum', 'Unterschrift Abrechnende/r', 'sachlich und rechnerisch richtig'].map((label) =>
           el('div', { class: 'sign' }, el('div', { class: 'line' }), el('small', {}, label)))),
-      el('footer', { class: 'print-foot' }, `Turnierabrechnung v${ver} · Ausdruck vom ${formatDate(todayIso())}`))))));
+      el('footer', { class: 'print-foot' }, `Turnierabrechnung${ver ? ' v' + ver : ''} · Ausdruck vom ${formatDate(todayIso())}`))))));
 }

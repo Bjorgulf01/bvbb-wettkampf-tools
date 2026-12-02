@@ -716,6 +716,27 @@ def print_view(s, bname):
           not pg.locator(".print-bar").is_visible() and not pg.locator("#bar").is_visible()
           and pg.locator(".draft-mark").is_visible() and not visible_buttons(pg), visible_buttons(pg))
     pg.emulate_media(media="screen")
+    # Review Focus 4 und 3 im Ausdruck: Vorschuss größer als Auslagen, dann Zahler kein Betreuer mehr.
+    coaches = call(pg, "GET", f"/api/tournaments/{tid}")["tournament"]["coaches"]
+    tina = next(c["coach_id"] for c in coaches if c["last_name"] == "Training")
+    gleis = next(c["coach_id"] for c in coaches if c["last_name"] == "Gleis")
+    call(pg, "PUT", f"/api/tournaments/{tid}/coaches/{tina}", {"advance_cents": 10000})
+    pg.reload()
+    expect(pg.locator(".print-paper")).to_be_visible()
+    text = nb(pg.locator(".print-paper").inner_text())
+    check(f"{bname} P7: Vorschuss ohne Auslagen – „Rückzahlung an den Verband von Training, Tina: 100,00 €“ (Review Focus 4)",
+          "Rückzahlung an den Verband von Training, Tina: 100,00 €" in text and "-100,00" not in text, text[-500:])
+    call(pg, "PUT", f"/api/tournaments/{tid}/coaches/{tina}", {"advance_cents": 0})
+    call(pg, "PUT", f"/api/tournaments/{tid}/coaches", {"coach_ids": [tina]})
+    pg.reload()
+    expect(pg.locator(".print-paper")).to_be_visible()
+    text = nb(pg.locator(".print-paper").inner_text())
+    check(f"{bname} P7: Zahler kein Betreuer mehr – Erstattung bleibt mit Vermerk (Review Focus 3)",
+          "Erstattungsbetrag an Gleis, Jan: 5,20 €" in text and "nicht mehr Betreuer" in text and "davon verauslagt von Gleis, Jan" in text,
+          text[-500:])
+    call(pg, "PUT", f"/api/tournaments/{tid}/coaches", {"coach_ids": [tina, gleis]})
+    pg.reload()
+    expect(pg.locator(".print-paper")).to_be_visible()
     pg.get_by_role("button", name="Zurück").click()
     expect(pg.locator("section.settlement")).to_be_visible()
     check(f"{bname} P4: nach „Zurück“ alter Titel", pg.title() == "Turnier · BVBB", pg.title())

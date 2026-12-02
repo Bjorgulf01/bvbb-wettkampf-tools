@@ -245,6 +245,19 @@ return [
             ['coach_id' => 21, 'name' => 'Schloßer, Mia', 'is_coach' => true, 'expenses_cents' => 0, 'advance_cents' => 0, 'balance_cents' => 0],
         ], $body['settlement']['reimbursements']);
     },
+    'Betreuer mit Vorschuss lässt sich nicht entfernen: 409 advance_set (Entscheidung Projektinhaber 02.12.2026)' => function () use ($setup): void {
+        $env = $setup();
+        $id = $env->friedrichsdorf();
+        assertSame(200, $env->send('admin', 'PUT', "/api/tournaments/$id/coaches/22", ['advance_cents' => 300])->status);
+        $res = $env->send('admin', 'PUT', "/api/tournaments/$id/coaches", ['coach_ids' => [21]]);
+        assertSame([409, ['error' => 'advance_set', 'coach_ids' => [22]]], [$res->status, $res->body]);
+        assertSame([21, 22], array_map('intval', $env->pdo->query("SELECT coach_id FROM tournament_coaches WHERE tournament_id = $id ORDER BY coach_id")->fetchAll(PDO::FETCH_COLUMN)));
+        $r = array_column($env->get('admin', "/api/tournaments/$id")->body['settlement']['reimbursements'], null, 'coach_id');
+        assertSame([true, 300, 220], [$r[22]['is_coach'], $r[22]['advance_cents'], $r[22]['balance_cents']], 'Vorschuss bleibt');
+        assertSame(200, $env->send('admin', 'PUT', "/api/tournaments/$id/coaches", ['coach_ids' => [21, 22, 23]])->status, 'Hinzufügen geht weiter');
+        assertSame(200, $env->send('admin', 'PUT', "/api/tournaments/$id/coaches/22", ['advance_cents' => 0])->status);
+        assertSame(200, $env->send('admin', 'PUT', "/api/tournaments/$id/coaches", ['coach_ids' => [21]])->status, 'ohne Vorschuss entfernbar');
+    },
     'kein zählender Kopf: split null, Status 200 (Review Focus 2)' => function () use ($setup): void {
         $env = $setup();
         $id = $env->create('trainer');
