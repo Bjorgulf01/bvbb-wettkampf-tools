@@ -1,0 +1,45 @@
+/* Druckansicht einer Turnierabrechnung (Plan 2b, Task 5). Am Bildschirm ein Blatt Papier, im Druck A4 mit 14 mm Rand. */
+
+.print-bar { padding: 8px 12px; }
+.print-paper { display: table; width: 100%; max-width: 190mm; margin: 0 auto 24px; padding: 14mm; background: #fff; color: #111;
+  border: 1px solid #ccc; box-shadow: 0 1px 6px rgba(0,0,0,.15); font-size: 11pt; line-height: 1.35; border-collapse: separate; }
+/* Rahmen-Tabelle selbst ohne Linien; die Regeln für Tabellen darunter gelten nur für die Inhaltstabellen. */
+.print-paper > thead > tr > td, .print-paper > tbody > tr > td.print-body { border: none; padding: 0; font-size: inherit; }
+.print-paper h1 { font-size: 20pt; margin: 0; }
+.print-paper h2 { font-size: 13pt; margin: 14px 0 6px; border-bottom: 1px solid #999; padding-bottom: 2px;
+  break-after: avoid; page-break-after: avoid; }
+.print-paper .org { font-size: 11pt; color: #333; }
+.print-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 10px; }
+.print-head img.logo { width: 26mm; height: auto; }
+.print-body table { border-collapse: collapse; width: 100%; margin: 4px 0; }
+.print-body th, .print-body td { border: 1px solid #999; padding: 2px 4px; font-size: 10.5pt; color: #111; background: #fff; position: static; }
+.print-body th { text-align: left; }
+.print-body th.num, .print-body td.num { text-align: right; }
+.print-body td.wrap { max-width: none; white-space: pre-wrap; overflow-wrap: anywhere; }
+.print-body table.master th { width: 28mm; }
+.print-body table.sums { width: auto; min-width: 50%; margin-left: auto; }
+.print-body tr.total th, .print-body tr.total td, .print-body tr.sub th { font-weight: bold; }
+.print-paper .sub { color: #444; font-size: 10pt; }
+.print-paper p { margin: 4px 0; }
+.print-paper p.balance { font-size: 11.5pt; }
+.draft-mark { text-align: center; font-weight: bold; font-size: 12pt; color: #b00020; border: 2px solid #b00020;
+  padding: 3px 6px; margin-bottom: 10px; letter-spacing: .5px; }
+.signs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10mm; margin-top: 18mm; break-inside: avoid; page-break-inside: avoid; }
+.sign .line { border-bottom: 1px solid #111; height: 12mm; }
+.sign small { font-size: 9.5pt; }
+.print-foot { margin-top: 10mm; font-size: 9pt; color: #555; text-align: right; }
+
+@media (max-width: 700px) {
+  .print-paper { padding: 6mm; }
+  .signs { grid-template-columns: 1fr; }
+}
+
+@media print {
+  @page { size: A4; margin: 14mm; }
+  html, body { background: #fff !important; color: #111; }
+  #bar, #flash, .noprint, .print-bar { display: none !important; }
+  .print-paper { max-width: none; margin: 0; padding: 0; border: none; box-shadow: none; font-size: 11pt; }
+  .print-body tr, .print-body .balance, .print-body .sign { break-inside: avoid; page-break-inside: avoid; }
+  .print-paper thead, .print-body thead { display: table-header-group; }
+  .sc { overflow: visible; max-height: none; }
+}

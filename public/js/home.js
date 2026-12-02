@@ -8,6 +8,7 @@ import { renderRoster } from './roster.js';
 import { renderAdmin } from './admin.js';
 import { renderTournaments } from './tournaments.js';
 import { renderTournament } from './tournament.js';
+import { renderPrint } from './print.js';
 
 const root = document.getElementById('app');
 let me = null;
@@ -102,6 +103,9 @@ function route() {
   } else if (h === '#/turniere' && canTournaments()) {
     setTitle('Turniere');
     renderTournaments(root, session());
+  } else if (/^#\/turniere\/[1-9]\d{0,9}\/druck$/.test(h) && canTournaments()) {
+    setTitle('Turnier');
+    renderPrint(root, session(), Number(h.slice('#/turniere/'.length, -'/druck'.length)));
   } else if (/^#\/turniere\/[1-9]\d{0,9}$/.test(h) && canTournaments()) {
     setTitle('Turnier');
     renderTournament(root, session(), Number(h.slice('#/turniere/'.length)));

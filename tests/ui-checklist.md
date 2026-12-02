@@ -156,6 +156,18 @@ Jeder Punkt in Firefox und Safari. Für „Netzwerk“ die Entwicklerwerkzeuge �
 | T25 | Übersicht „Turniere“ | Spalte „Zuschuss“ zeigt denselben Betrag wie die Abrechnung | | |
 | T26 | als `pruefer` | Einnahmen, Abrechnung und Erstattungen sichtbar, nichts bearbeitbar | | |
 
+## Druckansicht (Turnierabrechnung 2b)
+
+| # | Schritt | Erwartet | Firefox | Safari |
+|---|---|---|---|---|
+| P1 | Turnier Friedrichsdorf (Abnahmefall): „Druckansicht“ | Ausgaben 1.458,61 €, Einnahmen 843,50 €, Zuschuss 615,11 € (Berlin 538,22 €, Brandenburg 76,89 €); „Erstattungsbetrag an Gleis, Jan: 5,20 €“; dieselben Werte wie in der Turnieransicht | | |
+| P2 | Kopf und Teilnehmer | „Abrechnung“, Verband, Logo rechts; Konto; Absage mit Vermerk „abgesagt“; Legende der Kaderstatus | | |
+| P3 | als `admin` | keine E-Mail-Adresse, Telefonnummer, kein Geburtsdatum, kein SpoMed- oder Anti-Doping-Text | | |
+| P4 | „Drucken / Als PDF speichern“ | vorgeschlagener Dateiname `2026-02-27_Friedrichsdorf_A-RLT-U11-U13`; Leiste und Schaltflächen nicht im PDF | | |
+| P5 | PDF über zwei Seiten (Firefox am PC, Safari auf dem iPad) | „Entwurf, nicht geprüft“ oben auf jeder Seite; keine Tabellenzeile über zwei Seiten getrennt; Tabellenkopf wiederholt | | |
+| P6 | Turnier nur mit einer Absage: Druckansicht | Berlin und Brandenburg „–“ mit Hinweis | | |
+| P7 | als `trainer-kaderpflege` ohne Zuordnung: `#/turniere/{id}/druck` | „Turnier nicht gefunden.“ | | |
+
 ## Allgemein
 
 | # | Schritt | Erwartet | Firefox | Safari |

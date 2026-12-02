@@ -606,6 +606,132 @@ def silvester_settlement(pg, bname):
     check(f"{bname} T24: nur Absage – Berlin und Brandenburg „–“ mit Hinweis (Review Focus 2)", cells == ["–"] * 6, cells)
 
 
+API_JS = "async ([m, p, b]) => { const a = await import('/js/api.js'); return a.api(m, p, b === null ? undefined : b); }"
+
+
+def call(pg, method, path, body=None):
+    """Schnittstelle aus der Seite heraus (gleiches CSRF-Token wie die Oberfläche)."""
+    return pg.evaluate(API_JS, [method, path, body])
+
+
+def visible_buttons(pg):
+    return pg.evaluate("() => [...document.querySelectorAll('button')].filter((b) => b.getClientRects().length > 0).map((b) => b.textContent)")
+
+
+def nb(text):
+    return text.replace(" ", " ")
+
+
+FRIEDRICHSDORF_CARD = [("Unterkunft", 83200), ("Reisekosten", 17560), ("Reisekosten", 18085), ("Reisekosten", 2740),
+                       ("Verpflegung", 400), ("Verpflegung", 9660), ("Verpflegung", 10442), ("Verpflegung", 490),
+                       ("Verpflegung", 274), ("Verpflegung", 365), ("Verpflegung", 1355), ("Verpflegung", 770)]
+
+
+def build_friedrichsdorf(pg, players):
+    """Abnahmefall Design 9 über die Schnittstelle (admin): 8 BER, 1 BRA, eine Absage; Gleis verauslagt 5,20 €."""
+    coaches = call(pg, "GET", "/api/coaches")["coaches"]
+    gleis = next((c["id"] for c in coaches if c["last_name"] == "Gleis" and c["first_name"] == "Jan"), None)
+    if gleis is None:
+        gleis = call(pg, "POST", "/api/coaches", {"last_name": "Gleis", "first_name": "Jan"})["id"]
+    tina = next(c["id"] for c in coaches if c["last_name"] == "Training")
+    tid = call(pg, "POST", "/api/tournaments", {"title": "A-RLT U11/U13", "place": "Friedrichsdorf", "start_date": "2026-02-27",
+                                               "end_date": "2026-03-01", "base_fee_cents": 15000, "account": "Wettkämpfe BER/BRA"})["id"]
+    call(pg, "PUT", f"/api/tournaments/{tid}/coaches", {"coach_ids": [tina, gleis]})
+    ber = [p for p in players if p.get("state") == "BER" and p.get("active")]
+    bra = [p for p in players if p.get("state") == "BRA" and p.get("active")]
+    plan = [(ber[0], {}), (ber[1], {}), (ber[2], {}), (bra[0], {}),
+            (ber[3], {"fee_case": "special", "fee_override_cents": 3000, "fee_reason": "nur ein Tag"}),
+            (ber[4], {"fee_case": "special", "fee_override_cents": 2250, "fee_reason": "nur ein Tag"}),
+            (ber[5], {"fee_case": "special", "fee_override_cents": 7500, "fee_reason": "nachgerückt, nur ein Tag Hotel"}),
+            (ber[6], {"fee_case": "special", "fee_override_cents": 7500, "fee_reason": "nachgerückt, nur ein Tag Hotel"}),
+            (ber[7], {"fee_case": "cancel", "fee_override_cents": 4100, "fee_reason": "Stornokosten"})]
+    for p, extra in plan:
+        call(pg, "POST", f"/api/tournaments/{tid}/participants", {"player_id": p["id"], **extra})
+    for item, cents in FRIEDRICHSDORF_CARD:
+        call(pg, "POST", f"/api/tournaments/{tid}/expenses", {"cost_item": item, "description": item, "amount_cents": cents, "payer_coach_id": None})
+    call(pg, "POST", f"/api/tournaments/{tid}/expenses", {"cost_item": "Reisekosten", "description": "Handyticket", "amount_cents": 520, "payer_coach_id": gleis})
+    return tid, [p for p, _ in plan]
+
+
+PRINT_WORDS = {"abgesagt"}  # feste Begriffe des Ausdrucks (Vermerk), die zufällig auch als Freitext vorkommen
+REFERENCE = ["1.458,61 €", "843,50 €", "615,11 €", "1.276,28 €", "182,33 €", "738,06 €", "105,44 €", "538,22 €", "76,89 €"]
+
+
+def print_view(s, bname):
+    """Task 5 (2b): Druckansicht als admin im Abnahmefall Friedrichsdorf. Liefert die ID des Turniers."""
+    import datetime
+    pg = s.page
+    players = call(pg, "GET", "/api/players")["players"]
+    tid, used = build_friedrichsdorf(pg, players)
+    # Erkennbare private Werte bei einem beteiligten Athleten (Review Focus 5); danach die Liste neu laden.
+    year = used[1].get("birth_year") or 2014
+    marks = {"sportmed_note": f"Termin 12.12.2026 SpoMedMarke {bname}", "antidoping_note": f"AntiDopingMarke {bname}",
+             "email1": f"marke-{bname}@example.org", "phone_player": "0170 5550199", "birth_date": f"{year}-07-19"}
+    call(pg, "PUT", f"/api/players/{used[1]['id']}", marks)
+    players = call(pg, "GET", "/api/players")["players"]
+    check(f"{bname} P3: Marken gespeichert", any(p.get("sportmed_note") == marks["sportmed_note"] for p in players))
+    pg.goto(BASE + f"/#/turniere/{tid}")
+    expect(pg.locator("section.settlement")).to_be_visible()
+    screen = nb(pg.locator("#app").inner_text())
+    check(f"{bname} P1: Turnieransicht mit den Referenzwerten", all(v in screen for v in REFERENCE),
+          [v for v in REFERENCE if v not in screen])
+    pg.get_by_role("button", name="Druckansicht").click()
+    expect(pg).to_have_url(re.compile(rf"#/turniere/{tid}/druck$"))
+    paper = pg.locator(".print-paper")
+    expect(paper).to_be_visible()
+    text = nb(paper.inner_text())
+    check(f"{bname} P1: Druckansicht mit den Referenzwerten", all(v in text for v in REFERENCE), [v for v in REFERENCE if v not in text])
+    check(f"{bname} P1: „Erstattungsbetrag an Gleis, Jan: 5,20 €“", "Erstattungsbetrag an Gleis, Jan: 5,20 €" in text, text[-800:])
+    check(f"{bname} P2: Kopf, Stammdaten, Konto, Legende",
+          all(x in text for x in ["Abrechnung", "Badminton-Verband Berlin-Brandenburg e.V.", "A-RLT U11/U13", "Friedrichsdorf",
+                                  "27.02.–01.03.2026", "Wettkämpfe BER/BRA", "LK = Landeskader", "zählend Berlin: 7", "Brandenburg: 1"]), text[:600])
+    logo = pg.evaluate("() => fetch('img/bvbb-logo.svg').then((r) => [r.status, r.headers.get('content-type') || ''])")
+    check(f"{bname} P2: Logo als Datei", paper.locator('img[src="img/bvbb-logo.svg"]').count() == 1 and logo[0] == 200
+          and "svg" in logo[1] and paper.locator("img").evaluate("i => i.complete && i.getBoundingClientRect().width > 0"), logo)
+    check(f"{bname} P2: Absage mit Vermerk „abgesagt“ und Fall „Absage“ mit Grund",
+          "abgesagt" in text and re.search(r"Absage[^\n]*Stornokosten", text) is not None, text)
+    check(f"{bname} P2: Fußzeile mit Version und Ausdruckdatum",
+          re.search(r"Turnierabrechnung v\d+\.\d+\.\d+ · Ausdruck vom " + datetime.date.today().strftime("%d.%m.%Y"), text) is not None, text[-300:])
+    # Review Focus 5: nichts Privates
+    private = []
+    for p in players:
+        if p["id"] not in {u["id"] for u in used}:
+            continue
+        for k in ["email1", "email2", "phone_player", "phone_mother", "phone_father", "sportmed_note", "antidoping_note", "school", "trainer_info"]:
+            v = (p.get(k) or "").strip()
+            if len(v) >= 4 and v.lower() not in PRINT_WORDS and v in text:
+                private.append(k)
+        if p.get("birth_date"):
+            y, m, d = p["birth_date"].split("-")
+            if f"{d}.{m}.{y}" in text:
+                private.append("birth_date")
+    dates = set(re.findall(r"\b\d{2}\.\d{2}\.\d{4}\b", text)) - {"01.03.2026", datetime.date.today().strftime("%d.%m.%Y")}
+    leaked = [k for k, v in marks.items() if (v if k != "birth_date" else f"19.07.{year}") in text or "Marke" in text]
+    check(f"{bname} P3: keine Kontaktdaten, kein Geburtsdatum, kein SpoMed-Text (Review Focus 5)",
+          not private and not leaked and "@" not in text and not dates, (private, leaked, dates))
+    check(f"{bname} P3: Vermerk „Entwurf, nicht geprüft“ sichtbar", pg.get_by_text("Entwurf, nicht geprüft").first.is_visible())
+    check(f"{bname} P4: Dateiname über document.title", pg.title() == "2026-02-27_Friedrichsdorf_A-RLT-U11-U13", pg.title())
+    pg.emulate_media(media="print")
+    check(f"{bname} P4: Druck – Leiste und Schaltflächen unsichtbar, Vermerk sichtbar",
+          not pg.locator(".print-bar").is_visible() and not pg.locator("#bar").is_visible()
+          and pg.locator(".draft-mark").is_visible() and not visible_buttons(pg), visible_buttons(pg))
+    pg.emulate_media(media="screen")
+    pg.get_by_role("button", name="Zurück").click()
+    expect(pg.locator("section.settlement")).to_be_visible()
+    check(f"{bname} P4: nach „Zurück“ alter Titel", pg.title() == "Turnier · BVBB", pg.title())
+    # Review Focus 2: ohne zählende Köpfe „–“
+    nid = call(pg, "POST", "/api/tournaments", {"title": "Nur Absage", "place": "Cottbus", "start_date": "2026-06-01",
+                                               "end_date": "2026-06-01", "base_fee_cents": 9000})["id"]
+    call(pg, "POST", f"/api/tournaments/{nid}/participants", {"player_id": used[0]["id"], "fee_case": "cancel"})
+    pg.goto(BASE + f"/#/turniere/{nid}/druck")
+    expect(pg.locator(".print-paper")).to_be_visible()
+    cells = pg.locator(".print-paper table.split tbody td").all_inner_texts()
+    check(f"{bname} P5: Druck ohne zählende Köpfe zeigt „–“ (Review Focus 2)", [c.strip() for c in cells[1::3]] == ["–"] * 3
+          and [c.strip() for c in cells[2::3]] == ["–"] * 3, cells)
+    call(pg, "DELETE", f"/api/tournaments/{nid}")
+    return tid
+
+
 def tournaments_trainer(s, bname):
     """Task 9: Trainer legt ein Turnier an, plant Athleten und Ausgaben. Liefert die ID des Turniers."""
     import datetime
@@ -995,6 +1121,11 @@ def run(p, bname, first):
     tid = tournaments_trainer(s, bname)
     s.close("trainer-turniere")
 
+    # ---- admin: Druckansicht im Abnahmefall Friedrichsdorf (Task 5, 2b)
+    s = Session(browser, bname, "Ada Verwaltung")
+    fid = print_view(s, bname)
+    s.close("admin-druck")
+
     # ---- Prüfer: nur Protokoll; Turniere nur lesend
     s = Session(browser, bname, "Paul Prüfer")
     s.page.locator(".tile", has_text="Verwaltung").click()
@@ -1027,6 +1158,9 @@ def run(p, bname, first):
         s.page.goto(BASE + f"/#/turniere/{tid}")
         expect(s.page.get_by_text("Turnier nicht gefunden.")).to_be_visible()
         check(f"{bname} T8: doppelrolle – direkter Aufruf zeigt „Turnier nicht gefunden.“", True)
+    s.page.goto(BASE + f"/#/turniere/{fid}/druck")
+    expect(s.page.get_by_text("Turnier nicht gefunden.")).to_be_visible()
+    check(f"{bname} P6: Trainer ohne Zugriff – Druckansicht „Turnier nicht gefunden.“", True)
     s.close("doppelrolle")
 
     browser.close()
