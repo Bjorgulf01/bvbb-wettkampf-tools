@@ -120,7 +120,15 @@ Datenbanktests lesen `TEST_DB_DSN`, `TEST_DB_USER`, `TEST_DB_PASS` (aus `tools/d
 
 ## Referenzwerte aus dem Prototyp (müssen in Tests auftauchen)
 
-Beispielabrechnung im Prototyp (9 Teilnehmer, davon 8 Berlin und 1 Brandenburg): Ausgaben 1.458,61 €, Einnahmen 843,50 €, Zuschuss 615,11 €. Berlin: Ausgaben 1.296,54 €, Einnahmen 749,78 €, Zuschuss 546,76 €. Brandenburg: 162,07 €, 93,72 €, 68,35 €. Erstattung an eine Person, die privat verauslagt hat: 5,20 €; Rest über die Kreditkarte des Verbands.
+Absagen zählen bei der Aufteilung nicht mit (Entwurf Turnierabrechnung, Abschnitt 9, Torsten 29.11.2026). Beispiel Friedrichsdorf mit 9 Athleten, davon einer abgesagt, zählend 7 Berlin und 1 Brandenburg:
+
+| | Gesamt | Berlin | Brandenburg |
+|---|---|---|---|
+| Ausgaben | 1.458,61 € | 1.276,28 € | 182,33 € |
+| Einnahmen | 843,50 € | 738,06 € | 105,44 € |
+| Zuschuss | 615,11 € | 538,22 € | 76,89 € |
+
+Erstattung an die Person, die privat verauslagt hat: 5,20 €; Rest über die Kreditkarte des Verbands. Die alten Werte aus dem Prototyp (Berlin 546,76 €) gelten nicht mehr.
 
 AK-Beispiele: Jahrgang 2008 ist 2026 `U19` und 2027 `O19`. Jahrgang 2015 ist 2026 und 2027 `U13` und 2028 `U15`.
 

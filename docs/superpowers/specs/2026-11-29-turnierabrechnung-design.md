@@ -95,12 +95,13 @@ Automatischer Wechsel auf „In Abrechnung“, Bestätigen je Betreuer, automati
   - Geschwisterkind: 75 % des Grundbetrags (25 % weniger)
   - Absage: 50 %
   - Anderer Landesverband: Satz trägt Torsten ein. Solange er leer ist, muss der Betrag je Athlet von Hand eingetragen werden. **[meine Festlegung]**
-- Beim Anlegen eines Turniers werden die Sätze ins Turnier übernommen und lassen sich dort anpassen. Spätere Änderungen in der Verwaltung gelten nur für neue Turniere.
+- Beim Anlegen eines Turniers werden die Sätze ins Turnier übernommen. Spätere Änderungen in der Verwaltung gelten nur für neue Turniere. **Geändert am 02.12.2026 [Du]:** Die Sätze erscheinen in den Stammdaten des Turniers nicht mehr und lassen sich in der Oberfläche nicht mehr je Turnier ändern. Einzelfälle löst das Überschreiben des Betrags je Athlet.
 - Kostenpunkte und Buchungskonten sind Listen in der Verwaltung, vorbefüllt mit den Werten aus dem Prototyp. Ausgaben und Turniere speichern den gewählten Text, damit eine spätere Umbenennung alte Turniere nicht verändert. **[meine Festlegung]**
 - Der Kostenpunkt „Vorschuss“ aus dem Prototyp entfällt, ein Vorschuss ist keine Ausgabe (siehe 8.6). **[meine Festlegung]**
 
 ### 8.3 Turnier: Stammdaten
 - Veranstaltungsart (vorerst nur Turnier), Maßnahme, Ort, Termin von und bis (echte Daten), Grundbetrag, die übernommenen Sätze, Buchungskonto, Informationen (Freitext).
+- Anordnung in der Oberfläche **[Du, 02.12.2026]**: Maßnahme allein über die volle Breite (kann sehr lang sein), darunter Ort, darunter von, bis und Eigenanteil je Athlet nebeneinander, dann Hinweise. Ohne Prozentfelder und ohne Konto. Das Konto wird beim Anlegen gewählt und steht im Ausdruck.
 - Das AK-Jahr ist das Jahr des Anfangsdatums. Ein Feld zum Überschreiben wie im Prototyp gibt es nicht mehr. **[meine Festlegung]**
 - Anlegen dürfen Trainer und Administrator. Wer ein Turnier anlegt und in der Betreuerliste verknüpft ist, wird automatisch als Betreuer eingetragen. **[meine Festlegung]**
 - Ein Turnier in Planung kann vom Anlegenden oder vom Administrator gelöscht werden (zum Beispiel bei Absage des Turniers). Ab „In Abrechnung“ nicht mehr. **[meine Festlegung]**
@@ -117,7 +118,7 @@ Automatischer Wechsel auf „In Abrechnung“, Bestätigen je Betreuer, automati
 
 ### 8.5 Ausgaben
 - Je Ausgabe: Datum, Kostenpunkt, Beschreibung, Betrag in Euro, Zahler, optional Notiz zur Fremdwährung (Originalbetrag und Währung, nur Text). **[Du, Vorschlag angenommen]**
-- Zahler ist „Kreditkarte“ (gilt als bezahlt) oder ein Betreuer des Turniers. Freitext gibt es nicht mehr. **[Du, Vorschlag angenommen]**
+- Zahler ist „Kreditkarte“ (gilt als bezahlt) oder ein Betreuer des Turniers. Freitext gibt es nicht mehr. **[Du, Vorschlag angenommen]** In der Oberfläche und im Ausdruck heißt der Zahler „Kreditkarte (BVBB)“, weil es immer die Kreditkarte des Verbands ist. **[Du, 02.12.2026]**
 - Ausgaben lassen sich schon in der Planung eintragen. **[Du]**
 - Wer was darf **[meine Festlegung]**:
   - Jeder Betreuer des Turniers sieht alle Ausgaben.
@@ -156,7 +157,7 @@ Automatischer Wechsel auf „In Abrechnung“, Bestätigen je Betreuer, automati
   | Spalte | Inhalt |
   |---|---|
   | `Name` | „Nachname, Vorname“ |
-  | `SpielerID` | nuLiga-ID des Spielers (Format `08-000000`), leer, wenn nicht gepflegt **[Du: nuLiga-ID]** |
+  | `SpielerID` | nuLiga-ID des Spielers (Format `08-018892`), leer, wenn nicht gepflegt **[Du: nuLiga-ID]** |
   | `Verein` | Vereinsname in der App |
   | `Konkurrenzen` | das abgerechnete Turnier **[Du]**: „Maßnahme Ort Termin“, zum Beispiel `A-RLT U11/U13 Friedrichsdorf 27.02.–01.03.2026`. Ist der Fall nicht „Normal“, folgt der Fall in Klammern, zum Beispiel `(Absage)`. **[meine Festlegung]** |
   | `Total` | Eigenanteil des Athleten **[Du]** |
@@ -216,7 +217,7 @@ Aufbau des Testfalls (erfundene Namen wie im Prototyp, Grundbetrag 150,00 €):
 | 2 Nachrücker (SVBB BER, SG EBT BER) | teilgenommen | Sonderregelung („nachgerückt, nur ein Tag Hotel“) | je 75,00 € |
 | 1 Athlet (SC Siemensstadt, BER) | abgesagt | Absage, überschrieben („Stornokosten“) | 41,00 € |
 
-Ausgaben wie im Prototyp, Zahler Kreditkarte, bis auf 5,20 € (Handyticket) vom Betreuer J. Muster.
+Ausgaben wie im Prototyp, Zahler Kreditkarte, bis auf 5,20 € (Handyticket) vom Betreuer J. Gleis.
 
 Erwartet:
 
@@ -226,7 +227,7 @@ Erwartet:
 | Einnahmen | 843,50 € | 738,06 € | 105,44 € |
 | Zuschuss | 615,11 € | 538,22 € | 76,89 € |
 
-Erstattung: J. Muster 5,20 €, sonst niemand.
+Erstattung: J. Gleis 5,20 €, sonst niemand.
 
 netXP-Datei: 9 Zeilen, Summe der Spalte `Total` 843,50 €. Die Absage erscheint mit `41,00` und „(Absage)“ in `Konkurrenzen`.
 
