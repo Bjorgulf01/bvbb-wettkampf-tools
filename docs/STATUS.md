@@ -6,8 +6,8 @@ Diese Datei ist das gemeinsame Gedächtnis für beide Entwicklungsrechner. Claud
 |---|---|
 | Zuletzt bearbeitet | 02.12.2026, MacBook (Claude Code), Zweig task-2b-settlement |
 | Aktueller Zweig | main (Turnierabrechnung Stufe 2a zusammengeführt) |
-| Letzte fertige Aufgabe | Turnierabrechnung Stufe 2b, Tasks 0 bis 6 (Zweig task-2b-settlement, Pull-Request folgt) |
-| In Arbeit | Pull-Request für Stufe 2b wartet auf Freigabe; beim Projektinhaber: 1.3.0 auf den Test-Webspace (Migrationen 004 und 005 zuerst) und Checkliste W, B, T |
+| Letzte fertige Aufgabe | Turnierabrechnung Stufe 2b, Tasks 0 bis 6 (Zweig task-2b-settlement, Pull-Request #36 wartet auf Freigabe) |
+| In Arbeit | Pull-Request #36 für Stufe 2b wartet auf Freigabe; beim Projektinhaber: 1.3.0 auf den Test-Webspace (Migrationen 004 und 005 zuerst) und Checkliste W, B, T |
 
 ## Aufgabenstand (Etappe 1)
 
@@ -236,7 +236,7 @@ Plan: `docs/superpowers/plans/2026-11-29-turnierabrechnung-2a.md`, Entwurf: `doc
 
 ## Turnierabrechnung Stufe 2b
 
-Plan: `docs/superpowers/plans/2026-12-02-turnierabrechnung-2b.md`, Entwurf: `docs/superpowers/specs/2026-11-29-turnierabrechnung-design.md` (Fassung vom 02.12.2026). Tasks 0b bis 6 auf einem Zweig `task-2b-settlement` (ein Pull-Request nach dem Review des ganzen Zweigs, wie bei 2a; vom Projektinhaber mit „am Stück“ so gewollt).
+Plan: `docs/superpowers/plans/2026-12-02-turnierabrechnung-2b.md`, Entwurf: `docs/superpowers/specs/2026-11-29-turnierabrechnung-design.md` (Fassung vom 02.12.2026). Tasks 0b bis 6 auf einem Zweig `task-2b-settlement` (Pull-Request #36 nach dem Review des ganzen Zweigs, wie bei 2a; vom Projektinhaber mit „am Stück“ so gewollt).
 
 | Task | Stand | Notizen |
 |---|---|---|
