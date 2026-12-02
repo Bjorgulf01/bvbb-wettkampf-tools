@@ -137,3 +137,10 @@ button.p.danger { background: var(--err); color: #fff; }
 @media (max-width: 860px) {
   .form.master-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Einnahmen, Abrechnung, Erstattungen (Plan 2b, Task 4) */
+table.incomes tr.total th, table.split tr.total th, table.split tr.total td { font-weight: bold; }
+table.incomes th, table.split tbody th { text-align: left; }
+table.split th.num { text-align: right; }
+.reimbursements input.advance { width: 7em; }
+.panel p.warn { margin: 0 0 8px; }

@@ -145,6 +145,17 @@ Jeder Punkt in Firefox und Safari. Für „Netzwerk“ die Entwicklerwerkzeuge �
 | T19 | iPad hochkant: Stammdaten | alles untereinander, nichts läuft über den Rand | | |
 | T20 | Ausgabe mit Zahler „Kreditkarte (BVBB)“ | Tabelle zeigt „Kreditkarte (BVBB)“; nirgends „Kreditkarte“ allein | | |
 
+## Turniere abrechnen (Turnierabrechnung 2b)
+
+| # | Schritt | Erwartet | Firefox | Safari |
+|---|---|---|---|---|
+| T21 | als `trainer`: sonstige Einnahme „Zuschuss Verein“ `20,00` | erscheint unter „Einnahmen“; „Gesamteinnahmen“ steigt um 20,00 € | | |
+| T22 | Abschnitt „Abrechnung“ | Gesamt / Berlin (x/n) / Brandenburg (y/n) mit Ausgaben, Einnahmen, Zuschuss; Berlin + Brandenburg = Gesamt | | |
+| T23 | eigenen Vorschuss `100,00` ohne Auslagen | „Rückzahlung an den Verband 100,00 €“; Vorschuss anderer Betreuer nicht bearbeitbar | | |
+| T24 | Turnier nur mit einer Absage | Berlin und Brandenburg „–“, Hinweis „Keine zählenden Athleten mit Bundesland …“ | | |
+| T25 | Übersicht „Turniere“ | Spalte „Zuschuss“ zeigt denselben Betrag wie die Abrechnung | | |
+| T26 | als `pruefer` | Einnahmen, Abrechnung und Erstattungen sichtbar, nichts bearbeitbar | | |
+
 ## Allgemein
 
 | # | Schritt | Erwartet | Firefox | Safari |

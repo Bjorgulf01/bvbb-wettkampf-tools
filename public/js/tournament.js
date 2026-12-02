@@ -14,6 +14,7 @@ export const CARD = 'Kreditkarte (BVBB)';
 const WARNINGS = {
   athlete_is_coach: (d) => `${d} ist Athlet und zugleich Betreuer dieses Turniers.`,
   club_without_state: (d) => `Beim Verein „${d}“ fehlt das Bundesland (Kaderliste, Reiter „Vereine“).`,
+  no_state: (d) => `${d} ist keinem Verein der Vereinsliste zugeordnet und zählt bei der Aufteilung nicht mit.`,
 };
 
 /** Betrag für ein Eingabefeld: 15000 → „150,00“. */
@@ -59,6 +60,7 @@ export async function renderTournament(root, sess, id) {
     el('div', { class: 'toolbar' },
       el('button', { type: 'button', onclick: () => { location.hash = '#/turniere'; } }, '← Übersicht'),
       el('span', { class: 'count' }, `${formatTerm(t.start_date, t.end_date)} · ${STATUS_TEXT[t.status] || t.status}`),
+      el('button', { type: 'button', onclick: () => { location.hash = `#/turniere/${t.id}/druck`; } }, 'Druckansicht'),
       data.can.delete ? el('button', { type: 'button', class: 'danger', onclick: () => confirmDelete(view) }, 'Turnier löschen') : null),
     el('h1', { class: 'thead' }, t.title, el('small', {}, ' · ', t.place)),
     data.warnings.length ? el('div', { class: 'warn warnings' }, el('ul', {},
@@ -67,6 +69,9 @@ export async function renderTournament(root, sess, id) {
     coachesSection(view),
     athletesSection(view),
     expensesSection(view),
+    incomesSection(view),
+    settlementSection(view),
+    reimbursementsSection(view),
   ].filter(Boolean));
   window.scrollTo(0, scroll);
 }
@@ -405,12 +410,183 @@ function expenseForm(v, row) {
       el('button', { type: 'button', class: 'p', onclick: save }, row ? 'Ausgabe speichern' : 'Ausgabe hinzufügen')));
 }
 
+// ---------- Einnahmen, Abrechnung, Erstattungen (Plan 2b, Task 4) ----------
+// Alle Summen kommen aus data.settlement (Server, Settlement::compute); der Browser rechnet nichts.
+
+function incomesSection(v) {
+  const { t, edit, data } = v;
+  const income = data.settlement.income;
+  const formBox = el('div');
+  const remove = async (i) => {
+    try {
+      await api('DELETE', `/api/tournaments/${t.id}/incomes/${i.id}`);
+    } catch (e) {
+      fail(e);
+      return;
+    }
+    v.reload();
+  };
+  const rows = [
+    el('tr', { class: 'fees' }, el('td', {}, 'Eigenanteile ', el('small', { class: 'sub' }, '(aus den Athleten)')),
+      el('td', { class: 'num nowrap' }, formatEuro(income.fees)), el('td', {}), edit ? el('td', {}) : null),
+    ...t.incomes.map((i) => el('tr', { dataset: { income: String(i.id) } },
+      el('td', { class: 'wrap' }, i.description),
+      el('td', { class: 'num nowrap' }, formatEuro(i.amount_cents)),
+      el('td', {}, i.created_by_name || ''),
+      edit ? el('td', { class: 'nowrap' },
+        el('button', { type: 'button', class: 'link', onclick: () => clear(formBox).append(incomeForm(v, i)) }, 'Bearbeiten'), ' · ',
+        el('button', { type: 'button', class: 'link', onclick: () => remove(i) }, 'entfernen')) : null)),
+    el('tr', { class: 'total' }, el('th', {}, 'Gesamteinnahmen'), el('th', { class: 'num nowrap' }, formatEuro(income.total)),
+      el('th', {}), edit ? el('th', {}) : null),
+  ];
+  if (edit) formBox.append(incomeForm(v, null));
+  return el('section', { class: 'panel incomes' }, el('h2', {}, 'Einnahmen'),
+    el('p', { class: 'hint' }, 'Eigenanteile der Athleten und sonstige Einnahmen, zum Beispiel ein Zuschuss eines Vereins.'),
+    el('div', { class: 'sc' }, el('table', { class: 'incomes' },
+      el('thead', {}, el('tr', {}, ['Einnahme', 'Betrag', 'eingetragen von', edit ? '' : null].filter((h) => h !== null).map((h) => el('th', {}, h)))),
+      el('tbody', {}, rows))),
+    edit ? formBox : null);
+}
+
+/** Formular für eine neue (row null) oder bestehende sonstige Einnahme. */
+function incomeForm(v, row) {
+  const { t } = v;
+  const inputs = {
+    description: el('input', { type: 'text', maxlength: '190', value: row ? row.description : '' }),
+    amount: el('input', { type: 'text', inputmode: 'decimal', value: row ? centsInput(row.amount_cents) : '' }),
+  };
+  const labels = { description: 'Beschreibung', amount: 'Betrag (€)' };
+  const form = el('div', { class: 'form' }, Object.entries(inputs).map(([k, input]) =>
+    el('label', { dataset: { field: k } }, labels[k], input, el('span', { class: 'fe' }))));
+  const msg = el('p', { class: 'msg err', hidden: true });
+  const mark = (field, text) => {
+    const l = form.querySelector(`label[data-field="${field}"]`);
+    l.classList.add('bad');
+    l.querySelector('.fe').textContent = text;
+  };
+  const save = async () => {
+    for (const l of form.querySelectorAll('label')) { l.classList.remove('bad'); l.querySelector('.fe').textContent = ''; }
+    msg.hidden = true;
+    const cents = parseEuro(inputs.amount.value, { allowNegative: true });
+    const description = inputs.description.value.trim();
+    const problems = [];
+    if (!description) { mark('description', 'Bitte eine Beschreibung angeben.'); problems.push('Bitte eine Beschreibung angeben.'); }
+    if (cents === null || cents === 0) { mark('amount', AMOUNT_HINT); problems.push(AMOUNT_HINT); }
+    if (problems.length) { msg.textContent = problems.join(' '); msg.hidden = false; return; }
+    let body = { description, amount_cents: cents };
+    if (row) {
+      body = Object.fromEntries(Object.entries(body).filter(([k, val]) => val !== row[k]));
+      if (!Object.keys(body).length) { v.reload(); return; }
+    }
+    try {
+      if (row) await api('PUT', `/api/tournaments/${t.id}/incomes/${row.id}`, body);
+      else await api('POST', `/api/tournaments/${t.id}/incomes`, body);
+    } catch (e) {
+      for (const f of (e.body && e.body.fields) || []) {
+        const k = f === 'amount_cents' ? 'amount' : f;
+        if (inputs[k]) mark(k, 'ungültig');
+      }
+      msg.textContent = errorText(e);
+      msg.hidden = false;
+      return;
+    }
+    flash(row ? 'Einnahme gespeichert.' : 'Einnahme hinzugefügt.');
+    v.reload();
+  };
+  return el('div', { class: 'expense-form' },
+    el('h3', {}, row ? 'Einnahme bearbeiten' : 'Neue Einnahme'),
+    el('p', { class: 'hint' }, 'Korrekturen mit Minus eintragen, zum Beispiel -12,50.'),
+    form, msg,
+    el('div', { class: 'actions' },
+      row ? el('button', { type: 'button', onclick: () => v.reload() }, 'Abbrechen') : null,
+      el('button', { type: 'button', class: 'p', onclick: save }, row ? 'Einnahme speichern' : 'Einnahme hinzufügen')));
+}
+
+/** Tabelle Gesamt / Berlin / Brandenburg; ohne Aufteilung „–“. Auch für die Druckansicht. */
+export function splitTable(s) {
+  const h = s.heads;
+  const dash = (x) => (x === null ? '–' : formatEuro(x));
+  const rows = [['Ausgaben', 'expenses'], ['Einnahmen', 'income'], ['Zuschuss', 'subsidy']];
+  const totals = { expenses: s.expenses.total, income: s.income.total, subsidy: s.subsidy_cents };
+  return el('table', { class: 'split' },
+    el('thead', {}, el('tr', {}, el('th', {}, ''), el('th', { class: 'num' }, 'Gesamt'),
+      el('th', { class: 'num' }, `Berlin (${h.ber}/${h.total})`), el('th', { class: 'num' }, `Brandenburg (${h.bra}/${h.total})`))),
+    el('tbody', {}, rows.map(([label, key]) => el('tr', { class: key === 'subsidy' ? 'total' : null },
+      el('th', {}, label),
+      el('td', { class: 'num nowrap' }, formatEuro(totals[key])),
+      el('td', { class: 'num nowrap' }, dash(s.split ? s.split[key].ber : null)),
+      el('td', { class: 'num nowrap' }, dash(s.split ? s.split[key].bra : null))))));
+}
+
+/** Hinweise zur Aufteilung (keine zählenden Köpfe, Athleten ohne Bundesland). */
+export function splitHints(s) {
+  const out = [];
+  if (s.split === null) out.push('Keine zählenden Athleten mit Bundesland. Abgesagte und Gastspieler zählen nicht.');
+  if (s.heads.no_state > 0) {
+    out.push(`${s.heads.no_state} ${s.heads.no_state === 1 ? 'Athlet' : 'Athleten'} ohne Bundesland zählen nicht. Verein in der Vereinsliste prüfen.`);
+  }
+  return out;
+}
+
+function settlementSection(v) {
+  const s = v.data.settlement;
+  return el('section', { class: 'panel settlement' }, el('h2', {}, 'Abrechnung'),
+    ...splitHints(s).map((text) => el('p', { class: 'warn' }, text)),
+    el('div', { class: 'sc' }, splitTable(s)));
+}
+
+/** „Erstattung 5,20 €“ oder „Rückzahlung an den Verband 100,00 €“, ausgeglichen „–“. */
+export function balanceText(cents) {
+  if (cents > 0) return `Erstattung ${formatEuro(cents)}`;
+  if (cents < 0) return `Rückzahlung an den Verband ${formatEuro(-cents)}`;
+  return '–';
+}
+
+function reimbursementsSection(v) {
+  const { t, edit, admin, data } = v;
+  const mine = new Set(t.coaches.filter((c) => c.is_me).map((c) => c.coach_id));
+  const list = data.settlement.reimbursements;
+  const row = (r) => {
+    const canSet = edit && r.is_coach && (admin || mine.has(r.coach_id));
+    let advance = el('td', { class: 'num nowrap' }, formatEuro(r.advance_cents));
+    if (canSet) {
+      const input = el('input', { type: 'text', class: 'advance', inputmode: 'decimal', size: '8', value: centsInput(r.advance_cents),
+        'aria-label': `Vorschuss ${r.name}` });
+      const err = el('span', { class: 'fe', hidden: true });
+      const save = async () => {
+        const cents = parseEuro(input.value);
+        if (cents === null) { err.textContent = AMOUNT_HINT; err.hidden = false; input.classList.add('bad'); return; }
+        if (cents === r.advance_cents) { flash('Keine Änderungen.'); return; }
+        try {
+          await api('PUT', `/api/tournaments/${t.id}/coaches/${r.coach_id}`, { advance_cents: cents });
+        } catch (e) {
+          fail(e);
+          return;
+        }
+        flash('Vorschuss gespeichert.');
+        v.reload();
+      };
+      advance = el('td', { class: 'nowrap' }, input, ' ', el('button', { type: 'button', onclick: save }, 'Vorschuss speichern'), ' ', err);
+    }
+    return el('tr', { dataset: { coach: String(r.coach_id) } },
+      el('td', { class: 'nowrap' }, r.name, r.is_coach ? '' : ' (nicht mehr Betreuer)'),
+      el('td', { class: 'num nowrap' }, formatEuro(r.expenses_cents)),
+      advance,
+      el('td', { class: 'nowrap' }, balanceText(r.balance_cents)));
+  };
+  return el('section', { class: 'panel reimbursements' }, el('h2', {}, 'Erstattungen'),
+    el('p', { class: 'hint' }, 'Auslagen minus Vorschuss je Betreuer. Den Vorschuss trägt jeder Betreuer selbst ein.'),
+    list.length ? el('div', { class: 'sc' }, el('table', { class: 'reimbursements' },
+      el('thead', {}, el('tr', {}, ['Name', 'Auslagen', 'Vorschuss', 'Ergebnis'].map((h) => el('th', {}, h)))),
+      el('tbody', {}, list.map(row)))) : el('p', {}, 'Keine Betreuer und keine Auslagen.'));
+}
+
 // ---------- Löschen ----------
 
 function confirmDelete(v) {
   const dlg = el('dialog', {},
     el('h2', {}, 'Turnier löschen?'),
-    el('p', {}, `„${v.t.title}“ mit allen Athleten, Betreuern und Ausgaben wird gelöscht. Das lässt sich nicht rückgängig machen.`),
+    el('p', {}, `„${v.t.title}“ mit allen Athleten, Betreuern, Ausgaben und Einnahmen wird gelöscht. Das lässt sich nicht rückgängig machen.`),
     el('div', { class: 'actions' },
       el('button', { type: 'button', onclick: () => dlg.close() }, 'Abbrechen'),
       el('button', { type: 'button', class: 'p danger', onclick: async () => {

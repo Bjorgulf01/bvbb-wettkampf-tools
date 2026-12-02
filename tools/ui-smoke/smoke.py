@@ -534,6 +534,78 @@ def long_title_and_card_payer(pg, bname):
           re.findall(r".{20}Kreditkarte.{12}", app))
 
 
+def euro_cents(text):
+    """„1.234,56 €“ (auch mit geschütztem Leerzeichen oder Minus) in Cent."""
+    m = re.search(r"(-?)([\d.]+),(\d{2})", text)
+    return None if not m else (-1 if m.group(1) else 1) * (int(m.group(2).replace(".", "")) * 100 + int(m.group(3)))
+
+
+def settlement_cell(pg, row, col):
+    """Zelle der Tabelle „Abrechnung“: row Ausgaben/Einnahmen/Zuschuss, col 1 Gesamt, 2 Berlin, 3 Brandenburg."""
+    return pg.locator("section.settlement tbody tr", has_text=row).locator("th, td").nth(col).inner_text().strip()
+
+
+def tournament_settlement_trainer(pg, bname):
+    """Task 4 (2b): sonstige Einnahme, Gesamteinnahmen, Abrechnung. Liefert den Gesamtzuschuss als Text."""
+    inc = pg.locator("section.incomes")
+    check(f"{bname} T21: Abschnitte Einnahmen, Abrechnung, Erstattungen",
+          inc.count() == 1 and pg.locator("section.settlement").count() == 1 and pg.locator("section.reimbursements").count() == 1)
+    check(f"{bname} T21: Eigenanteile „aus den Athleten“", "aus den Athleten" in inc.inner_text(), inc.inner_text())
+    total = lambda: euro_cents(inc.locator("tr.total").inner_text())
+    before = total()
+    inc.locator('label[data-field="description"] input').fill("Zuschuss Verein")
+    inc.locator('label[data-field="amount"] input').fill("20,00")
+    with pg.expect_response(lambda r: "/incomes" in r.url and r.request.method == "POST") as res:
+        inc.get_by_role("button", name="Einnahme hinzufügen").click()
+    expect(inc.locator("tbody tr", has_text="Zuschuss Verein")).to_have_count(1)
+    after = total()
+    check(f"{bname} T21: sonstige Einnahme 20,00 € – Gesamteinnahmen steigen um 20,00 €",
+          res.value.status == 201 and before is not None and after == before + 2000, (res.value.status, before, after))
+    check(f"{bname} T22: Abrechnung Einnahmen = Gesamteinnahmen", euro_cents(settlement_cell(pg, "Einnahmen", 1)) == after,
+          settlement_cell(pg, "Einnahmen", 1))
+    head = pg.locator("section.settlement thead").inner_text()
+    check(f"{bname} T22: Köpfe in der Überschrift (Berlin 1/1)", "Berlin (1/1)" in head and "Brandenburg (0/1)" in head, head)
+    return settlement_cell(pg, "Zuschuss", 1)
+
+
+def silvester_settlement(pg, bname):
+    """Task 4 (2b): Vorschuss ohne Auslagen, fremder Vorschuss gesperrt, nur Absage ergibt „–“."""
+    rb = pg.locator("section.reimbursements")
+    me = rb.locator("tr", has_text="Training, Tina")
+    me.locator("input.advance").fill("100,00")
+    with pg.expect_response(lambda r: re.search(r"/coaches/\d+$", r.url) and r.request.method == "PUT") as put:
+        me.get_by_role("button", name="Vorschuss speichern").click()
+    check(f"{bname} T23: eigener Vorschuss gespeichert", put.value.status == 200 and put.value.request.post_data_json == {"advance_cents": 10000},
+          (put.value.status, put.value.request.post_data_json))
+    me = pg.locator("section.reimbursements tr", has_text="Training, Tina")
+    expect(me).to_contain_text("Rückzahlung an den Verband")
+    check(f"{bname} T23: Vorschuss ohne Auslagen – „Rückzahlung an den Verband 100,00 €“",
+          re.search(r"Rückzahlung an den Verband\s+100,00\s€", me.inner_text()) is not None, me.inner_text())
+    # Zweiter Betreuer: sein Vorschuss ist für Tina nicht bearbeitbar.
+    coaches = pg.locator("section.tcoaches")
+    coaches.locator("select.pick").select_option(label="Doppelrolle, Theo")
+    with pg.expect_response(lambda r: r.url.endswith("/coaches") and r.request.method == "PUT"):
+        coaches.get_by_role("button", name="Betreuer hinzufügen").click()
+    other = pg.locator("section.reimbursements tr", has_text="Doppelrolle, Theo")
+    expect(other).to_have_count(1)
+    check(f"{bname} T23: Vorschuss eines anderen Betreuers nicht bearbeitbar",
+          other.locator("input").count() == 0 and other.get_by_role("button").count() == 0, other.inner_html())
+    # Review Focus 2: nur eine Absage – keine Aufteilung.
+    players = pg.evaluate("() => fetch('/api/players').then((r) => r.json())")["players"]
+    p = [x for x in players if x.get("state") == "BER" and x.get("active")][0]
+    name = f"{p['last_name']}, {p['first_name']}"
+    ath = pg.locator("section.athletes")
+    ath.locator("select.pick").select_option(label=name)
+    with pg.expect_response(lambda r: "/participants" in r.url and r.request.method == "POST"):
+        ath.get_by_role("button", name="Hinzufügen").click()
+    row = pg.locator("section.athletes tbody tr", has_text=name)
+    with pg.expect_response(lambda r: "/participants/" in r.url and r.request.method == "PUT"):
+        row.locator("select.case").select_option("cancel")
+    expect(pg.locator("section.settlement")).to_contain_text("Keine zählenden Athleten mit Bundesland.")
+    cells = [settlement_cell(pg, r, c) for r in ["Ausgaben", "Einnahmen", "Zuschuss"] for c in [2, 3]]
+    check(f"{bname} T24: nur Absage – Berlin und Brandenburg „–“ mit Hinweis (Review Focus 2)", cells == ["–"] * 6, cells)
+
+
 def tournaments_trainer(s, bname):
     """Task 9: Trainer legt ein Turnier an, plant Athleten und Ausgaben. Liefert die ID des Turniers."""
     import datetime
@@ -625,6 +697,7 @@ def tournaments_trainer(s, bname):
     erow = exp.locator("tbody tr", has_text="Handyticket")
     expect(erow).to_contain_text(re.compile(r"5,20\s€"))
     check(f"{bname} T7: Ausgabe mit Zahler in der Tabelle", "Training, Tina" in erow.inner_text(), erow.inner_text())
+    subsidy = tournament_settlement_trainer(pg, bname)
 
     # Übersicht und Turnier über den Jahreswechsel (Review Focus 5)
     pg.goto(BASE + "/#/turniere")
@@ -632,12 +705,16 @@ def tournaments_trainer(s, bname):
     expect(row).to_be_visible()
     text = row.inner_text()
     check(f"{bname} T2: Zeile mit Termin, Status und Athleten", "27.02.–01.03.2026" in text and "Planung" in text, text)
+    shown = row.locator("td").last.inner_text().strip()
+    check(f"{bname} T25: Übersicht zeigt denselben Zuschuss wie die Abrechnung", euro_cents(shown) is not None
+          and euro_cents(shown) == euro_cents(subsidy), (shown, subsidy))
     dlg = new_tournament(pg, f"Silvester {bname}", "Cottbus", "2026-12-30", "2027-01-02", "90")
     with pg.expect_response(lambda r: r.url.endswith("/api/tournaments") and r.request.method == "POST") as res:
         dlg.get_by_role("button", name="Anlegen").click()
     sid = res.value.json()["id"]
     expect(pg.locator("section.master")).to_be_visible()
     long_title_and_card_payer(pg, bname)
+    silvester_settlement(pg, bname)
     pg.goto(BASE + "/#/turniere")
     year = pg.locator('label[data-filter="year"] select')
     year.select_option("2026")
@@ -669,6 +746,10 @@ def tournament_read_only(s, bname, tid):
           and pg.get_by_role("button", name="Turnier löschen").count() == 0
           and pg.get_by_role("button", name="Hinzufügen").count() == 0, editable)
     check(f"{bname} T9: pruefer – kein Text „null“ auf der Seite", "null" not in pg.locator("#app").inner_text())
+    check(f"{bname} T26: pruefer – Einnahmen, Abrechnung und Erstattungen nur lesend",
+          all(pg.locator(f"section.{c}").count() == 1 for c in ["incomes", "settlement", "reimbursements"])
+          and pg.get_by_role("button", name="Einnahme hinzufügen").count() == 0
+          and pg.get_by_role("button", name="Vorschuss speichern").count() == 0)
     check(f"{bname} T9: pruefer – Athleten und Ausgaben sichtbar",
           pg.locator("section.athletes tbody tr").count() == 2 and pg.locator("section.expenses tbody tr").count() == 1)
 
