@@ -4,8 +4,10 @@ declare(strict_types=1);
 /*
  * Richtet die Test-Datenbank dieses Rechners für die lokale Vorschau ein: löscht ALLE Tabellen,
  * spielt die Migrationen ein und legt erfundene Vereine an (Namen wie in testdata/Testkaderliste_fiktiv.xlsx,
- * Kürzel leer). Spieler kommen über den Import in der Oberfläche dazu.
- * Aufruf: docker compose -f tools/dev-env/docker-compose.dev.yml run --rm php php tools/dev-env/seed-preview.php
+ * Kürzel leer). Spieler kommen über den Import in der Oberfläche dazu. Für die Turnierabrechnung (Plan 2b, Task 6) gibt es
+ * zusätzlich den Abnahmefall Friedrichsdorf mit neun erfundenen Athleten und dem Betreuer „Gleis, Jan“ ohne Konto.
+ * Aufruf: docker compose -f tools/dev-env/docker-compose.dev.yml run --rm php php tools/dev-env/seed-preview.php [--ohne-spieler]
+ * --ohne-spieler: ohne den Abnahmefall und ohne Spieler (für den Rauchtest, der den Import mit 59 neuen Spielern prüft).
  * Nur für Datenbanken, deren Name mit bvbb_test beginnt.
  */
 
@@ -16,6 +18,7 @@ require __DIR__ . '/../../tests/support/db.php';
 use App\Auth\TestAuthProvider;
 use App\Migrator;
 
+$withPlayers = !in_array('--ohne-spieler', array_slice($argv, 1), true);
 $pdo = testPdo(); // prüft den Namen der Datenbank und löscht alle Tabellen
 (new Migrator($pdo, __DIR__ . '/../../migrations'))->migrate();
 
@@ -73,4 +76,66 @@ $pdo->prepare("INSERT INTO tournaments (title, place, start_date, end_date, base
     ->execute([$fees['sibling_pct'], $fees['cancel_pct'], $fees['guest_pct'], $userIds['trainer']]);
 $pdo->prepare('INSERT INTO tournament_coaches (tournament_id, coach_id) VALUES (?, ?)')->execute([(int) $pdo->lastInsertId(), $tina]);
 
-echo 'Vorschau bereit: ', count($clubs), " erfundene Vereine, 3 Betreuer, 1 Beispielturnier, keine Spieler.\n";
+if (!$withPlayers) {
+    echo 'Vorschau bereit: ', count($clubs), " erfundene Vereine, 3 Betreuer, 1 Beispielturnier, keine Spieler.\n";
+    return;
+}
+
+// Abnahmefall Friedrichsdorf (Design 9, Plan 2b): 9 Athleten, davon einer abgesagt, zählend 7 Berlin und 1 Brandenburg.
+// Alle Namen erfunden. Ausgaben wie im Prototyp, 5,20 € verauslagt vom Betreuer „Gleis, Jan“ (ohne Konto).
+$clubId = static function (string $name) use ($pdo): int {
+    $st = $pdo->prepare('SELECT id FROM clubs WHERE name = ?');
+    $st->execute([$name]);
+    return (int) $st->fetchColumn();
+};
+$coach->execute(['Gleis', 'Jan', null]);
+$gleis = (int) $pdo->lastInsertId();
+$pdo->prepare("INSERT INTO tournaments (title, place, start_date, end_date, base_fee_cents, sibling_pct, cancel_pct, guest_pct,
+        account, created_by) VALUES ('A-RLT U11/U13', 'Friedrichsdorf', '2026-02-27', '2026-03-01', 15000, ?, ?, ?,
+        'Wettkämpfe BER/BRA', ?)")
+    ->execute([$fees['sibling_pct'], $fees['cancel_pct'], $fees['guest_pct'], $userIds['trainer']]);
+$fid = (int) $pdo->lastInsertId();
+$tc = $pdo->prepare('INSERT INTO tournament_coaches (tournament_id, coach_id) VALUES (?, ?)');
+$tc->execute([$fid, $tina]);
+$tc->execute([$fid, $gleis]);
+$athletes = [
+    // Name, Vorname, Verein, m/w, Jahrgang, Kader, Fall, Betrag, überschrieben, Grund
+    ['Vorschau-Albers', 'Ada', 'SV Berliner Brauereien', 'w', 2015, 'LK', 'normal', 15000, 0, null],
+    ['Vorschau-Brandt', 'Ben', 'SG EBT Berlin', 'm', 2014, 'SK', 'normal', 15000, 0, null],
+    ['Vorschau-Clausen', 'Cleo', 'SC Siemensstadt', 'w', 2015, 'SK', 'normal', 15000, 0, null],
+    ['Vorschau-Dorn', 'Dana', 'BC Potsdam', 'w', 2014, 'LK', 'normal', 15000, 0, null],
+    ['Vorschau-Eckert', 'Emil', 'SV Berliner Brauereien', 'm', 2015, 'SK', 'special', 3000, 1, 'nur ein Tag'],
+    ['Vorschau-Fuchs', 'Fiona', 'SG EBT Berlin', 'w', 2016, 'SK', 'special', 2250, 1, 'nur ein Tag'],
+    ['Vorschau-Groß', 'Gustav', 'SV Berliner Brauereien', 'm', 2014, 'LK', 'special', 7500, 1, 'nachgerückt, nur ein Tag Hotel'],
+    ['Vorschau-Hahn', 'Hanna', 'SG EBT Berlin', 'w', 2015, 'LK', 'special', 7500, 1, 'nachgerückt, nur ein Tag Hotel'],
+    ['Vorschau-Iske', 'Ida', 'SC Siemensstadt', 'w', 2014, 'SK', 'cancel', 4100, 1, 'Stornokosten'],
+];
+$player = $pdo->prepare('INSERT INTO players (last_name, first_name, club_id, club_name, gender, birth_year, roster_status)
+    VALUES (?, ?, ?, ?, ?, ?, ?)');
+$part = $pdo->prepare('INSERT INTO tournament_participants (tournament_id, player_id, fee_case, fee_cents, fee_overridden, fee_reason)
+    VALUES (?, ?, ?, ?, ?, ?)');
+foreach ($athletes as [$last, $first, $clubName, $gender, $year, $status, $case, $cents, $over, $reason]) {
+    $player->execute([$last, $first, $clubId($clubName), $clubName, $gender, $year, $status]);
+    $part->execute([$fid, (int) $pdo->lastInsertId(), $case, $cents, $over, $reason]);
+}
+$expense = $pdo->prepare('INSERT INTO tournament_expenses (tournament_id, spent_on, cost_item, description, amount_cents, payer_coach_id, created_by)
+    VALUES (?, ?, ?, ?, ?, ?, ?)');
+foreach ([
+    ['2026-02-27', 'Unterkunft', 'Hotel, 3 Zimmer, 2 Nächte', 83200, null],
+    ['2026-02-27', 'Reisekosten', 'Bahn Hinfahrt', 17560, null], ['2026-03-01', 'Reisekosten', 'Bahn Rückfahrt', 18085, null],
+    ['2026-02-27', 'Reisekosten', 'Nahverkehr', 2740, null], ['2026-02-27', 'Verpflegung', 'Wasser', 400, null],
+    ['2026-02-27', 'Verpflegung', 'Abendessen', 9660, null], ['2026-02-28', 'Verpflegung', 'Abendessen', 10442, null],
+    ['2026-02-28', 'Verpflegung', 'Obst', 490, null], ['2026-02-28', 'Verpflegung', 'Getränke', 274, null],
+    ['2026-02-28', 'Verpflegung', 'Snacks', 365, null], ['2026-03-01', 'Verpflegung', 'Mittagessen', 1355, null],
+    ['2026-03-01', 'Verpflegung', 'Getränke', 770, null], ['2026-02-27', 'Reisekosten', 'Handyticket', 520, $gleis],
+] as [$day, $item, $text, $cents, $payer]) {
+    $expense->execute([$fid, $day, $item, $text, $cents, $payer, $userIds['trainer']]);
+}
+
+$in = (new App\Repo\TournamentRepo($pdo))->settlementInputs($fid);
+$s = App\Domain\Settlement::compute($in['participants'], $in['expenses'], $in['incomes'], $in['coaches']);
+$eur = static fn(int $c): string => number_format($c / 100, 2, ',', '.') . ' €';
+echo 'Vorschau bereit: ', count($clubs), " erfundene Vereine, 4 Betreuer, 2 Turniere, 9 erfundene Spieler.\n";
+echo 'Abnahmefall Friedrichsdorf: Zuschuss ', $eur($s['subsidy_cents']), ' (Berlin ', $eur($s['split']['subsidy']['ber']),
+    ', Brandenburg ', $eur($s['split']['subsidy']['bra']), ")\n";
+

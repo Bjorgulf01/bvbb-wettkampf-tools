@@ -6,9 +6,9 @@ Aus dem Projektordner (Git Bash unter Windows: `MSYS_NO_PATHCONV=1` voranstellen
 
 ```sh
 docker build -t bvbb-ui-smoke tools/ui-smoke                     # einmalig, etwa 2 GB
-docker compose -f tools/dev-env/docker-compose.dev.yml run --rm php php tools/dev-env/seed-preview.php
+docker compose -f tools/dev-env/docker-compose.dev.yml run --rm php php tools/dev-env/seed-preview.php --ohne-spieler
 docker compose -f tools/dev-env/docker-compose.dev.yml up -d web
 docker run --rm --network dev-env_default --ipc=host -v "$PWD:/app:ro" bvbb-ui-smoke python /app/tools/ui-smoke/smoke.py
 ```
 
-`seed-preview.php` löscht alle Tabellen der Test-Datenbank dieses Rechners. Nicht gleichzeitig mit `tests/run.php` starten. Einzelne Browser: Namen anhängen, zum Beispiel `… smoke.py firefox`. Der erste Browser importiert die Testkaderliste, die weiteren sehen dieselben Daten (Vorschau 0 neu).
+`seed-preview.php` löscht alle Tabellen der Test-Datenbank dieses Rechners. `--ohne-spieler` lässt den Abnahmefall Friedrichsdorf weg, weil der Rauchtest den Import mit 59 neuen Spielern prüft; den Abnahmefall baut der Rauchtest selbst über die Schnittstelle auf. Nicht gleichzeitig mit `tests/run.php` starten. Einzelne Browser: Namen anhängen, zum Beispiel `… smoke.py firefox`. Der erste Browser importiert die Testkaderliste, die weiteren sehen dieselben Daten (Vorschau 0 neu).
