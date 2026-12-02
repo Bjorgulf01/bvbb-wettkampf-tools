@@ -7,6 +7,7 @@ use App\Auth\AuthGuard;
 use App\Auth\User;
 use App\Domain\Fee;
 use App\Domain\PlayerInput;
+use App\Domain\Settlement;
 use App\Domain\TournamentAccess;
 use App\Domain\TournamentInput;
 use App\Http\Request;
@@ -55,10 +56,14 @@ final class TournamentsController
     public function routes(Router $router): void
     {
         // Feste Teilpfade vor /{id}.
+        $router->add('PUT', '/api/tournaments/{id}/coaches/{cid}', $this->setAdvance(...));
         $router->add('PUT', '/api/tournaments/{id}/coaches', $this->setCoaches(...));
         $router->add('POST', '/api/tournaments/{id}/expenses', $this->addExpense(...));
         $router->add('PUT', '/api/tournaments/{id}/expenses/{eid}', $this->updateExpense(...));
         $router->add('DELETE', '/api/tournaments/{id}/expenses/{eid}', $this->removeExpense(...));
+        $router->add('POST', '/api/tournaments/{id}/incomes', $this->addIncome(...));
+        $router->add('PUT', '/api/tournaments/{id}/incomes/{iid}', $this->updateIncome(...));
+        $router->add('DELETE', '/api/tournaments/{id}/incomes/{iid}', $this->removeIncome(...));
         $router->add('POST', '/api/tournaments/{id}/participants', $this->addParticipant(...));
         $router->add('PUT', '/api/tournaments/{id}/participants/{pid}', $this->updateParticipant(...));
         $router->add('DELETE', '/api/tournaments/{id}/participants/{pid}', $this->removeParticipant(...));
@@ -90,6 +95,7 @@ final class TournamentsController
                 'coaches_total' => count($ids),
                 'coaches_confirmed' => $confirmed,
                 'mine' => $me !== null && in_array($me, $ids, true),
+                'subsidy_cents' => $this->settlement($t['id'])['subsidy_cents'],
             ];
         }
         $result = ['tournaments' => $out];
@@ -153,6 +159,7 @@ final class TournamentsController
             'participants' => $this->tournaments->participants($t['id'], $akYear),
             'expenses' => array_map(fn(array $e): array => $this->presentExpense($e, $t, $access, $me),
                 $this->tournaments->expenses($t['id'])),
+            'incomes' => $this->tournaments->incomes($t['id']),
         ];
         $labels = static fn(array $items): array => array_column($items, 'label');
         return Response::json([
@@ -162,6 +169,7 @@ final class TournamentsController
                 'delete' => $user !== null && $access->canDelete($t['status'], $t['created_by'], $user->id),
             ],
             'warnings' => $this->tournaments->warnings($t['id']),
+            'settlement' => $this->settlement($t['id']),
             'options' => [
                 'accounts' => $labels($this->settings->list('account', true)),
                 'cost_items' => $labels($this->settings->list('cost_item', true)),
@@ -277,6 +285,49 @@ final class TournamentsController
             });
         }
         return Response::json(['coaches' => $this->tournaments->coaches($t['id'], $me)]);
+    }
+
+    /**
+     * Vorschuss eines Betreuers (Plan 2b, Task 3). Ohne tournaments.all write nur der eigene.
+     * Prüfreihenfolge: Turnier (404), Betreuer im Turnier (404), fremde Felder (403), Wert (422), Rechte (403).
+     */
+    private function setAdvance(Request $r, array $params): Response
+    {
+        [$t, $access, $me] = $this->load($params);
+        $cid = self::id($params['cid'] ?? '');
+        if ($t === null || $cid === null || !in_array($cid, $t['coach_ids'], true)) {
+            return self::notFound();
+        }
+        $body = self::object($r->json);
+        if ($body === null) {
+            return Response::json(['error' => 'invalid_body'], 422);
+        }
+        if (($denied = self::denied($body, ['advance_cents'])) !== null) {
+            return $denied;
+        }
+        $cents = $body['advance_cents'] ?? null;
+        if (!is_int($cents) || $cents < 0 || $cents > Fee::MAX_CENTS) {
+            return self::invalid(['advance_cents']);
+        }
+        if (!$access->canEdit($t['status'], $t['coach_ids']) || (!$access->isAdmin() && $cid !== $me)) {
+            return Response::json(['error' => 'forbidden'], 403);
+        }
+        $current = $this->tournaments->coaches($t['id'], $me, $cid)[0];
+        if ($current['advance_cents'] !== $cents) {
+            $user = $this->user();
+            $this->transaction(function () use ($t, $cid, $cents, $user): void {
+                $this->tournaments->setAdvance($t['id'], $cid, $cents);
+                $this->audit->log($user?->id, 'advance', 'tournament', $t['id'], 'fields: advance_cents');
+            });
+        }
+        return Response::json(['coach' => $this->tournaments->coaches($t['id'], $me, $cid)[0]]);
+    }
+
+    /** Abrechnung eines Turniers aus den gespeicherten Zeilen (Settlement::compute). */
+    private function settlement(int $tournamentId): array
+    {
+        $in = $this->tournaments->settlementInputs($tournamentId);
+        return Settlement::compute($in['participants'], $in['expenses'], $in['incomes'], $in['coaches']);
     }
 
     private function addParticipant(Request $r, array $params): Response
@@ -475,6 +526,115 @@ final class TournamentsController
             $this->audit->log($user?->id, 'expense_remove', 'tournament', $t['id'], 'expense: ' . $current['id']);
         });
         return Response::json(['deleted' => true]);
+    }
+
+    private function addIncome(Request $r, array $params): Response
+    {
+        [$t, $access] = $this->load($params);
+        if ($t === null) {
+            return self::notFound();
+        }
+        $body = self::object($r->json);
+        if ($body === null) {
+            return Response::json(['error' => 'invalid_body'], 422);
+        }
+        if (($denied = self::denied($body, TournamentRepo::INCOME_FIELDS)) !== null) {
+            return $denied;
+        }
+        [$data, $invalid] = self::validateIncome($body + ['description' => null, 'amount_cents' => null]);
+        if ($invalid !== []) {
+            return self::invalid(self::ordered($invalid, TournamentRepo::INCOME_FIELDS));
+        }
+        if (!$access->canEdit($t['status'], $t['coach_ids'])) {
+            return Response::json(['error' => 'forbidden'], 403);
+        }
+        $user = $this->user();
+        $iid = $this->transaction(function () use ($t, $data, $user): int {
+            $iid = $this->tournaments->addIncome($t['id'], $data, $user?->id);
+            $this->audit->log($user?->id, 'income_add', 'tournament', $t['id'], 'fields: ' . implode(', ', array_keys($data)));
+            return $iid;
+        });
+        return Response::json(['income' => $this->tournaments->incomes($t['id'], $iid)[0]], 201);
+    }
+
+    private function updateIncome(Request $r, array $params): Response
+    {
+        [$t, $access] = $this->load($params);
+        $current = $t === null ? null : $this->findIncome($t, $params);
+        if ($current === null) {
+            return self::notFound();
+        }
+        $body = self::object($r->json);
+        if ($body === null) {
+            return Response::json(['error' => 'invalid_body'], 422);
+        }
+        if (($denied = self::denied($body, TournamentRepo::INCOME_FIELDS)) !== null) {
+            return $denied;
+        }
+        [$data, $invalid] = self::validateIncome($body);
+        if ($invalid !== []) {
+            return self::invalid(self::ordered($invalid, array_keys($body)));
+        }
+        if (!$access->canEdit($t['status'], $t['coach_ids'])) {
+            return Response::json(['error' => 'forbidden'], 403);
+        }
+        $user = $this->user();
+        $this->transaction(function () use ($t, $current, $data, $user): void {
+            $changed = $this->tournaments->updateIncome($current['id'], $data, $current);
+            if ($changed !== []) {
+                $this->audit->log($user?->id, 'income_update', 'tournament', $t['id'], 'fields: ' . implode(', ', $changed));
+            }
+        });
+        return Response::json(['income' => $this->tournaments->incomes($t['id'], $current['id'])[0]]);
+    }
+
+    private function removeIncome(Request $r, array $params): Response
+    {
+        [$t, $access] = $this->load($params);
+        $current = $t === null ? null : $this->findIncome($t, $params);
+        if ($current === null) {
+            return self::notFound();
+        }
+        if (!$access->canEdit($t['status'], $t['coach_ids'])) {
+            return Response::json(['error' => 'forbidden'], 403);
+        }
+        $user = $this->user();
+        $this->transaction(function () use ($t, $current, $user): void {
+            $this->tournaments->removeIncome($current['id']);
+            $this->audit->log($user?->id, 'income_remove', 'tournament', $t['id'], 'income: ' . $current['id']);
+        });
+        return Response::json(['deleted' => true]);
+    }
+
+    private function findIncome(array $t, array $params): ?array
+    {
+        $iid = self::id($params['iid'] ?? '');
+        return $iid === null ? null : ($this->tournaments->incomes($t['id'], $iid)[0] ?? null);
+    }
+
+    /**
+     * Sonstige Einnahme prüfen (Plan 2b, Festlegungen): Beschreibung Pflicht, 1 bis 190 Zeichen;
+     * Betrag ganze Zahl, nicht 0, höchstens 10.000.000 Cent ohne Vorzeichen.
+     * @return array{0: array<string, mixed>, 1: list<string>}
+     */
+    private static function validateIncome(array $body): array
+    {
+        $data = [];
+        $invalid = [];
+        foreach ($body as $f => $v) {
+            if ($f === 'amount_cents') {
+                $ok = is_int($v) && $v !== 0 && abs($v) <= Fee::MAX_CENTS;
+            } else {
+                [$ok, $v] = self::text($v, 190);
+                $ok = $ok && $v !== null;
+            }
+            if ($ok) {
+                $data[$f] = $v;
+            } else {
+                $invalid[] = (string) $f;
+            }
+        }
+        return [$data, $invalid];
     }
 
     private function findExpense(array $t, array $params): ?array
