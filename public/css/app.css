@@ -130,3 +130,10 @@ td.amount.overridden::after { content: " ✎"; color: var(--muted); font-weight:
 button.danger { border-color: var(--err); color: var(--err); }
 button.p.danger { background: var(--err); color: #fff; }
 .athletes table { min-width: 900px; }
+
+/* Stammdaten eines Turniers (Plan 2b, Task 0b): feste Reihen; schmal (iPad hochkant, Telefon) untereinander */
+.form.master-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.form.master-grid input, .form.master-grid textarea { width: 100%; box-sizing: border-box; }
+@media (max-width: 860px) {
+  .form.master-grid { grid-template-columns: minmax(0, 1fr); }
+}

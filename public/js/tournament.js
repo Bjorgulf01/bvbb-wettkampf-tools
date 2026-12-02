@@ -8,6 +8,8 @@ import { STATUS_TEXT, AMOUNT_HINT, END_BEFORE_START } from './tournaments.js';
 
 const CASES = [['normal', 'normal'], ['sibling', 'Geschwisterkind'], ['cancel', 'Absage'], ['guest', 'anderer Landesverband'], ['special', 'Sonderregelung']];
 const CASE_TEXT = Object.fromEntries(CASES);
+/** Zahler ohne Betreuer (payer_coach_id null): immer die Kreditkarte des Verbands (Design 8.5, 02.12.2026). */
+export const CARD = 'Kreditkarte (BVBB)';
 
 const WARNINGS = {
   athlete_is_coach: (d) => `${d} ist Athlet und zugleich Betreuer dieses Turniers.`,
@@ -73,27 +75,23 @@ export async function renderTournament(root, sess, id) {
 
 function masterSection(v) {
   const { t, edit } = v;
-  const accounts = [...v.data.options.accounts];
-  if (t.account && !accounts.includes(t.account)) accounts.unshift(t.account);
+  // Anordnung (Plan 2b, Task 0b): Maßnahme und Ort je eine volle Zeile, dann von, bis und Eigenanteil, dann Hinweise.
+  // Sätze und Konto stehen hier nicht mehr: die Sätze kommen beim Anlegen aus der Verwaltung, das Konto aus dem Dialog.
   const inputs = {
     title: el('input', { type: 'text', maxlength: '190', value: t.title }),
     place: el('input', { type: 'text', maxlength: '190', value: t.place }),
     start_date: el('input', { type: 'date', value: t.start_date }),
     end_date: el('input', { type: 'date', value: t.end_date }),
     base_fee: el('input', { type: 'text', inputmode: 'decimal', value: centsInput(t.base_fee_cents) }),
-    sibling_pct: el('input', { type: 'text', inputmode: 'numeric', maxlength: '4', value: String(t.sibling_pct) }),
-    cancel_pct: el('input', { type: 'text', inputmode: 'numeric', maxlength: '4', value: String(t.cancel_pct) }),
-    guest_pct: el('input', { type: 'text', inputmode: 'numeric', maxlength: '4', value: t.guest_pct === null ? '' : String(t.guest_pct) }),
-    account: el('select', {}, el('option', { value: '' }, '–'), accounts.map((a) => el('option', { value: a, selected: a === t.account }, a))),
     info: el('textarea', { rows: '3', maxlength: '2000' }, t.info || ''),
   };
   const labels = {
-    title: 'Maßnahme', place: 'Ort', start_date: 'von', end_date: 'bis', base_fee: 'Grundbetrag je Athlet (€)',
-    sibling_pct: 'Geschwisterkind (%)', cancel_pct: 'Absage (%)', guest_pct: 'anderer Landesverband (%)', account: 'Konto', info: 'Hinweise',
+    title: 'Maßnahme', place: 'Ort', start_date: 'von', end_date: 'bis', base_fee: 'Eigenanteil je Athlet (€)', info: 'Hinweise',
   };
+  const wide = ['title', 'place', 'info'];
   for (const input of Object.values(inputs)) input.disabled = !edit;
-  const form = el('div', { class: 'form' }, Object.entries(inputs).map(([k, input]) =>
-    el('label', { dataset: { field: k }, class: k === 'info' ? 'full' : null }, labels[k], input, el('span', { class: 'fe' }))));
+  const form = el('div', { class: 'form master-grid' }, Object.entries(inputs).map(([k, input]) =>
+    el('label', { dataset: { field: k }, class: wide.includes(k) ? 'full' : null }, labels[k], input, el('span', { class: 'fe' }))));
   const msg = el('p', { class: 'msg err', hidden: true });
   const mark = (field, text) => {
     const l = form.querySelector(`label[data-field="${CSS.escape(field)}"]`);
@@ -107,15 +105,9 @@ function masterSection(v) {
       title: inputs.title.value, place: inputs.place.value,
       start_date: inputs.start_date.value || null, end_date: inputs.end_date.value || null,
       base_fee_cents: parseEuro(inputs.base_fee.value),
-      account: inputs.account.value || null, info: inputs.info.value,
+      info: inputs.info.value,
     };
     if (now.base_fee_cents === null) { mark('base_fee', AMOUNT_HINT); problems.push(AMOUNT_HINT); }
-    for (const k of ['sibling_pct', 'cancel_pct', 'guest_pct']) {
-      const s = inputs[k].value.trim();
-      if (k === 'guest_pct' && s === '') now[k] = null;
-      else if (/^\d{1,4}$/.test(s)) now[k] = Number(s);
-      else { mark(k, 'ganze Zahl eingeben'); problems.push('Prozentwerte als ganze Zahl eingeben.'); }
-    }
     if (now.start_date && now.end_date && now.end_date < now.start_date) { mark('end_date', END_BEFORE_START); problems.push(END_BEFORE_START); }
     if (problems.length) { msg.textContent = [...new Set(problems)].join(' '); msg.hidden = false; return; }
     const body = {};
@@ -140,7 +132,6 @@ function masterSection(v) {
   };
   return el('section', { class: 'panel master' },
     el('h2', {}, 'Stammdaten'),
-    el('p', { class: 'hint' }, 'Die Sätze wurden beim Anlegen aus der Verwaltung übernommen und gelten nur für dieses Turnier.'),
     form, msg,
     edit ? el('div', { class: 'actions' }, el('button', { type: 'button', class: 'p', onclick: save }, 'Stammdaten speichern')) : null);
 }
@@ -308,7 +299,7 @@ function overrideEditor(cents, reason, onSave, onCancel, saveText) {
 function expensesSection(v) {
   const { t, edit, admin } = v;
   const formBox = el('div');
-  const payerName = (e) => e.payer_name || 'Kreditkarte';
+  const payerName = (e) => e.payer_name || CARD;
   const remove = async (e) => {
     try {
       await api('DELETE', `/api/tournaments/${t.id}/expenses/${e.id}`);
@@ -335,8 +326,8 @@ function expensesSection(v) {
       : el('tr', {}, el('td', { colspan: edit ? '8' : '7' }, 'Noch keine Ausgaben.')))));
   if (edit) formBox.append(expenseForm(v, null));
   return el('section', { class: 'panel expenses' }, el('h2', {}, 'Ausgaben'),
-    el('p', { class: 'hint' }, admin ? 'Zahler: Kreditkarte des Verbands oder ein Betreuer dieses Turniers.'
-      : 'Zahler: Kreditkarte des Verbands oder Sie selbst.'),
+    el('p', { class: 'hint' }, admin ? `Zahler: ${CARD} oder ein Betreuer dieses Turniers.`
+      : `Zahler: ${CARD} oder Sie selbst.`),
     table, edit ? formBox : null);
 }
 
@@ -355,7 +346,7 @@ function expenseForm(v, row) {
     cost_item: el('select', {}, el('option', { value: '' }, '–'), items.map((i) => el('option', { value: i, selected: row && row.cost_item === i }, i))),
     description: el('input', { type: 'text', maxlength: '190', value: row ? row.description : '' }),
     amount: el('input', { type: 'text', inputmode: 'decimal', value: row ? centsInput(row.amount_cents) : '' }),
-    payer: el('select', {}, el('option', { value: '' }, 'Kreditkarte'),
+    payer: el('select', {}, el('option', { value: '' }, CARD),
       payers.map((c) => el('option', { value: String(c.coach_id), selected: row && row.payer_coach_id === c.coach_id }, payerLabel(c)))),
     foreign_note: el('input', { type: 'text', maxlength: '100', value: row ? row.foreign_note || '' : '', placeholder: 'zum Beispiel 120 CHF' }),
   };

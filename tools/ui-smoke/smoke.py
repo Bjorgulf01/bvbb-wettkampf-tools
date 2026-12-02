@@ -471,6 +471,69 @@ def new_tournament(pg, title, place, start, end, fee):
     return dlg
 
 
+MASTER_GONE = ["sibling_pct", "cancel_pct", "guest_pct", "account"]
+
+
+def master_layout(pg, bname):
+    """Task 0b (2b): Stammdaten in festen Reihen, ohne Prozentfelder und Konto."""
+    master = pg.locator("section.master")
+    gone = [k for k in MASTER_GONE if master.locator(f'label[data-field="{k}"]').count()]
+    text = master.inner_text()
+    check(f"{bname} T4: Stammdaten ohne Prozentfelder und Konto", not gone
+          and not any(t in text for t in ["Geschwisterkind (%)", "Absage (%)", "anderer Landesverband (%)", "Konto"]), (gone, text))
+    check(f"{bname} T4: kein Hinweis zu den Sätzen", "aus der Verwaltung übernommen" not in text, text)
+    check(f"{bname} T4: Beschriftung „Eigenanteil je Athlet (€)“",
+          master.locator('label[data-field="base_fee"]').inner_text().startswith("Eigenanteil je Athlet (€)"))
+    box = lambda k: master.locator(f'label[data-field="{k}"]').bounding_box()
+    inner = master.evaluate("e => { const c = getComputedStyle(e); return e.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight); }")
+    tops = {k: round(box(k)["y"]) for k in ["title", "place", "start_date", "end_date", "base_fee", "info"]}
+    check(f"{bname} T4: Maßnahme über die volle Breite und allein in der Zeile",
+          box("title")["width"] >= inner - 1 and list(tops.values()).count(tops["title"]) == 1, (box("title")["width"], inner, tops))
+    check(f"{bname} T4: Ort allein in der Zeile, unter der Maßnahme",
+          box("place")["width"] >= inner - 1 and tops["title"] < tops["place"] < tops["start_date"], tops)
+    check(f"{bname} T4: von, bis und Eigenanteil bei 1280 px auf einer Höhe, darunter Hinweise",
+          tops["start_date"] == tops["end_date"] == tops["base_fee"] < tops["info"], tops)
+    pg.set_viewport_size({"width": 768, "height": 1024})
+    over = pg.evaluate("""() => { const m = document.querySelector('section.master');
+        return [m.scrollWidth - m.clientWidth, Math.round(m.getBoundingClientRect().right - window.innerWidth),
+                document.documentElement.scrollWidth - window.innerWidth]; }""")
+    stacked = len({round(box(k)["y"]) for k in ["start_date", "end_date", "base_fee"]}) == 3
+    check(f"{bname} T4: 768 px – nichts läuft über den Rand, von/bis/Eigenanteil untereinander",
+          all(o <= 0 for o in over) and stacked, (over, stacked))
+    pg.set_viewport_size({"width": 1280, "height": 720})
+
+
+def long_title_and_card_payer(pg, bname):
+    """Task 0b (2b): lange Maßnahme ganz gespeichert; Zahler „Kreditkarte (BVBB)“."""
+    master = pg.locator("section.master")
+    title = (f"Maßnahme mit sehr langem Namen {bname} " + "Lehrgang und Turnier " * 10)[:150]
+    master.locator('label[data-field="title"] input').fill(title)
+    with pg.expect_response(lambda r: re.search(r"/api/tournaments/\d+$", r.url) and r.request.method == "PUT") as put:
+        master.get_by_role("button", name="Stammdaten speichern").click()
+    body = put.value.request.post_data_json
+    check(f"{bname} T4: Stammdaten speichern schickt keine Sätze und kein Konto",
+          put.value.status == 200 and not any(k in body for k in ["sibling_pct", "cancel_pct", "guest_pct", "account"]), body)
+    expect(pg.locator("h1.thead")).to_contain_text(title)
+    field = pg.locator('section.master label[data-field="title"] input')
+    check(f"{bname} T4: Maßnahme mit 150 Zeichen ganz gespeichert und angezeigt",
+          field.input_value() == title and title in pg.locator("h1.thead").inner_text(), field.input_value())
+    exp = pg.locator("section.expenses")
+    exp.locator('label[data-field="cost_item"] select').select_option(label="Verpflegung")
+    exp.locator('label[data-field="description"] input').fill("Wasser")
+    exp.locator('label[data-field="amount"] input').fill("4,00")
+    exp.locator('label[data-field="payer"] select').select_option(label="Kreditkarte (BVBB)")
+    with pg.expect_response(lambda r: "/expenses" in r.url and r.request.method == "POST") as res:
+        exp.get_by_role("button", name="Ausgabe hinzufügen").click()
+    check(f"{bname} T7: Ausgabe mit Kreditkarte gespeichert", res.value.status == 201
+          and res.value.request.post_data_json.get("payer_coach_id") is None, (res.value.status, res.value.request.post_data_json))
+    erow = exp.locator("tbody tr", has_text="Wasser")
+    expect(erow).to_have_count(1)
+    check(f"{bname} T7: Ausgabe mit Kreditkarte zeigt „Kreditkarte (BVBB)“", "Kreditkarte (BVBB)" in erow.inner_text(), erow.inner_text())
+    app = pg.locator("#app").inner_text()
+    check(f"{bname} T7: „Kreditkarte“ nur noch als „Kreditkarte (BVBB)“", re.search(r"Kreditkarte(?! \(BVBB\))", app) is None,
+          re.findall(r".{20}Kreditkarte.{12}", app))
+
+
 def tournaments_trainer(s, bname):
     """Task 9: Trainer legt ein Turnier an, plant Athleten und Ausgaben. Liefert die ID des Turniers."""
     import datetime
@@ -504,7 +567,7 @@ def tournaments_trainer(s, bname):
     tid = res.value.json()["id"]
     expect(pg).to_have_url(re.compile(rf"#/turniere/{tid}$"))
     expect(pg.locator("section.master")).to_be_visible()
-    check(f"{bname} T4: Sätze „aus der Verwaltung übernommen“", pg.get_by_text("aus der Verwaltung übernommen").count() >= 1)
+    master_layout(pg, bname)
     coaches = pg.locator("section.tcoaches")
     check(f"{bname} T4: Betreuerin Tina eingetragen, ohne „entfernen“ bei sich selbst",
           coaches.locator("tr", has_text="Training, Tina").count() == 1
@@ -551,7 +614,7 @@ def tournaments_trainer(s, bname):
     # Ausgabe mit Zahler „er selbst“
     exp = pg.locator("section.expenses")
     payers = exp.locator('label[data-field="payer"] select option').all_inner_texts()
-    check(f"{bname} T7: Zahler nur Kreditkarte und man selbst", payers == ["Kreditkarte", "Training, Tina"], payers)
+    check(f"{bname} T7: Zahler nur „Kreditkarte (BVBB)“ und man selbst", payers == ["Kreditkarte (BVBB)", "Training, Tina"], payers)
     exp.locator('label[data-field="cost_item"] select').select_option(label="Reisekosten")
     exp.locator('label[data-field="description"] input').fill("Handyticket")
     exp.locator('label[data-field="amount"] input').fill("5,20")
@@ -574,6 +637,7 @@ def tournaments_trainer(s, bname):
         dlg.get_by_role("button", name="Anlegen").click()
     sid = res.value.json()["id"]
     expect(pg.locator("section.master")).to_be_visible()
+    long_title_and_card_payer(pg, bname)
     pg.goto(BASE + "/#/turniere")
     year = pg.locator('label[data-filter="year"] select')
     year.select_option("2026")
