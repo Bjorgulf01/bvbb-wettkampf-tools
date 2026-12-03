@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Alle Namen erfunden. Athleten nur aus `testdata/Testkaderliste_fiktiv.xlsx`, Betreuer neu erfunden. Kein Name, kein Betrag eins zu eins aus den echten Vorlagen. Nicht „Gleis“ oder „Schloßer“ verwenden.
+- Alle Namen erfunden. Athleten nur aus `testdata/Testkaderliste_fiktiv.xlsx`, Betreuer neu erfunden. Kein Name, kein Betrag eins zu eins aus den echten Vorlagen. Keine Betreuernamen, die schon in Tests oder im Seed stehen.
 - Die Datei löscht nur Turniere mit genau den drei Titeln unten. Spieler, Vereine, Betreuer, `fee_settings`, Listen: nie löschen oder ändern (Ausnahme: `coaches.user_id` von Tina, siehe Task 1).
 - Kein Eintrag in `audit_log`. Kein Eintrag in `schema_migrations`.
 - Nur Anweisungen, die `Migrator::splitStatements` versteht: keine `/*! … */`, kein `DELIMITER`, keine Prozeduren, keine Semikolons in Zeichenketten.
