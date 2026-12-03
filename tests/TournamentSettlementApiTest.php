@@ -20,8 +20,8 @@ require_once __DIR__ . '/support/db.php';
  * Abrechnung, Vorschuss und Zuschuss über die Schnittstelle (Plan 2b, Task 3). Alle Namen erfunden.
  *  Vereine 1 SVBB, 2 SG EBT, 3 SC Siemensstadt (alle BER), 4 BC Potsdam (BRA)
  *  Spieler 1 bis 9 wie im Abnahmefall Friedrichsdorf (Design 9), Spieler 10 ohne Vereinszuordnung
- *  Betreuer 21 „Strößel, Maja“ (Konto trainer), 22 „Gleis, Jan“ (Konto trainer-kaderpflege), 23 „Frei, Ulla“ (ohne Konto)
- * ->friedrichsdorf() baut den Abnahmefall auf: Strößel legt an und trägt ein, Gleis verauslagt 5,20 €.
+ *  Betreuer 21 „Strößel, Maja“ (Konto trainer), 22 „Glimmer, Jost“ (Konto trainer-kaderpflege), 23 „Frei, Ulla“ (ohne Konto)
+ * ->friedrichsdorf() baut den Abnahmefall auf: Strößel legt an und trägt ein, Glimmer verauslagt 5,20 €.
  */
 $setup = static function (): object {
     $pdo = testPdo();
@@ -150,7 +150,7 @@ $setup = static function (): object {
     $a = $env->userId('trainer');
     $b = $env->userId('trainer-kaderpflege');
     $pdo->exec("INSERT INTO coaches (id, last_name, first_name, user_id, active) VALUES
-        (21, 'Strößel', 'Maja', $a, 1), (22, 'Gleis', 'Jan', $b, 1), (23, 'Frei', 'Ulla', NULL, 1)");
+        (21, 'Strößel', 'Maja', $a, 1), (22, 'Glimmer', 'Jost', $b, 1), (23, 'Frei', 'Ulla', NULL, 1)");
     return $env;
 };
 
@@ -165,7 +165,7 @@ $expected = [
         'subsidy' => ['total' => 61511, 'ber' => 53822, 'bra' => 7689],
     ],
     'reimbursements' => [
-        ['coach_id' => 22, 'name' => 'Gleis, Jan', 'is_coach' => true, 'expenses_cents' => 520, 'advance_cents' => 0, 'balance_cents' => 520],
+        ['coach_id' => 22, 'name' => 'Glimmer, Jost', 'is_coach' => true, 'expenses_cents' => 520, 'advance_cents' => 0, 'balance_cents' => 520],
         ['coach_id' => 21, 'name' => 'Strößel, Maja', 'is_coach' => true, 'expenses_cents' => 0, 'advance_cents' => 0, 'balance_cents' => 0],
     ],
 ];
@@ -241,7 +241,7 @@ return [
         $body = $env->get('admin', "/api/tournaments/$id")->body;
         assertSame(13, count($body['tournament']['expenses']), 'Ausgabe bleibt');
         assertSame([
-            ['coach_id' => 22, 'name' => 'Gleis, Jan', 'is_coach' => false, 'expenses_cents' => 520, 'advance_cents' => 0, 'balance_cents' => 520],
+            ['coach_id' => 22, 'name' => 'Glimmer, Jost', 'is_coach' => false, 'expenses_cents' => 520, 'advance_cents' => 0, 'balance_cents' => 520],
             ['coach_id' => 21, 'name' => 'Strößel, Maja', 'is_coach' => true, 'expenses_cents' => 0, 'advance_cents' => 0, 'balance_cents' => 0],
         ], $body['settlement']['reimbursements']);
     },

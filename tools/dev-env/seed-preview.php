@@ -5,7 +5,7 @@ declare(strict_types=1);
  * Richtet die Test-Datenbank dieses Rechners für die lokale Vorschau ein: löscht ALLE Tabellen,
  * spielt die Migrationen ein und legt erfundene Vereine an (Namen wie in testdata/Testkaderliste_fiktiv.xlsx,
  * Kürzel leer). Spieler kommen über den Import in der Oberfläche dazu. Für die Turnierabrechnung (Plan 2b, Task 6) gibt es
- * zusätzlich den Abnahmefall Friedrichsdorf mit neun erfundenen Athleten und dem Betreuer „Gleis, Jan“ ohne Konto.
+ * zusätzlich den Abnahmefall Friedrichsdorf mit neun erfundenen Athleten und dem Betreuer „Glimmer, Jost“ ohne Konto.
  * Aufruf: docker compose -f tools/dev-env/docker-compose.dev.yml run --rm php php tools/dev-env/seed-preview.php [--ohne-spieler]
  * --ohne-spieler: ohne den Abnahmefall und ohne Spieler (für den Rauchtest, der den Import mit 59 neuen Spielern prüft).
  * Nur für Datenbanken, deren Name mit bvbb_test beginnt.
@@ -82,14 +82,14 @@ if (!$withPlayers) {
 }
 
 // Abnahmefall Friedrichsdorf (Design 9, Plan 2b): 9 Athleten, davon einer abgesagt, zählend 7 Berlin und 1 Brandenburg.
-// Alle Namen erfunden. Ausgaben wie im Prototyp, 5,20 € verauslagt vom Betreuer „Gleis, Jan“ (ohne Konto).
+// Alle Namen erfunden. Ausgaben wie im Prototyp, 5,20 € verauslagt vom Betreuer „Glimmer, Jost“ (ohne Konto).
 $clubId = static function (string $name) use ($pdo): int {
     $st = $pdo->prepare('SELECT id FROM clubs WHERE name = ?');
     $st->execute([$name]);
     return (int) $st->fetchColumn();
 };
-$coach->execute(['Gleis', 'Jan', null]);
-$gleis = (int) $pdo->lastInsertId();
+$coach->execute(['Glimmer', 'Jost', null]);
+$glimmer = (int) $pdo->lastInsertId();
 $pdo->prepare("INSERT INTO tournaments (title, place, start_date, end_date, base_fee_cents, sibling_pct, cancel_pct, guest_pct,
         account, created_by) VALUES ('A-RLT U11/U13', 'Friedrichsdorf', '2026-02-27', '2026-03-01', 15000, ?, ?, ?,
         'Wettkämpfe BER/BRA', ?)")
@@ -97,7 +97,7 @@ $pdo->prepare("INSERT INTO tournaments (title, place, start_date, end_date, base
 $fid = (int) $pdo->lastInsertId();
 $tc = $pdo->prepare('INSERT INTO tournament_coaches (tournament_id, coach_id) VALUES (?, ?)');
 $tc->execute([$fid, $tina]);
-$tc->execute([$fid, $gleis]);
+$tc->execute([$fid, $glimmer]);
 $athletes = [
     // Name, Vorname, Verein, m/w, Jahrgang, Kader, Fall, Betrag, überschrieben, Grund
     ['Vorschau-Albers', 'Ada', 'SV Berliner Brauereien', 'w', 2015, 'LK', 'normal', 15000, 0, null],
@@ -127,7 +127,7 @@ foreach ([
     ['2026-02-27', 'Verpflegung', 'Abendessen', 9660, null], ['2026-02-28', 'Verpflegung', 'Abendessen', 10442, null],
     ['2026-02-28', 'Verpflegung', 'Obst', 490, null], ['2026-02-28', 'Verpflegung', 'Getränke', 274, null],
     ['2026-02-28', 'Verpflegung', 'Snacks', 365, null], ['2026-03-01', 'Verpflegung', 'Mittagessen', 1355, null],
-    ['2026-03-01', 'Verpflegung', 'Getränke', 770, null], ['2026-02-27', 'Reisekosten', 'Handyticket', 520, $gleis],
+    ['2026-03-01', 'Verpflegung', 'Getränke', 770, null], ['2026-02-27', 'Reisekosten', 'Handyticket', 520, $glimmer],
 ] as [$day, $item, $text, $cents, $payer]) {
     $expense->execute([$fid, $day, $item, $text, $cents, $payer, $userIds['trainer']]);
 }

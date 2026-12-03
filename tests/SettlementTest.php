@@ -27,10 +27,10 @@ function stl_friedrichsdorf(): array
     ];
     $expenses = array_map(static fn(int $c): array => stl_e($c),
         [83200, 17560, 18085, 2740, 400, 9660, 10442, 490, 274, 365, 1355, 770]);
-    $expenses[] = stl_e(520, 2, 'Gleis, Jan');
+    $expenses[] = stl_e(520, 2, 'Glimmer, Jost');
     $coaches = [
         ['coach_id' => 1, 'name' => 'Strößel, Maja', 'advance_cents' => 0],
-        ['coach_id' => 2, 'name' => 'Gleis, Jan', 'advance_cents' => 0],
+        ['coach_id' => 2, 'name' => 'Glimmer, Jost', 'advance_cents' => 0],
     ];
     return [$participants, $expenses, [], $coaches];
 }
@@ -64,10 +64,10 @@ return [
         ], $r['split']);
         stl_assert_balanced($r['split']);
     },
-    'Friedrichsdorf: Erstattung 5,20 € an Gleis, Strößel 0' => function (): void {
+    'Friedrichsdorf: Erstattung 5,20 € an Glimmer, Strößel 0' => function (): void {
         $r = Settlement::compute(...stl_friedrichsdorf());
         assertSame([
-            ['coach_id' => 2, 'name' => 'Gleis, Jan', 'is_coach' => true, 'expenses_cents' => 520, 'advance_cents' => 0, 'balance_cents' => 520],
+            ['coach_id' => 2, 'name' => 'Glimmer, Jost', 'is_coach' => true, 'expenses_cents' => 520, 'advance_cents' => 0, 'balance_cents' => 520],
             ['coach_id' => 1, 'name' => 'Strößel, Maja', 'is_coach' => true, 'expenses_cents' => 0, 'advance_cents' => 0, 'balance_cents' => 0],
         ], $r['reimbursements']);
     },
@@ -143,10 +143,10 @@ return [
     },
     'Vorschuss: 5000 bei 2000 Auslagen ergibt -3000, ohne beides 0' => function (): void {
         $coaches = [
-            ['coach_id' => 3, 'name' => 'Gleis, Jan', 'advance_cents' => 5000],
+            ['coach_id' => 3, 'name' => 'Glimmer, Jost', 'advance_cents' => 5000],
             ['coach_id' => 4, 'name' => 'Öztürk, Ela', 'advance_cents' => 0],
         ];
-        $r = Settlement::compute([], [stl_e(1500, 3, 'Gleis, Jan'), stl_e(500, 3, 'Gleis, Jan')], [], $coaches);
+        $r = Settlement::compute([], [stl_e(1500, 3, 'Glimmer, Jost'), stl_e(500, 3, 'Glimmer, Jost')], [], $coaches);
         assertSame(-3000, $r['reimbursements'][0]['balance_cents']);
         assertSame(2000, $r['reimbursements'][0]['expenses_cents']);
         assertSame(5000, $r['reimbursements'][0]['advance_cents']);
