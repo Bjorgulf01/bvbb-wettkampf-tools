@@ -88,7 +88,7 @@ function createDialog(accounts) {
     base_fee: el('input', { type: 'text', inputmode: 'decimal', placeholder: '150,00' }),
     account: el('select', {}, el('option', { value: '' }, '–'), accounts.map((a) => el('option', { value: a }, a))),
   };
-  const labels = { title: 'Maßnahme', place: 'Ort', start_date: 'von', end_date: 'bis', base_fee: 'Grundbetrag je Athlet (€)', account: 'Konto' };
+  const labels = { title: 'Maßnahme', place: 'Ort', start_date: 'von', end_date: 'bis', base_fee: 'Eigenanteil je Athlet (€)', account: 'Konto' };
   const form = el('div', { class: 'form' }, Object.entries(inputs).map(([k, input]) =>
     el('label', { dataset: { field: k } }, labels[k], input, el('span', { class: 'fe' }))));
   const msg = el('p', { class: 'msg err', hidden: true });

@@ -770,6 +770,9 @@ def tournaments_trainer(s, bname):
     posts = []
     pg.on("request", lambda r: posts.append(r.url) if r.method == "POST" and r.url.endswith("/api/tournaments") else None)
     dlg = new_tournament(pg, f"A-RLT {bname}", "Friedrichsdorf", "2026-03-01", "2026-02-27", "150,00")
+    label = dlg.locator('label[data-field="base_fee"]').inner_text()
+    check(f"{bname} T2: Dialog beschriftet „Eigenanteil je Athlet (€)“ wie die Stammdaten (Projektinhaber 03.12.2026)",
+          label.startswith("Eigenanteil je Athlet (€)"), label)
     dlg.get_by_role("button", name="Anlegen").click()
     expect(dlg.locator(".msg.err")).to_contain_text("Das Ende liegt vor dem Anfang.")
     check(f"{bname} T3: Ende vor Anfang wird gemeldet (Review Focus 5)", True)

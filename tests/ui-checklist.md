@@ -125,7 +125,7 @@ Jeder Punkt in Firefox und Safari. Für „Netzwerk“ die Entwicklerwerkzeuge �
 | # | Schritt | Erwartet | Firefox | Safari |
 |---|---|---|---|---|
 | T1 | als `trainer`: Kachel „Turniere“ | Übersicht; „nur meine“ angehakt und gesperrt; Jahr steht auf dem laufenden Jahr; Zählung „n von m Turnieren“ | | |
-| T2 | „Neues Turnier“: Ende vor Anfang | Meldung „Das Ende liegt vor dem Anfang.“, nichts gesendet | | |
+| T2 | „Neues Turnier“: Ende vor Anfang | Feld heißt „Eigenanteil je Athlet (€)“; Meldung „Das Ende liegt vor dem Anfang.“, nichts gesendet | | |
 | T3 | Grundbetrag `12,345` | Meldung „Bitte einen Betrag wie 12,50 eingeben.“, im Netzwerk-Tab keine Anfrage | | |
 | T4 | Friedrichsdorf, 27.02. bis 01.03.2026, `150,00` | Turnier öffnet sich; Stammdaten ohne Prozentfelder und ohne Konto (2b); Tina als Betreuerin ohne „entfernen“ | | |
 | T5 | zwei Athleten hinzufügen (Suche im Auswahlfeld) | erscheinen in der Tabelle, sind in der Auswahl nicht mehr enthalten | | |
