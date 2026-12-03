@@ -114,21 +114,70 @@ final class TournamentRepo
         $this->pdo->prepare('DELETE FROM tournaments WHERE id = ?')->execute([$id]);
     }
 
-    /** @return list<array{coach_id:int, last_name:string, first_name:string, active:bool, is_me:bool}> nach Name */
-    public function coaches(int $id, ?int $myCoachId): array
+    /**
+     * @return list<array{coach_id:int, last_name:string, first_name:string, active:bool, is_me:bool, advance_cents:int,
+     *     confirmed_at:?string}> nach Name; confirmed_at als ISO-Zeit in UTC
+     */
+    public function coaches(int $id, ?int $myCoachId, ?int $coachId = null): array
     {
         $st = $this->pdo->prepare(
-            'SELECT c.id, c.last_name, c.first_name, c.active FROM tournament_coaches tc JOIN coaches c ON c.id = tc.coach_id
-             WHERE tc.tournament_id = ? ORDER BY c.last_name, c.first_name, c.id'
+            'SELECT c.id, c.last_name, c.first_name, c.active, tc.advance_cents, tc.confirmed_at
+             FROM tournament_coaches tc JOIN coaches c ON c.id = tc.coach_id
+             WHERE tc.tournament_id = ?' . ($coachId === null ? '' : ' AND tc.coach_id = ?') . '
+             ORDER BY c.last_name, c.first_name, c.id'
         );
-        $st->execute([$id]);
+        $st->execute($coachId === null ? [$id] : [$id, $coachId]);
         return array_map(static fn(array $r): array => [
             'coach_id' => (int) $r['id'],
             'last_name' => (string) $r['last_name'],
             'first_name' => (string) $r['first_name'],
             'active' => (bool) $r['active'],
             'is_me' => $myCoachId !== null && (int) $r['id'] === $myCoachId,
+            'advance_cents' => (int) $r['advance_cents'],
+            'confirmed_at' => $r['confirmed_at'] === null ? null : str_replace(' ', 'T', (string) $r['confirmed_at']) . 'Z',
         ], $st->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    /** Vorschuss eines Betreuers im Turnier. @return bool false, wenn der Betreuer nicht zum Turnier gehört */
+    public function setAdvance(int $tournamentId, int $coachId, int $cents): bool
+    {
+        if ($this->coaches($tournamentId, null, $coachId) === []) {
+            return false;
+        }
+        $this->pdo->prepare('UPDATE tournament_coaches SET advance_cents = ? WHERE tournament_id = ? AND coach_id = ?')
+            ->execute([$cents, $tournamentId, $coachId]);
+        return true;
+    }
+
+    /**
+     * Eingaben für Settlement::compute (Plan 2b, Task 3).
+     * @return array{participants: list<array>, expenses: list<array>, incomes: list<array>, coaches: list<array>}
+     */
+    public function settlementInputs(int $tournamentId): array
+    {
+        $st = $this->pdo->prepare(
+            'SELECT p.fee_case, p.fee_cents, cl.state FROM tournament_participants p
+             JOIN players pl ON pl.id = p.player_id LEFT JOIN clubs cl ON cl.id = pl.club_id
+             WHERE p.tournament_id = ? ORDER BY p.id'
+        );
+        $st->execute([$tournamentId]);
+        $participants = array_map(static fn(array $r): array => [
+            'fee_case' => (string) $r['fee_case'],
+            'fee_cents' => (int) $r['fee_cents'],
+            'state' => $r['state'] === null ? null : (string) $r['state'],
+        ], $st->fetchAll(PDO::FETCH_ASSOC));
+        $expenses = array_map(static fn(array $e): array => [
+            'amount_cents' => $e['amount_cents'],
+            'payer_coach_id' => $e['payer_coach_id'],
+            'payer_name' => $e['payer_name'],
+        ], $this->expenses($tournamentId));
+        $incomes = array_map(static fn(array $i): array => ['amount_cents' => $i['amount_cents']], $this->incomes($tournamentId));
+        $coaches = array_map(static fn(array $c): array => [
+            'coach_id' => $c['coach_id'],
+            'name' => $c['last_name'] . ', ' . $c['first_name'],
+            'advance_cents' => $c['advance_cents'],
+        ], $this->coaches($tournamentId, null));
+        return ['participants' => $participants, 'expenses' => $expenses, 'incomes' => $incomes, 'coaches' => $coaches];
     }
 
     /** Ersetzt die Betreuer; bleibende behalten Vorschuss und Bestätigung. @param list<int> $coachIds */
@@ -248,6 +297,17 @@ final class TournamentRepo
         foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $detail) {
             $out[] = ['code' => 'club_without_state', 'detail' => (string) $detail];
         }
+        // Zählt bei der Aufteilung nicht: weder abgesagt noch Gast, aber keinem Verein der Vereinsliste zugeordnet (Plan 2b).
+        $st = $this->pdo->prepare(
+            "SELECT CONCAT(pl.last_name, ', ', pl.first_name) AS detail FROM tournament_participants p
+             JOIN players pl ON pl.id = p.player_id
+             WHERE p.tournament_id = ? AND pl.club_id IS NULL AND p.fee_case NOT IN ('cancel', 'guest')
+             ORDER BY pl.last_name, pl.first_name, p.id"
+        );
+        $st->execute([$id]);
+        foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $detail) {
+            $out[] = ['code' => 'no_state', 'detail' => (string) $detail];
+        }
         return $out;
     }
 
@@ -315,6 +375,56 @@ final class TournamentRepo
     public function removeExpense(int $expenseId): void
     {
         $this->pdo->prepare('DELETE FROM tournament_expenses WHERE id = ?')->execute([$expenseId]);
+    }
+
+    /** Felder einer sonstigen Einnahme, die über die Schnittstelle geändert werden können (Plan 2b, Task 2). */
+    public const INCOME_FIELDS = ['description', 'amount_cents'];
+
+    /** @return list<array{id:int, description:string, amount_cents:int, created_by_name:?string}> nach id */
+    public function incomes(int $tournamentId, ?int $incomeId = null): array
+    {
+        $st = $this->pdo->prepare(
+            'SELECT i.id, i.description, i.amount_cents, u.name AS created_by_name
+             FROM tournament_incomes i LEFT JOIN users u ON u.id = i.created_by
+             WHERE i.tournament_id = ?' . ($incomeId === null ? '' : ' AND i.id = ?') . ' ORDER BY i.id'
+        );
+        $st->execute($incomeId === null ? [$tournamentId] : [$tournamentId, $incomeId]);
+        return array_map(static fn(array $r): array => [
+            'id' => (int) $r['id'],
+            'description' => (string) $r['description'],
+            'amount_cents' => (int) $r['amount_cents'],
+            'created_by_name' => $r['created_by_name'] === null ? null : (string) $r['created_by_name'],
+        ], $st->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    /** @param array{description:string, amount_cents:int} $data geprüft */
+    public function addIncome(int $tournamentId, array $data, ?int $createdBy): int
+    {
+        $this->pdo->prepare('INSERT INTO tournament_incomes (tournament_id, description, amount_cents, created_by) VALUES (?, ?, ?, ?)')
+            ->execute([$tournamentId, $data['description'], $data['amount_cents'], $createdBy]);
+        return (int) $this->pdo->lastInsertId();
+    }
+
+    /**
+     * @param array<string, mixed> $data geprüft, nur Felder aus INCOME_FIELDS
+     * @param array<string, mixed> $current gespeicherte Einnahme
+     * @return list<string> geänderte Felder
+     */
+    public function updateIncome(int $incomeId, array $data, array $current): array
+    {
+        $changed = array_values(array_filter(self::INCOME_FIELDS,
+            static fn(string $f): bool => array_key_exists($f, $data) && $data[$f] !== $current[$f]));
+        if ($changed !== []) {
+            $set = implode(', ', array_map(static fn(string $f): string => $f . ' = ?', $changed));
+            $values = array_map(static fn(string $f) => $data[$f], $changed);
+            $this->pdo->prepare('UPDATE tournament_incomes SET ' . $set . ' WHERE id = ?')->execute([...$values, $incomeId]);
+        }
+        return $changed;
+    }
+
+    public function removeIncome(int $incomeId): void
+    {
+        $this->pdo->prepare('DELETE FROM tournament_incomes WHERE id = ?')->execute([$incomeId]);
     }
 
     /** @return list<array<string, mixed>> */

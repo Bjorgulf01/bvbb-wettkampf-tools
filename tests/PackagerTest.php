@@ -68,6 +68,17 @@ $withMini = static function (callable $fn) use ($miniRepo, $rmTree): void {
 };
 
 return [
+    'test_logo_for_print_view_goes_to_webseiten_img (Plan 2b, Task 5)' => function () use ($withMini, $buildMini): void {
+        $withMini(function (string $tmp) use ($buildMini): void {
+            $svg = file_get_contents(__DIR__ . '/../public/img/bvbb-logo.svg');
+            assertTrue(is_string($svg) && str_starts_with($svg, '<svg'), 'public/img/bvbb-logo.svg fehlt oder ist kein SVG');
+            mkdir($tmp . '/repo/public/img');
+            file_put_contents($tmp . '/repo/public/img/bvbb-logo.svg', $svg);
+            $result = $buildMini($tmp);
+            assertTrue(in_array('webseiten/img/bvbb-logo.svg', $result['files'], true), 'Logo fehlt in files');
+            assertSame($svg, file_get_contents($result['dir'] . '/webseiten/img/bvbb-logo.svg'), 'Logo unverändert');
+        });
+    },
     'test_maps_sources_to_webspace_layout' => function () use ($withMini, $buildMini): void {
         $withMini(function (string $tmp) use ($buildMini): void {
             $result = $buildMini($tmp);

@@ -471,6 +471,288 @@ def new_tournament(pg, title, place, start, end, fee):
     return dlg
 
 
+MASTER_GONE = ["sibling_pct", "cancel_pct", "guest_pct", "account"]
+
+
+def master_layout(pg, bname):
+    """Task 0b (2b): Stammdaten in festen Reihen, ohne Prozentfelder und Konto."""
+    master = pg.locator("section.master")
+    gone = [k for k in MASTER_GONE if master.locator(f'label[data-field="{k}"]').count()]
+    text = master.inner_text()
+    check(f"{bname} T4: Stammdaten ohne Prozentfelder und Konto", not gone
+          and not any(t in text for t in ["Geschwisterkind (%)", "Absage (%)", "anderer Landesverband (%)", "Konto"]), (gone, text))
+    check(f"{bname} T4: kein Hinweis zu den Sätzen", "aus der Verwaltung übernommen" not in text, text)
+    check(f"{bname} T4: Beschriftung „Eigenanteil je Athlet (€)“",
+          master.locator('label[data-field="base_fee"]').inner_text().startswith("Eigenanteil je Athlet (€)"))
+    box = lambda k: master.locator(f'label[data-field="{k}"]').bounding_box()
+    inner = master.evaluate("e => { const c = getComputedStyle(e); return e.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight); }")
+    tops = {k: round(box(k)["y"]) for k in ["title", "place", "start_date", "end_date", "base_fee", "info"]}
+    check(f"{bname} T4: Maßnahme über die volle Breite und allein in der Zeile",
+          box("title")["width"] >= inner - 1 and list(tops.values()).count(tops["title"]) == 1, (box("title")["width"], inner, tops))
+    check(f"{bname} T4: Ort allein in der Zeile, unter der Maßnahme",
+          box("place")["width"] >= inner - 1 and tops["title"] < tops["place"] < tops["start_date"], tops)
+    check(f"{bname} T4: von, bis und Eigenanteil bei 1280 px auf einer Höhe, darunter Hinweise",
+          tops["start_date"] == tops["end_date"] == tops["base_fee"] < tops["info"], tops)
+    pg.set_viewport_size({"width": 768, "height": 1024})
+    over = pg.evaluate("""() => { const m = document.querySelector('section.master');
+        return [m.scrollWidth - m.clientWidth, Math.round(m.getBoundingClientRect().right - window.innerWidth),
+                document.documentElement.scrollWidth - window.innerWidth]; }""")
+    stacked = len({round(box(k)["y"]) for k in ["start_date", "end_date", "base_fee"]}) == 3
+    check(f"{bname} T4: 768 px – nichts läuft über den Rand, von/bis/Eigenanteil untereinander",
+          all(o <= 0 for o in over) and stacked, (over, stacked))
+    pg.set_viewport_size({"width": 1280, "height": 720})
+
+
+def long_title_and_card_payer(pg, bname):
+    """Task 0b (2b): lange Maßnahme ganz gespeichert; Zahler „Kreditkarte (BVBB)“."""
+    master = pg.locator("section.master")
+    title = (f"Maßnahme mit sehr langem Namen {bname} " + "Lehrgang und Turnier " * 10)[:150]
+    master.locator('label[data-field="title"] input').fill(title)
+    with pg.expect_response(lambda r: re.search(r"/api/tournaments/\d+$", r.url) and r.request.method == "PUT") as put:
+        master.get_by_role("button", name="Stammdaten speichern").click()
+    body = put.value.request.post_data_json
+    check(f"{bname} T4: Stammdaten speichern schickt keine Sätze und kein Konto",
+          put.value.status == 200 and not any(k in body for k in ["sibling_pct", "cancel_pct", "guest_pct", "account"]), body)
+    expect(pg.locator("h1.thead")).to_contain_text(title)
+    field = pg.locator('section.master label[data-field="title"] input')
+    check(f"{bname} T4: Maßnahme mit 150 Zeichen ganz gespeichert und angezeigt",
+          field.input_value() == title and title in pg.locator("h1.thead").inner_text(), field.input_value())
+    exp = pg.locator("section.expenses")
+    exp.locator('label[data-field="cost_item"] select').select_option(label="Verpflegung")
+    exp.locator('label[data-field="description"] input').fill("Wasser")
+    exp.locator('label[data-field="amount"] input').fill("4,00")
+    exp.locator('label[data-field="payer"] select').select_option(label="Kreditkarte (BVBB)")
+    with pg.expect_response(lambda r: "/expenses" in r.url and r.request.method == "POST") as res:
+        exp.get_by_role("button", name="Ausgabe hinzufügen").click()
+    check(f"{bname} T7: Ausgabe mit Kreditkarte gespeichert", res.value.status == 201
+          and res.value.request.post_data_json.get("payer_coach_id") is None, (res.value.status, res.value.request.post_data_json))
+    erow = exp.locator("tbody tr", has_text="Wasser")
+    expect(erow).to_have_count(1)
+    check(f"{bname} T7: Ausgabe mit Kreditkarte zeigt „Kreditkarte (BVBB)“", "Kreditkarte (BVBB)" in erow.inner_text(), erow.inner_text())
+    app = pg.locator("#app").inner_text()
+    check(f"{bname} T7: „Kreditkarte“ nur noch als „Kreditkarte (BVBB)“", re.search(r"Kreditkarte(?! \(BVBB\))", app) is None,
+          re.findall(r".{20}Kreditkarte.{12}", app))
+
+
+def euro_cents(text):
+    """„1.234,56 €“ (auch mit geschütztem Leerzeichen oder Minus) in Cent."""
+    m = re.search(r"(-?)([\d.]+),(\d{2})", text)
+    return None if not m else (-1 if m.group(1) else 1) * (int(m.group(2).replace(".", "")) * 100 + int(m.group(3)))
+
+
+def settlement_cell(pg, row, col):
+    """Zelle der Tabelle „Abrechnung“: row Ausgaben/Einnahmen/Zuschuss, col 1 Gesamt, 2 Berlin, 3 Brandenburg."""
+    return pg.locator("section.settlement tbody tr", has_text=row).locator("th, td").nth(col).inner_text().strip()
+
+
+def tournament_settlement_trainer(pg, bname):
+    """Task 4 (2b): sonstige Einnahme, Gesamteinnahmen, Abrechnung. Liefert den Gesamtzuschuss als Text."""
+    inc = pg.locator("section.incomes")
+    check(f"{bname} T21: Abschnitte Einnahmen, Abrechnung, Erstattungen",
+          inc.count() == 1 and pg.locator("section.settlement").count() == 1 and pg.locator("section.reimbursements").count() == 1)
+    check(f"{bname} T21: Eigenanteile „aus den Athleten“", "aus den Athleten" in inc.inner_text(), inc.inner_text())
+    total = lambda: euro_cents(inc.locator("tr.total").inner_text())
+    before = total()
+    inc.locator('label[data-field="description"] input').fill("Zuschuss Verein")
+    inc.locator('label[data-field="amount"] input').fill("20,00")
+    with pg.expect_response(lambda r: "/incomes" in r.url and r.request.method == "POST") as res:
+        inc.get_by_role("button", name="Einnahme hinzufügen").click()
+    expect(inc.locator("tbody tr", has_text="Zuschuss Verein")).to_have_count(1)
+    after = total()
+    check(f"{bname} T21: sonstige Einnahme 20,00 € – Gesamteinnahmen steigen um 20,00 €",
+          res.value.status == 201 and before is not None and after == before + 2000, (res.value.status, before, after))
+    check(f"{bname} T22: Abrechnung Einnahmen = Gesamteinnahmen", euro_cents(settlement_cell(pg, "Einnahmen", 1)) == after,
+          settlement_cell(pg, "Einnahmen", 1))
+    head = pg.locator("section.settlement thead").inner_text()
+    check(f"{bname} T22: Köpfe in der Überschrift (Berlin 1/1)", "Berlin (1/1)" in head and "Brandenburg (0/1)" in head, head)
+    return settlement_cell(pg, "Zuschuss", 1)
+
+
+def silvester_settlement(pg, bname):
+    """Task 4 (2b): Vorschuss ohne Auslagen, fremder Vorschuss gesperrt, nur Absage ergibt „–“."""
+    rb = pg.locator("section.reimbursements")
+    me = rb.locator("tr", has_text="Training, Tina")
+    me.locator("input.advance").fill("100,00")
+    with pg.expect_response(lambda r: re.search(r"/coaches/\d+$", r.url) and r.request.method == "PUT") as put:
+        me.get_by_role("button", name="Vorschuss speichern").click()
+    check(f"{bname} T23: eigener Vorschuss gespeichert", put.value.status == 200 and put.value.request.post_data_json == {"advance_cents": 10000},
+          (put.value.status, put.value.request.post_data_json))
+    me = pg.locator("section.reimbursements tr", has_text="Training, Tina")
+    expect(me).to_contain_text("Rückzahlung an den Verband")
+    check(f"{bname} T23: Vorschuss ohne Auslagen – „Rückzahlung an den Verband 100,00 €“",
+          re.search(r"Rückzahlung an den Verband\s+100,00\s€", me.inner_text()) is not None, me.inner_text())
+    # Zweiter Betreuer: sein Vorschuss ist für Tina nicht bearbeitbar.
+    coaches = pg.locator("section.tcoaches")
+    coaches.locator("select.pick").select_option(label="Doppelrolle, Theo")
+    with pg.expect_response(lambda r: r.url.endswith("/coaches") and r.request.method == "PUT"):
+        coaches.get_by_role("button", name="Betreuer hinzufügen").click()
+    other = pg.locator("section.reimbursements tr", has_text="Doppelrolle, Theo")
+    expect(other).to_have_count(1)
+    check(f"{bname} T23: Vorschuss eines anderen Betreuers nicht bearbeitbar",
+          other.locator("input").count() == 0 and other.get_by_role("button").count() == 0, other.inner_html())
+    # Review Focus 2: nur eine Absage – keine Aufteilung.
+    players = pg.evaluate("() => fetch('/api/players').then((r) => r.json())")["players"]
+    p = [x for x in players if x.get("state") == "BER" and x.get("active")][0]
+    name = f"{p['last_name']}, {p['first_name']}"
+    ath = pg.locator("section.athletes")
+    ath.locator("select.pick").select_option(label=name)
+    with pg.expect_response(lambda r: "/participants" in r.url and r.request.method == "POST"):
+        ath.get_by_role("button", name="Hinzufügen").click()
+    row = pg.locator("section.athletes tbody tr", has_text=name)
+    with pg.expect_response(lambda r: "/participants/" in r.url and r.request.method == "PUT"):
+        row.locator("select.case").select_option("cancel")
+    expect(pg.locator("section.settlement")).to_contain_text("Keine zählenden Athleten mit Bundesland.")
+    cells = [settlement_cell(pg, r, c) for r in ["Ausgaben", "Einnahmen", "Zuschuss"] for c in [2, 3]]
+    check(f"{bname} T24: nur Absage – Berlin und Brandenburg „–“ mit Hinweis (Review Focus 2)", cells == ["–"] * 6, cells)
+
+
+API_JS = "async ([m, p, b]) => { const a = await import('/js/api.js'); return a.api(m, p, b === null ? undefined : b); }"
+
+
+def call(pg, method, path, body=None):
+    """Schnittstelle aus der Seite heraus (gleiches CSRF-Token wie die Oberfläche)."""
+    return pg.evaluate(API_JS, [method, path, body])
+
+
+def visible_buttons(pg):
+    return pg.evaluate("() => [...document.querySelectorAll('button')].filter((b) => b.getClientRects().length > 0).map((b) => b.textContent)")
+
+
+def nb(text):
+    return text.replace(" ", " ")
+
+
+FRIEDRICHSDORF_CARD = [("Unterkunft", 83200), ("Reisekosten", 17560), ("Reisekosten", 18085), ("Reisekosten", 2740),
+                       ("Verpflegung", 400), ("Verpflegung", 9660), ("Verpflegung", 10442), ("Verpflegung", 490),
+                       ("Verpflegung", 274), ("Verpflegung", 365), ("Verpflegung", 1355), ("Verpflegung", 770)]
+
+
+def build_friedrichsdorf(pg, players):
+    """Abnahmefall Design 9 über die Schnittstelle (admin): 8 BER, 1 BRA, eine Absage; Gleis verauslagt 5,20 €."""
+    coaches = call(pg, "GET", "/api/coaches")["coaches"]
+    gleis = next((c["id"] for c in coaches if c["last_name"] == "Gleis" and c["first_name"] == "Jan"), None)
+    if gleis is None:
+        gleis = call(pg, "POST", "/api/coaches", {"last_name": "Gleis", "first_name": "Jan"})["id"]
+    tina = next(c["id"] for c in coaches if c["last_name"] == "Training")
+    tid = call(pg, "POST", "/api/tournaments", {"title": "A-RLT U11/U13", "place": "Friedrichsdorf", "start_date": "2026-02-27",
+                                               "end_date": "2026-03-01", "base_fee_cents": 15000, "account": "Wettkämpfe BER/BRA"})["id"]
+    call(pg, "PUT", f"/api/tournaments/{tid}/coaches", {"coach_ids": [tina, gleis]})
+    ber = [p for p in players if p.get("state") == "BER" and p.get("active")]
+    bra = [p for p in players if p.get("state") == "BRA" and p.get("active")]
+    plan = [(ber[0], {}), (ber[1], {}), (ber[2], {}), (bra[0], {}),
+            (ber[3], {"fee_case": "special", "fee_override_cents": 3000, "fee_reason": "nur ein Tag"}),
+            (ber[4], {"fee_case": "special", "fee_override_cents": 2250, "fee_reason": "nur ein Tag"}),
+            (ber[5], {"fee_case": "special", "fee_override_cents": 7500, "fee_reason": "nachgerückt, nur ein Tag Hotel"}),
+            (ber[6], {"fee_case": "special", "fee_override_cents": 7500, "fee_reason": "nachgerückt, nur ein Tag Hotel"}),
+            (ber[7], {"fee_case": "cancel", "fee_override_cents": 4100, "fee_reason": "Stornokosten"})]
+    for p, extra in plan:
+        call(pg, "POST", f"/api/tournaments/{tid}/participants", {"player_id": p["id"], **extra})
+    for item, cents in FRIEDRICHSDORF_CARD:
+        call(pg, "POST", f"/api/tournaments/{tid}/expenses", {"cost_item": item, "description": item, "amount_cents": cents, "payer_coach_id": None})
+    call(pg, "POST", f"/api/tournaments/{tid}/expenses", {"cost_item": "Reisekosten", "description": "Handyticket", "amount_cents": 520, "payer_coach_id": gleis})
+    return tid, [p for p, _ in plan]
+
+
+PRINT_WORDS = {"abgesagt"}  # feste Begriffe des Ausdrucks (Vermerk), die zufällig auch als Freitext vorkommen
+REFERENCE = ["1.458,61 €", "843,50 €", "615,11 €", "1.276,28 €", "182,33 €", "738,06 €", "105,44 €", "538,22 €", "76,89 €"]
+
+
+def print_view(s, bname):
+    """Task 5 (2b): Druckansicht als admin im Abnahmefall Friedrichsdorf. Liefert die ID des Turniers."""
+    import datetime
+    pg = s.page
+    players = call(pg, "GET", "/api/players")["players"]
+    tid, used = build_friedrichsdorf(pg, players)
+    # Erkennbare private Werte bei einem beteiligten Athleten (Review Focus 5); danach die Liste neu laden.
+    year = used[1].get("birth_year") or 2014
+    marks = {"sportmed_note": f"Termin 12.12.2026 SpoMedMarke {bname}", "antidoping_note": f"AntiDopingMarke {bname}",
+             "email1": f"marke-{bname}@example.org", "phone_player": "0170 5550199", "birth_date": f"{year}-07-19"}
+    call(pg, "PUT", f"/api/players/{used[1]['id']}", marks)
+    players = call(pg, "GET", "/api/players")["players"]
+    check(f"{bname} P3: Marken gespeichert", any(p.get("sportmed_note") == marks["sportmed_note"] for p in players))
+    pg.goto(BASE + f"/#/turniere/{tid}")
+    expect(pg.locator("section.settlement")).to_be_visible()
+    screen = nb(pg.locator("#app").inner_text())
+    check(f"{bname} P1: Turnieransicht mit den Referenzwerten", all(v in screen for v in REFERENCE),
+          [v for v in REFERENCE if v not in screen])
+    pg.get_by_role("button", name="Druckansicht").click()
+    expect(pg).to_have_url(re.compile(rf"#/turniere/{tid}/druck$"))
+    paper = pg.locator(".print-paper")
+    expect(paper).to_be_visible()
+    text = nb(paper.inner_text())
+    check(f"{bname} P1: Druckansicht mit den Referenzwerten", all(v in text for v in REFERENCE), [v for v in REFERENCE if v not in text])
+    check(f"{bname} P1: „Erstattungsbetrag an Gleis, Jan: 5,20 €“", "Erstattungsbetrag an Gleis, Jan: 5,20 €" in text, text[-800:])
+    check(f"{bname} P2: Kopf, Stammdaten, Konto, Legende",
+          all(x in text for x in ["Abrechnung", "Badminton-Verband Berlin-Brandenburg e.V.", "A-RLT U11/U13", "Friedrichsdorf",
+                                  "27.02.–01.03.2026", "Wettkämpfe BER/BRA", "LK = Landeskader", "zählend Berlin: 7", "Brandenburg: 1"]), text[:600])
+    logo = pg.evaluate("() => fetch('img/bvbb-logo.svg').then((r) => [r.status, r.headers.get('content-type') || ''])")
+    check(f"{bname} P2: Logo als Datei", paper.locator('img[src="img/bvbb-logo.svg"]').count() == 1 and logo[0] == 200
+          and "svg" in logo[1] and paper.locator("img").evaluate("i => i.complete && i.getBoundingClientRect().width > 0"), logo)
+    check(f"{bname} P2: Absage mit Vermerk „abgesagt“ und Fall „Absage“ mit Grund",
+          "abgesagt" in text and re.search(r"Absage[^\n]*Stornokosten", text) is not None, text)
+    check(f"{bname} P2: Fußzeile mit Version und Ausdruckdatum",
+          re.search(r"Turnierabrechnung v\d+\.\d+\.\d+ · Ausdruck vom " + datetime.date.today().strftime("%d.%m.%Y"), text) is not None, text[-300:])
+    # Review Focus 5: nichts Privates
+    private = []
+    for p in players:
+        if p["id"] not in {u["id"] for u in used}:
+            continue
+        for k in ["email1", "email2", "phone_player", "phone_mother", "phone_father", "sportmed_note", "antidoping_note", "school", "trainer_info"]:
+            v = (p.get(k) or "").strip()
+            if len(v) >= 4 and v.lower() not in PRINT_WORDS and v in text:
+                private.append(k)
+        if p.get("birth_date"):
+            y, m, d = p["birth_date"].split("-")
+            if f"{d}.{m}.{y}" in text:
+                private.append("birth_date")
+    dates = set(re.findall(r"\b\d{2}\.\d{2}\.\d{4}\b", text)) - {"01.03.2026", datetime.date.today().strftime("%d.%m.%Y")}
+    leaked = [k for k, v in marks.items() if (v if k != "birth_date" else f"19.07.{year}") in text or "Marke" in text]
+    check(f"{bname} P3: keine Kontaktdaten, kein Geburtsdatum, kein SpoMed-Text (Review Focus 5)",
+          not private and not leaked and "@" not in text and not dates, (private, leaked, dates))
+    check(f"{bname} P3: Vermerk „Entwurf, nicht geprüft“ sichtbar", pg.get_by_text("Entwurf, nicht geprüft").first.is_visible())
+    check(f"{bname} P4: Dateiname über document.title", pg.title() == "2026-02-27_Friedrichsdorf_A-RLT-U11-U13", pg.title())
+    pg.emulate_media(media="print")
+    check(f"{bname} P4: Druck – Leiste und Schaltflächen unsichtbar, Vermerk sichtbar",
+          not pg.locator(".print-bar").is_visible() and not pg.locator("#bar").is_visible()
+          and pg.locator(".draft-mark").is_visible() and not visible_buttons(pg), visible_buttons(pg))
+    pg.emulate_media(media="screen")
+    # Review Focus 4 und 3 im Ausdruck: Vorschuss größer als Auslagen, dann Zahler kein Betreuer mehr.
+    coaches = call(pg, "GET", f"/api/tournaments/{tid}")["tournament"]["coaches"]
+    tina = next(c["coach_id"] for c in coaches if c["last_name"] == "Training")
+    gleis = next(c["coach_id"] for c in coaches if c["last_name"] == "Gleis")
+    call(pg, "PUT", f"/api/tournaments/{tid}/coaches/{tina}", {"advance_cents": 10000})
+    pg.reload()
+    expect(pg.locator(".print-paper")).to_be_visible()
+    text = nb(pg.locator(".print-paper").inner_text())
+    check(f"{bname} P7: Vorschuss ohne Auslagen – „Rückzahlung an den Verband von Training, Tina: 100,00 €“ (Review Focus 4)",
+          "Rückzahlung an den Verband von Training, Tina: 100,00 €" in text and "-100,00" not in text, text[-500:])
+    call(pg, "PUT", f"/api/tournaments/{tid}/coaches/{tina}", {"advance_cents": 0})
+    call(pg, "PUT", f"/api/tournaments/{tid}/coaches", {"coach_ids": [tina]})
+    pg.reload()
+    expect(pg.locator(".print-paper")).to_be_visible()
+    text = nb(pg.locator(".print-paper").inner_text())
+    check(f"{bname} P7: Zahler kein Betreuer mehr – Erstattung bleibt mit Vermerk (Review Focus 3)",
+          "Erstattungsbetrag an Gleis, Jan: 5,20 €" in text and "nicht mehr Betreuer" in text and "davon verauslagt von Gleis, Jan" in text,
+          text[-500:])
+    call(pg, "PUT", f"/api/tournaments/{tid}/coaches", {"coach_ids": [tina, gleis]})
+    pg.reload()
+    expect(pg.locator(".print-paper")).to_be_visible()
+    pg.get_by_role("button", name="Zurück").click()
+    expect(pg.locator("section.settlement")).to_be_visible()
+    check(f"{bname} P4: nach „Zurück“ alter Titel", pg.title() == "Turnier · BVBB", pg.title())
+    # Review Focus 2: ohne zählende Köpfe „–“
+    nid = call(pg, "POST", "/api/tournaments", {"title": "Nur Absage", "place": "Cottbus", "start_date": "2026-06-01",
+                                               "end_date": "2026-06-01", "base_fee_cents": 9000})["id"]
+    call(pg, "POST", f"/api/tournaments/{nid}/participants", {"player_id": used[0]["id"], "fee_case": "cancel"})
+    pg.goto(BASE + f"/#/turniere/{nid}/druck")
+    expect(pg.locator(".print-paper")).to_be_visible()
+    cells = pg.locator(".print-paper table.split tbody td").all_inner_texts()
+    check(f"{bname} P5: Druck ohne zählende Köpfe zeigt „–“ (Review Focus 2)", [c.strip() for c in cells[1::3]] == ["–"] * 3
+          and [c.strip() for c in cells[2::3]] == ["–"] * 3, cells)
+    call(pg, "DELETE", f"/api/tournaments/{nid}")
+    return tid
+
+
 def tournaments_trainer(s, bname):
     """Task 9: Trainer legt ein Turnier an, plant Athleten und Ausgaben. Liefert die ID des Turniers."""
     import datetime
@@ -504,7 +786,7 @@ def tournaments_trainer(s, bname):
     tid = res.value.json()["id"]
     expect(pg).to_have_url(re.compile(rf"#/turniere/{tid}$"))
     expect(pg.locator("section.master")).to_be_visible()
-    check(f"{bname} T4: Sätze „aus der Verwaltung übernommen“", pg.get_by_text("aus der Verwaltung übernommen").count() >= 1)
+    master_layout(pg, bname)
     coaches = pg.locator("section.tcoaches")
     check(f"{bname} T4: Betreuerin Tina eingetragen, ohne „entfernen“ bei sich selbst",
           coaches.locator("tr", has_text="Training, Tina").count() == 1
@@ -551,7 +833,7 @@ def tournaments_trainer(s, bname):
     # Ausgabe mit Zahler „er selbst“
     exp = pg.locator("section.expenses")
     payers = exp.locator('label[data-field="payer"] select option').all_inner_texts()
-    check(f"{bname} T7: Zahler nur Kreditkarte und man selbst", payers == ["Kreditkarte", "Training, Tina"], payers)
+    check(f"{bname} T7: Zahler nur „Kreditkarte (BVBB)“ und man selbst", payers == ["Kreditkarte (BVBB)", "Training, Tina"], payers)
     exp.locator('label[data-field="cost_item"] select').select_option(label="Reisekosten")
     exp.locator('label[data-field="description"] input').fill("Handyticket")
     exp.locator('label[data-field="amount"] input').fill("5,20")
@@ -562,6 +844,7 @@ def tournaments_trainer(s, bname):
     erow = exp.locator("tbody tr", has_text="Handyticket")
     expect(erow).to_contain_text(re.compile(r"5,20\s€"))
     check(f"{bname} T7: Ausgabe mit Zahler in der Tabelle", "Training, Tina" in erow.inner_text(), erow.inner_text())
+    subsidy = tournament_settlement_trainer(pg, bname)
 
     # Übersicht und Turnier über den Jahreswechsel (Review Focus 5)
     pg.goto(BASE + "/#/turniere")
@@ -569,11 +852,16 @@ def tournaments_trainer(s, bname):
     expect(row).to_be_visible()
     text = row.inner_text()
     check(f"{bname} T2: Zeile mit Termin, Status und Athleten", "27.02.–01.03.2026" in text and "Planung" in text, text)
+    shown = row.locator("td").last.inner_text().strip()
+    check(f"{bname} T25: Übersicht zeigt denselben Zuschuss wie die Abrechnung", euro_cents(shown) is not None
+          and euro_cents(shown) == euro_cents(subsidy), (shown, subsidy))
     dlg = new_tournament(pg, f"Silvester {bname}", "Cottbus", "2026-12-30", "2027-01-02", "90")
     with pg.expect_response(lambda r: r.url.endswith("/api/tournaments") and r.request.method == "POST") as res:
         dlg.get_by_role("button", name="Anlegen").click()
     sid = res.value.json()["id"]
     expect(pg.locator("section.master")).to_be_visible()
+    long_title_and_card_payer(pg, bname)
+    silvester_settlement(pg, bname)
     pg.goto(BASE + "/#/turniere")
     year = pg.locator('label[data-filter="year"] select')
     year.select_option("2026")
@@ -605,6 +893,10 @@ def tournament_read_only(s, bname, tid):
           and pg.get_by_role("button", name="Turnier löschen").count() == 0
           and pg.get_by_role("button", name="Hinzufügen").count() == 0, editable)
     check(f"{bname} T9: pruefer – kein Text „null“ auf der Seite", "null" not in pg.locator("#app").inner_text())
+    check(f"{bname} T26: pruefer – Einnahmen, Abrechnung und Erstattungen nur lesend",
+          all(pg.locator(f"section.{c}").count() == 1 for c in ["incomes", "settlement", "reimbursements"])
+          and pg.get_by_role("button", name="Einnahme hinzufügen").count() == 0
+          and pg.get_by_role("button", name="Vorschuss speichern").count() == 0)
     check(f"{bname} T9: pruefer – Athleten und Ausgaben sichtbar",
           pg.locator("section.athletes tbody tr").count() == 2 and pg.locator("section.expenses tbody tr").count() == 1)
 
@@ -850,6 +1142,11 @@ def run(p, bname, first):
     tid = tournaments_trainer(s, bname)
     s.close("trainer-turniere")
 
+    # ---- admin: Druckansicht im Abnahmefall Friedrichsdorf (Task 5, 2b)
+    s = Session(browser, bname, "Ada Verwaltung")
+    fid = print_view(s, bname)
+    s.close("admin-druck")
+
     # ---- Prüfer: nur Protokoll; Turniere nur lesend
     s = Session(browser, bname, "Paul Prüfer")
     s.page.locator(".tile", has_text="Verwaltung").click()
@@ -882,6 +1179,9 @@ def run(p, bname, first):
         s.page.goto(BASE + f"/#/turniere/{tid}")
         expect(s.page.get_by_text("Turnier nicht gefunden.")).to_be_visible()
         check(f"{bname} T8: doppelrolle – direkter Aufruf zeigt „Turnier nicht gefunden.“", True)
+    s.page.goto(BASE + f"/#/turniere/{fid}/druck")
+    expect(s.page.get_by_text("Turnier nicht gefunden.")).to_be_visible()
+    check(f"{bname} P6: Trainer ohne Zugriff – Druckansicht „Turnier nicht gefunden.“", True)
     s.close("doppelrolle")
 
     browser.close()

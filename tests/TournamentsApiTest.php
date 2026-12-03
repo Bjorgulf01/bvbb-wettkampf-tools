@@ -130,7 +130,9 @@ return [
         $t = $res->body['tournament'];
         assertSame(['planning', 'tournament', 2026, 15000, 75, 50, null, 'Wettkämpfe BER/BRA', 'Tina Training'],
             [$t['status'], $t['kind'], $t['ak_year'], $t['base_fee_cents'], $t['sibling_pct'], $t['cancel_pct'], $t['guest_pct'], $t['account'], $t['created_by_name']]);
-        assertSame([['coach_id' => 11, 'last_name' => 'Training', 'first_name' => 'Tina', 'active' => true, 'is_me' => true]], $t['coaches']);
+        assertSame([['coach_id' => 11, 'last_name' => 'Training', 'first_name' => 'Tina', 'active' => true, 'is_me' => true,
+            'advance_cents' => 0, 'confirmed_at' => null]], $t['coaches']);
+        assertSame([], $t['incomes']);
         assertSame([], $t['participants']);
         assertSame([], $t['expenses']);
         assertSame(['edit' => true, 'delete' => true], $res->body['can']);
@@ -140,7 +142,7 @@ return [
         $list = $get($router, '/api/tournaments')->body['tournaments'];
         assertSame([['id' => $id, 'kind' => 'tournament', 'title' => 'A-RLT U11/U13', 'place' => 'Friedrichsdorf',
             'start_date' => '2026-02-27', 'end_date' => '2026-03-01', 'status' => 'planning', 'athletes' => 0,
-            'coaches_total' => 1, 'coaches_confirmed' => 0, 'mine' => true]], $list);
+            'coaches_total' => 1, 'coaches_confirmed' => 0, 'mine' => true, 'subsidy_cents' => 0]], $list);
         $options = $get($router, '/api/tournaments')->body['options'];
         assertSame(['accounts'], array_keys($options), 'Konten für den Dialog „Neues Turnier“');
         assertSame('Wettkämpfe BER/BRA', $options['accounts'][0]);

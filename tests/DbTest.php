@@ -232,7 +232,7 @@ return [
         assertSame([
             'audit_log', 'club_aliases', 'clubs', 'coaches', 'fee_settings', 'player_private', 'players',
             'role_permissions', 'roles', 'schema_migrations', 'setting_lists',
-            'tournament_coaches', 'tournament_expenses', 'tournament_participants', 'tournaments',
+            'tournament_coaches', 'tournament_expenses', 'tournament_incomes', 'tournament_participants', 'tournaments',
             'user_roles', 'users',
         ], $tables);
         foreach ($rows as $r) {
@@ -282,7 +282,7 @@ return [
         $row = $pdo->query('SELECT kind, status FROM tournaments')->fetch(PDO::FETCH_ASSOC);
         assertSame(['kind' => 'tournament', 'status' => 'planning'], $row);
     },
-    'Löschen eines Turniers löscht Athleten, Betreuer und Ausgaben' => function (): void {
+    'Löschen eines Turniers löscht Athleten, Betreuer, Ausgaben und Einnahmen' => function (): void {
         $pdo = testPdo();
         (new Migrator($pdo, MIGRATIONS_DIR))->migrate();
         $pdo->exec("INSERT INTO players (last_name, first_name) VALUES ('Muster', 'Mia')");
@@ -297,8 +297,9 @@ return [
         assertThrows(fn() => $pdo->exec("INSERT INTO tournament_participants (tournament_id, player_id, fee_case, fee_cents) VALUES ($t, $playerId, 'normal', 15000)"),
             PDOException::class);
         $pdo->exec("INSERT INTO tournament_expenses (tournament_id, cost_item, amount_cents, payer_coach_id) VALUES ($t, 'Reisekosten', 520, $coachId)");
+        $pdo->exec("INSERT INTO tournament_incomes (tournament_id, description, amount_cents) VALUES ($t, 'Zuschuss Verein für Bälle', 2000)");
         $pdo->exec("DELETE FROM tournaments WHERE id = $t");
-        foreach (['tournament_coaches', 'tournament_participants', 'tournament_expenses'] as $table) {
+        foreach (['tournament_coaches', 'tournament_participants', 'tournament_expenses', 'tournament_incomes'] as $table) {
             assertSame(0, (int) $pdo->query("SELECT COUNT(*) FROM $table")->fetchColumn(), $table);
         }
         assertSame(1, (int) $pdo->query('SELECT COUNT(*) FROM players')->fetchColumn(), 'Spieler bleibt');

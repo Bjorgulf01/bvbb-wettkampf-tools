@@ -2,7 +2,7 @@
 // die Filter wirken nur auf die gelieferte Liste. „Neues Turnier“ mit Schreibrecht tournaments oder tournaments.all.
 import { api, errorText, ApiError } from './api.js';
 import { el, clear } from './dom.js';
-import { parseEuro, formatTerm } from './money.js';
+import { parseEuro, formatEuro, formatTerm } from './money.js';
 
 export const STATUS_TEXT = { planning: 'Planung', accounting: 'In Abrechnung', review: 'Zur Prüfung', checked: 'Geprüft' };
 export const AMOUNT_HINT = 'Bitte einen Betrag wie 12,50 eingeben.';
@@ -57,7 +57,7 @@ export async function renderTournaments(root, sess) {
     el('td', {}, STATUS_TEXT[t.status] || t.status,
       t.status === 'accounting' ? el('small', { class: 'sub' }, ` ${t.coaches_confirmed} von ${t.coaches_total} bestätigt`) : null),
     el('td', { class: 'num' }, String(t.athletes)),
-    el('td', { class: 'num' }, '–'))));
+    el('td', { class: 'num nowrap' }, typeof t.subsidy_cents === 'number' ? formatEuro(t.subsidy_cents) : '–'))));
     if (!rows.length) tbody.append(el('tr', {}, el('td', { colspan: '5' }, 'Keine Turniere.')));
   };
   for (const c of [status, year, mine]) c.addEventListener('change', show);

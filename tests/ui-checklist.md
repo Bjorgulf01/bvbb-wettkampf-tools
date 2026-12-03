@@ -127,19 +127,47 @@ Jeder Punkt in Firefox und Safari. Für „Netzwerk“ die Entwicklerwerkzeuge �
 | T1 | als `trainer`: Kachel „Turniere“ | Übersicht; „nur meine“ angehakt und gesperrt; Jahr steht auf dem laufenden Jahr; Zählung „n von m Turnieren“ | | |
 | T2 | „Neues Turnier“: Ende vor Anfang | Meldung „Das Ende liegt vor dem Anfang.“, nichts gesendet | | |
 | T3 | Grundbetrag `12,345` | Meldung „Bitte einen Betrag wie 12,50 eingeben.“, im Netzwerk-Tab keine Anfrage | | |
-| T4 | Friedrichsdorf, 27.02. bis 01.03.2026, `150,00` | Turnier öffnet sich; Sätze mit Hinweis „aus der Verwaltung übernommen“; Tina als Betreuerin ohne „entfernen“ | | |
+| T4 | Friedrichsdorf, 27.02. bis 01.03.2026, `150,00` | Turnier öffnet sich; Stammdaten ohne Prozentfelder und ohne Konto (2b); Tina als Betreuerin ohne „entfernen“ | | |
 | T5 | zwei Athleten hinzufügen (Suche im Auswahlfeld) | erscheinen in der Tabelle, sind in der Auswahl nicht mehr enthalten | | |
 | T6 | Fall „Absage“ | Betrag 75,00 €; Zeile abgeblendet (nicht teilgenommen) | | |
 | T7 | „Betrag ändern“: `41,00`, Grund „Stornokosten“ | 41,00 € markiert (✎), „zurücksetzen“ vorhanden | | |
-| T8 | Grundbetrag `120,00` speichern | normaler Athlet 120,00 €, Absage bleibt 41,00 € | | |
+| T8 | Eigenanteil je Athlet `120,00` speichern | normaler Athlet 120,00 €, Absage bleibt 41,00 € | | |
 | T9 | Fall „Sonderregelung“ oder Gast ohne Satz | Betragsfeld öffnet sich sofort | | |
-| T10 | Ausgabe `5,20`, Zahler | Auswahl nur „Kreditkarte“ und man selbst; Ausgabe erscheint mit 5,20 € | | |
+| T10 | Ausgabe `5,20`, Zahler | Auswahl nur „Kreditkarte (BVBB)“ und man selbst; Ausgabe erscheint mit 5,20 € | | |
 | T11 | Turnier 30.12.2026 bis 02.01.2027 | erscheint unter Jahr 2026, kein Jahr 2027 in der Auswahl | | |
 | T12 | „Turnier löschen“ | Rückfrage; danach Übersicht ohne das Turnier | | |
 | T13 | als `trainer-kaderpflege` ohne Zuordnung | Turnier fehlt in der Liste; direkter Aufruf zeigt „Turnier nicht gefunden.“ | | |
 | T14 | als `pruefer` | Turnier sichtbar, alles nur lesend, kein Löschen | | |
 | T15 | als `basis` | Kachel „Turniere“ gesperrt | | |
 | T16 | iPad quer: Tabelle der Athleten | scrollt waagerecht, Auswahl „Fall“ und „Betrag ändern“ bedienbar | | |
+| T17 | Stammdaten am PC (2b) | Maßnahme allein über die volle Breite, darunter Ort, darunter von, bis und „Eigenanteil je Athlet (€)“ nebeneinander, dann Hinweise | | |
+| T18 | Maßnahme mit 150 Zeichen speichern | ganz gespeichert, in der Überschrift ganz zu sehen | | |
+| T19 | iPad hochkant: Stammdaten | alles untereinander, nichts läuft über den Rand | | |
+| T20 | Ausgabe mit Zahler „Kreditkarte (BVBB)“ | Tabelle zeigt „Kreditkarte (BVBB)“; nirgends „Kreditkarte“ allein | | |
+
+## Turniere abrechnen (Turnierabrechnung 2b)
+
+| # | Schritt | Erwartet | Firefox | Safari |
+|---|---|---|---|---|
+| T21 | als `trainer`: sonstige Einnahme „Zuschuss Verein“ `20,00` | erscheint unter „Einnahmen“; „Gesamteinnahmen“ steigt um 20,00 € | | |
+| T22 | Abschnitt „Abrechnung“ | Gesamt / Berlin (x/n) / Brandenburg (y/n) mit Ausgaben, Einnahmen, Zuschuss; Berlin + Brandenburg = Gesamt | | |
+| T23 | eigenen Vorschuss `100,00` ohne Auslagen | „Rückzahlung an den Verband 100,00 €“; Vorschuss anderer Betreuer nicht bearbeitbar | | |
+| T24 | Turnier nur mit einer Absage | Berlin und Brandenburg „–“, Hinweis „Keine zählenden Athleten mit Bundesland …“ | | |
+| T25 | Übersicht „Turniere“ | Spalte „Zuschuss“ zeigt denselben Betrag wie die Abrechnung | | |
+| T26 | als `pruefer` | Einnahmen, Abrechnung und Erstattungen sichtbar, nichts bearbeitbar | | |
+| T27 | als `admin`: Betreuer mit Vorschuss entfernen | Meldung „Dieser Betreuer hat einen Vorschuss. Bitte erst den Vorschuss auf 0 setzen.“, Betreuer bleibt | | |
+
+## Druckansicht (Turnierabrechnung 2b)
+
+| # | Schritt | Erwartet | Firefox | Safari |
+|---|---|---|---|---|
+| P1 | Turnier Friedrichsdorf (Abnahmefall): „Druckansicht“ | Ausgaben 1.458,61 €, Einnahmen 843,50 €, Zuschuss 615,11 € (Berlin 538,22 €, Brandenburg 76,89 €); „Erstattungsbetrag an Gleis, Jan: 5,20 €“; dieselben Werte wie in der Turnieransicht | | |
+| P2 | Kopf und Teilnehmer | „Abrechnung“, Verband, Logo rechts; Konto; Absage mit Vermerk „abgesagt“; Legende der Kaderstatus | | |
+| P3 | als `admin` | keine E-Mail-Adresse, Telefonnummer, kein Geburtsdatum, kein SpoMed- oder Anti-Doping-Text | | |
+| P4 | „Drucken / Als PDF speichern“ | vorgeschlagener Dateiname `2026-02-27_Friedrichsdorf_A-RLT-U11-U13`; Leiste und Schaltflächen nicht im PDF | | |
+| P5 | PDF über zwei Seiten (Firefox am PC, Safari auf dem iPad) | „Entwurf, nicht geprüft“ oben auf jeder Seite; keine Tabellenzeile über zwei Seiten getrennt; Tabellenkopf wiederholt | | |
+| P6 | Turnier nur mit einer Absage: Druckansicht | Berlin und Brandenburg „–“ mit Hinweis | | |
+| P7 | als `trainer-kaderpflege` ohne Zuordnung: `#/turniere/{id}/druck` | „Turnier nicht gefunden.“ | | |
 
 ## Allgemein
 

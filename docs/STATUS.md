@@ -4,10 +4,10 @@ Diese Datei ist das gemeinsame Gedächtnis für beide Entwicklungsrechner. Claud
 
 | Feld | Wert |
 |---|---|
-| Zuletzt bearbeitet | 02.12.2026, MacBook (Claude Code), Zweig docs-turnierabrechnung-2b |
+| Zuletzt bearbeitet | 02.12.2026, MacBook (Claude Code), Zweig task-2b-settlement |
 | Aktueller Zweig | main (Turnierabrechnung Stufe 2a zusammengeführt) |
-| Letzte fertige Aufgabe | Turnierabrechnung Stufe 2a, Tasks 1 bis 10 (Pull-Request #33, zusammengeführt 30.11.2026); Paket 1.3.0 gebaut |
-| In Arbeit | Turnierabrechnung Stufe 2b, Task 0 (Plan und Design im Repository, Pull-Request #35 wartet auf Freigabe); beim Projektinhaber: 1.3.0 auf den Test-Webspace (Migrationen 004 und 005 zuerst) und Checkliste W, B, T |
+| Letzte fertige Aufgabe | Turnierabrechnung Stufe 2b, Tasks 0 bis 6 (Zweig task-2b-settlement, Pull-Request #36 wartet auf Freigabe) |
+| In Arbeit | Pull-Request #36 für Stufe 2b wartet auf Freigabe; beim Projektinhaber: 1.3.0 auf den Test-Webspace (Migrationen 004 und 005 zuerst) und Checkliste W, B, T |
 
 ## Aufgabenstand (Etappe 1)
 
@@ -234,6 +234,40 @@ Plan: `docs/superpowers/plans/2026-11-29-turnierabrechnung-2a.md`, Entwurf: `doc
 - Vertagt (gering): Neuberechnung ohne Sperre der Turnierzeile (gleichzeitige Änderung des Grundbetrags), Auswahl „Fall“ zeigt nach einem abgelehnten Speichern den abgelehnten Wert, Suche in den Auswahlfeldern auf dem iPad prüfen (ausgeblendete Einträge), Vertauschen zweier Bezeichnungen in der Verwaltung ergibt „doppelt“, Leserechte bekommen 422 vor 403, Spielerfelder im Turnier unabhängig von `player.roster`, inaktive Konten über die Schnittstelle verknüpfbar, Rauchtest erlaubt jede 404 in der Konsole.
 - Hinweis: Kaderpflege kann jeden Betreuer mit jedem Benutzerkonto verknüpfen, auch mit dem eigenen (protokolliert). Ein Fallwechsel bei überschriebenem Betrag behält den Betrag von Hand (Design 8.4), „zurücksetzen“ rechnet neu.
 
+## Turnierabrechnung Stufe 2b
+
+Plan: `docs/superpowers/plans/2026-12-02-turnierabrechnung-2b.md`, Entwurf: `docs/superpowers/specs/2026-11-29-turnierabrechnung-design.md` (Fassung vom 02.12.2026). Tasks 0b bis 6 auf einem Zweig `task-2b-settlement` (Pull-Request #36 nach dem Review des ganzen Zweigs, wie bei 2a; vom Projektinhaber mit „am Stück“ so gewollt).
+
+| Task | Stand | Notizen |
+|---|---|---|
+| 0 Plan, Design, Referenzwerte | zusammengeführt (Pull-Request #35, 02.12.2026) | Zweig `docs-turnierabrechnung-2b`; `CLAUDE.md` mit den neuen Referenzwerten |
+| 0b Stammdaten neu, „Kreditkarte (BVBB)“ | fertig, Rauchtest grün | Maßnahme und Ort je volle Zeile, dann von/bis/Eigenanteil, ohne Sätze und Konto; unter 860 px untereinander |
+| 1 Rechenkern `Settlement` | fertig, 15 Tests grün | `share` mit `intdiv`, Erstattungen sortiert nach Name (Umlaute wie Grundbuchstabe), dann ID |
+| 2 Sonstige Einnahmen | fertig | Migration 006, `POST`/`PUT`/`DELETE …/incomes` |
+| 3 Vorschuss, Abrechnung in der Schnittstelle | fertig | `PUT …/coaches/{cid}`, `settlement` in `GET /api/tournaments/{id}`, `subsidy_cents` in der Übersicht, Warnung `no_state` |
+| 4 Oberfläche Abrechnung | fertig, Rauchtest grün | Abschnitte Einnahmen, Abrechnung, Erstattungen; Checkliste T21 bis T26 |
+| 5 Druckansicht | fertig, Rauchtest grün | `#/turniere/{id}/druck`, `print.js`, `print.css`, Logo `public/img/bvbb-logo.svg`; Checkliste P1 bis P7 |
+| 6 Vorschau-Daten, 1.4.0 | fertig bis auf Paket und Webspace | Seed mit Abnahmefall Friedrichsdorf, `Version::NUMBER` 1.4.0 |
+
+**Tests (02.12.2026, MacBook, PHP 8.4, `bvbb_test_mac`):** PHP-Gesamtlauf 410 Tests grün (PHP 8.4.28, 0 fehlgeschlagen, 0 übersprungen); nach der Korrektur aus dem Review die Turnier-Tests erneut, 59 grün (der neue Test für das Entfernen mit Vorschuss lief vorher rot). Rauchtest (Playwright) 629 Prüfungen grün in Chromium, Firefox und WebKit. Alle neuen Tests sind vor der Umsetzung rot gelaufen (Einnahmen 0 von 6, Abrechnung 0 von 8, Rauchtest 0b 8 Fehler, Task 4 2 Fehler, Druckansicht Abbruch, Packager 1 Fehler). Das Rauchtest-Image `bvbb-ui-smoke` ist jetzt auch auf dem MacBook gebaut.
+
+**Festlegungen des Plans** (zur Prüfung durch den Projektinhaber): Es zählt, wer weder abgesagt noch Gast ist und einen Verein mit Bundesland hat; Berlin kaufmännisch gerundet, Brandenburg Rest; ohne zählenden Kopf keine Aufteilung („–“); Erstattung = Auslagen − Vorschuss, auch für Zahler, die kein Betreuer mehr sind; Vorschuss nur der eigene (mit `tournaments.all` write alle), 0 bis 10.000.000 Cent; sonstige Einnahmen für jeden, der das Turnier bearbeiten darf, nicht 0, ±10.000.000 Cent; Druckansicht mit „Entwurf, nicht geprüft“ auf jeder Seite.
+
+**Entscheidungen bei der Umsetzung (Claude, 02.12.2026), Abweichungen vom Plan:**
+- Tasks 2 und 3 sind ein gemeinsamer Commit, weil sie dieselben Methoden in Repo und Controller betreffen.
+- Seed: Der Abnahmefall Friedrichsdorf braucht Spieler, der Rauchtest erwartet beim Import aber genau 59 neue. Deshalb hat `seed-preview.php` den Schalter `--ohne-spieler`; der Rauchtest nutzt ihn und baut seinen Abnahmefall über die Schnittstelle selbst (mit importierten Spielern). Ohne Schalter legt der Seed neun erfundene Spieler („Vorschau-…“), den Betreuer „Gleis, Jan“ ohne Konto und das Turnier mit allen Ausgaben an und gibt die Zuschüsse aus (615,11 €, Berlin 538,22 €, Brandenburg 76,89 €).
+- Die Tests aus 2a hatten feste Schlüssellisten; dort sind nur Erwartungen ergänzt (`advance_cents`, `confirmed_at`, `incomes`, `subsidy_cents`), keine gestrichen.
+- `confirmed_at` wird als ISO-Zeit in UTC mit `Z` geliefert (bis 2c immer `null`).
+- Vorschuss: ohne Änderung kein Eintrag im Protokoll. Prüfreihenfolge: Turnier (404), Betreuer im Turnier (404), fremde Felder (403), Wert (422), Rechte (403).
+- Druckansicht: Der Vermerk steht im Kopf einer äußeren Tabelle, der sich auf jeder Druckseite wiederholt. `position: fixed` hat in Chromium Inhalte verdeckt (am PDF geprüft). Die Fußzeile holt die Version aus `/api/health`. Im Druck wiederholen sich die Tabellenköpfe, Zeilen werden nicht getrennt.
+- Die Beschriftung im Dialog „Neues Turnier“ heißt weiter „Grundbetrag je Athlet (€)“; der Plan ändert nur die Stammdaten. Auf Wunsch angleichen.
+- Rauchtest: Der Wortvergleich auf SpoMed-Text nimmt „abgesagt“ aus (fester Vermerk im Ausdruck, steht in der Testkaderliste auch als SpoMed-Text). Zusätzlich setzt der Test bei einem Athleten erkennbare Marken (SpoMed, Anti Doping, E-Mail, Telefon, Geburtstag) und prüft, dass keine im Ausdruck steht. In WebKit brach der Rauchtest einmal bei T7 ab, in vier weiteren Läufen nicht wieder.
+
+**Review am 02.12.2026 (frischer Reviewer, ganzer Zweig):** 0 kritisch, 1 wichtig, 8 gering.
+- Geklärt und behoben (wichtig): Beim Entfernen eines Betreuers ging sein Vorschuss verloren. **Entscheidung Projektinhaber (02.12.2026):** Ein Betreuer mit Vorschuss ungleich 0 lässt sich nicht entfernen, `PUT …/coaches` antwortet 409 `advance_set` mit den betroffenen IDs; die Oberfläche meldet „Bitte erst den Vorschuss auf 0 setzen.“ Test vorher rot, danach grün; Checkliste T27.
+- Behoben (gering): „1 Athlet ohne Bundesland zählt nicht“ (Einzahl); die Druckansicht überschreibt nach schnellem Weiternavigieren die neue Seite nicht mehr; ohne Antwort von `/api/health` fehlt nur die Version in der Fußzeile (wird beim nächsten Mal neu geholt); der Rauchtest prüft im Ausdruck jetzt auch „Rückzahlung an den Verband von …“ und „nicht mehr Betreuer“ (Review Focus 3 und 4).
+- Offen (gering): Ob sich der Kopf mit dem Vermerk in Safari auf dem iPad auf jeder Seite wiederholt, kann der Rauchtest nicht prüfen; Checkliste P5 vor der Freigabe abhaken. Die Prüfung „nach Zurück alter Titel“ ist immer grün, weil die Navigation den Titel selbst setzt. `subsidy_cents` in der Übersicht rechnet je Turnier vier Abfragen; bei vielen Turnieren später eine Summenabfrage.
+
 ## Nächster Schritt
 
 1. **Task 12 abgeschlossen (26.11.2026, Projektinhaber):** Die restliche Webspace-Prüfung (Gegenprobe `production` mit `test_auth` und Passwortschutz für `webseiten/`) ist erledigt.
@@ -245,3 +279,4 @@ Plan: `docs/superpowers/plans/2026-11-29-turnierabrechnung-2a.md`, Entwurf: `doc
 7. **Etappe 2, Turnierabrechnung (29.11.2026):** Entwurf `docs/superpowers/specs/2026-11-29-turnierabrechnung-design.md` (vom Projektinhaber freigegeben am 29.11.2026) und Umsetzungsplan Stufe 2a `docs/superpowers/plans/2026-11-29-turnierabrechnung-2a.md` abgelegt (Plan 2a, Task 0, Pull-Request #32). In `docs/README.md` den Projektnamen des Plans zu 9b berichtigt (`claude/umsetzungsplan-9b-vereinsimport.md`). **Abweichungen beim Ablegen (freigegeben vom Projektinhaber):** Eine nuLiga-ID und ein Betreuername stammten aus echten Unterlagen und sind durch erfundene Werte ersetzt: im Entwurf Format `08-000000` und „J. Muster“, im Plan Testwert `08-000123` (Fehlerfälle `08-00123`, `18-000123`, `08-0001234`) und „Muster, Jana“, in der Ideenliste Format `08-000000`. **Im Planungsprojekt nachziehen.** Zweig heißt `docs-etappe-2-entwurf` statt `docs-turnierabrechnung-2a`. `docs/ideenliste.md` ist vollständig durch die Projektfassung ersetzt (Task 0, Step 1). **Vor dem Rechenkern in 2b nachziehen:** Referenzwerte Friedrichsdorf in `CLAUDE.md` und `docs/entwurf.md` (Berlin 1.276,28 €, 738,06 €, 538,22 €; Brandenburg 182,33 €, 105,44 €, 76,89 €; Absagen zählen nicht mehr). **Nächster Schritt nach der Freigabe:** Plan 2a, Task 1 (Migrationen 004 und 005).
 8. **Turnierabrechnung Stufe 2a umgesetzt (30.11.2026, Abschnitt oben).** Review des ganzen Zweigs ist erledigt, die Korrektur ist committet. PHP-Gesamtlauf grün (380 Tests gegen `bvbb_test_mac`, 30.11.2026), Pull-Request #33 am 30.11.2026 zusammengeführt. Paket `dist/bvbb-wettkampf-1.3.0` auf dem MacBook gebaut (Commit 8d384ad, 72 Dateien). **Beim Projektinhaber, auf dem Test-Webspace zuerst per phpMyAdmin `migrations/004_tournaments.sql` und dann `migrations/005_seed_tournaments.sql` einspielen**, danach hochladen, `/api/health` muss `1.3.0` melden. Dann die Checkliste W1 bis W6, B1 bis B5 und T1 bis T16 durchgehen und in der Verwaltung den Satz für „anderer Landesverband“ eintragen (Design 11). Danach Plan 2b.
 9. **Turnierabrechnung Stufe 2b (02.12.2026):** Plan `docs/superpowers/plans/2026-12-02-turnierabrechnung-2b.md` und Design in der Fassung vom 02.12.2026 abgelegt (Task 0, Zweig `docs-turnierabrechnung-2b`, Pull-Request #35). `CLAUDE.md`: neue Referenzwerte Friedrichsdorf (Absage zählt nicht, Berlin 538,22 €, Brandenburg 76,89 € Zuschuss). **Auffällig beim Ablegen:** Die neue Designfassung ändert außer 8.2, 8.3 und 8.5 auch 8.10 (Beispiel der nuLiga-ID `08-018892` statt `08-000000`) und 9 (Betreuer „J. Gleis“ statt „J. Muster“); der Plan nennt nur 8.2, 8.3 und 8.5. Nächster Schritt nach der Freigabe: Task 0b (Stammdaten neu anordnen, „Kreditkarte (BVBB)“), dann Tasks 1 bis 6, Tests gegen `bvbb_test_mac`.
+10. **Turnierabrechnung Stufe 2b umgesetzt (02.12.2026, Abschnitt oben).** Nach der Freigabe des Pull-Requests: auf `main` `php tools/package.php` (Paket 1.4.0). **Beim Projektinhaber, auf dem Test-Webspace zuerst per phpMyAdmin `migrations/006_tournament_incomes.sql` einspielen**, dann hochladen; `/api/health` muss `1.4.0` melden. Danach das Turnier Friedrichsdorf von Hand nachbauen und die Referenzwerte vergleichen, die Druckansicht als PDF speichern (Firefox am PC, Safari auf dem iPad: Vermerk auf jeder Seite, keine getrennten Zeilen) und mit einem bisherigen Excel-Ausdruck vergleichen; Checkliste T17 bis T26 und P1 bis P7.

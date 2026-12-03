@@ -69,6 +69,8 @@ docker compose -f tools/dev-env/docker-compose.dev.yml run --rm php php tools/pa
 
 **Von 1.2.0 auf 1.3.0:** zuerst `migrations/004_tournaments.sql`, dann `migrations/005_seed_tournaments.sql` importieren. 004 legt die Tabellen für Betreuer, Sätze, Listen, Turniere, Athleten und Ausgaben an und ergänzt bei den Spielern die Spalte `nuliga_id`. 005 trägt die Rechte, die Sätze (Geschwisterkind 75 %, Absage 50 %, anderer Landesverband leer) und die Listen der Kostenpunkte und Konten ein. Neu ist die Planung von Turnieren (Abschnitt „Turniere planen“). `/api/health` meldet danach `"version":"1.3.0"`. Danach in der Verwaltung den Satz für „anderer Landesverband“ eintragen.
 
+**Von 1.3.0 auf 1.4.0:** zuerst `migrations/006_tournament_incomes.sql` importieren. Sie legt die Tabelle für sonstige Einnahmen eines Turniers an. Neu ist die Abrechnung von Turnieren (Abschnitt „Turniere abrechnen“). `/api/health` meldet danach `"version":"1.4.0"`.
+
 Gibt es später SSH, ersetzt `php bvbb-app/bin/migrate.php` Schritt 1.
 
 ## Vereine aus nuLiga importieren
@@ -88,15 +90,25 @@ Stufe 2a der Turnierabrechnung (Entwurf `docs/superpowers/specs/2026-11-29-turni
 
 - **Rollen:** `trainer` sieht und bearbeitet nur Turniere, bei denen er Betreuer ist, und legt neue an (er wird dabei selbst Betreuer). `pruefer` sieht alle Turniere nur lesend. `admin` sieht und bearbeitet alle. Löschen kann ein Turnier nur, wer es angelegt hat, oder `admin`, und nur in der Planung.
 - **Betreuerliste:** Reiter „Betreuer“ in der Kaderliste, gepflegt von `kaderpflege` und `admin`. Ein Betreuer wird mit dem Benutzerkonto verknüpft, über das er sich anmeldet; ohne Verknüpfung kann ein Trainer keine Turniere anlegen. Optional ist die Verknüpfung mit einem Kaderspieler (Warnung, wenn jemand im selben Turnier Athlet und Betreuer ist). Betreuer werden nicht gelöscht, nur passiv gesetzt. Kontodaten gehören nicht hierher, sie liegen in DiGS.
-- **Sätze und Listen:** Verwaltung, Abschnitt „Eigenanteile und Listen“ (nur `admin`). Die Sätze für Geschwisterkind, Absage und anderen Landesverband in Prozent vom Grundbetrag werden beim Anlegen in das Turnier kopiert; spätere Änderungen gelten nur für neue Turniere. Kostenpunkte und Konten werden nie gelöscht, nur inaktiv gesetzt.
+- **Sätze und Listen:** Verwaltung, Abschnitt „Eigenanteile und Listen“ (nur `admin`). Die Sätze für Geschwisterkind, Absage und anderen Landesverband in Prozent vom Grundbetrag werden beim Anlegen in das Turnier kopiert; spätere Änderungen gelten nur für neue Turniere. In den Stammdaten des Turniers erscheinen sie ab 1.4.0 nicht mehr; Einzelfälle löst das Überschreiben des Betrags je Athlet. Das Konto wird beim Anlegen gewählt und steht im Ausdruck. Kostenpunkte und Konten werden nie gelöscht, nur inaktiv gesetzt.
 - **Eigenanteil:** Je Athlet ein Fall (normal, Geschwisterkind, Absage, anderer Landesverband, Sonderregelung). Der Betrag wird auf dem Server berechnet und kann mit Grund von Hand überschrieben werden. Eine Änderung des Grundbetrags rechnet nur nicht überschriebene Beträge neu. Spieler ohne Verein der Vereinsliste kommen als „anderer Landesverband“ dazu.
-- **Ausgaben:** Kostenpunkt, Betrag (Gutschriften mit Minus) und Zahler: Kreditkarte des Verbands oder ein Betreuer des Turniers. Ein Trainer trägt nur Kreditkarte oder sich selbst ein und ändert nur eigene Einträge, deren Zahler die Kreditkarte oder er selbst ist.
+- **Ausgaben:** Kostenpunkt, Betrag (Gutschriften mit Minus) und Zahler: „Kreditkarte (BVBB)“ oder ein Betreuer des Turniers. Ein Trainer trägt nur Kreditkarte oder sich selbst ein und ändert nur eigene Einträge, deren Zahler die Kreditkarte oder er selbst ist.
+
+## Turniere abrechnen
+
+Stufe 2b der Turnierabrechnung (Plan `docs/superpowers/plans/2026-12-02-turnierabrechnung-2b.md`). Alle Summen rechnet der Server in ganzen Cent; Turnieransicht, Übersicht und Druckansicht zeigen dieselben Werte. Bestätigen der Betreuer, Prüfung und Sperre folgen mit Stufe 2c.
+
+- **Einnahmen:** Die Eigenanteile der Athleten (auch von Absagen und Gästen) und sonstige Einnahmen, zum Beispiel ein Zuschuss eines Vereins (Korrekturen mit Minus). Sonstige Einnahmen trägt jeder ein, der das Turnier bearbeiten darf.
+- **Vorschuss und Erstattung:** Jeder Betreuer trägt seinen eigenen Vorschuss ein, `admin` für alle. Je Betreuer gilt Auslagen minus Vorschuss: positiv ist eine Erstattung, negativ eine „Rückzahlung an den Verband“. Auslagen eines Zahlers, der inzwischen kein Betreuer mehr ist, bleiben mit „(nicht mehr Betreuer)“ in der Liste.
+- **Aufteilung Berlin/Brandenburg:** pro Kopf nach dem Bundesland des Vereins. Abgesagte Athleten und Gäste aus anderen Landesverbänden zählen nicht, Athleten ohne Bundesland auch nicht (Hinweis in der Abrechnung). Berlin wird kaufmännisch auf den Cent gerundet, Brandenburg erhält den Rest. Ohne zählende Athleten steht „–“ statt einer Aufteilung.
+- **Übersicht:** Die Spalte „Zuschuss“ zeigt Ausgaben minus Einnahmen.
+- **Druckansicht:** Schaltfläche „Druckansicht“ im Turnier, dann „Drucken / Als PDF speichern“. Der Browser schlägt als Dateinamen `JJJJ-MM-TT_Ort_Maßnahme` vor. Jede Seite trägt „Entwurf, nicht geprüft“, bis die Prüfung mit Stufe 2c kommt. Im Ausdruck stehen nie Kontaktdaten, Geburtsdatum oder SpoMed- und Anti-Doping-Texte.
 
 ## Prüfen nach dem Hochladen
 
 | Prüfung | Erwartet |
 |---|---|
-| `https://…/api/health` | `{"ok":true,"version":"1.2.0"}`. Bei einem Datenbankfehler oder fehlendem Sitzungsordner `{"ok":false}` mit Status 503, ohne Details |
+| `https://…/api/health` | `{"ok":true,"version":"1.4.0"}`. Bei einem Datenbankfehler oder fehlendem Sitzungsordner `{"ok":false}` mit Status 503, ohne Details |
 | `http://…` (ohne s) | leitet auf `https://…` um, **bevor** nach einem Passwort gefragt wird (siehe unten) |
 | `https://…/.htaccess`, `https://…/.user.ini` | 403 |
 | `https://…/src/Config.php`, `https://…/migrations/001_core.sql`, `https://…/config.php`, `https://…/bvbb-app/config.php` | 403 oder 404 |
@@ -123,4 +135,4 @@ Der Health-Check liegt dann ebenfalls hinter dem Passwort.
 
 ## Lokale Entwicklung
 
-PHP 8.4 läuft in Docker, die Test-Datenbank auf dem NAS (`tools/dev-env/README.md`). Tests: `docker compose -f tools/dev-env/docker-compose.dev.yml run --rm php php tests/run.php`. Vorschau der Oberfläche: `tools/dev-env/seed-preview.php`, dann `docker compose -f tools/dev-env/docker-compose.dev.yml up web` und http://localhost:8080. Rauchtest im Browser: `tools/ui-smoke/README.md`. Die Tests und `seed-preview.php` löschen alle Tabellen der Test-Datenbank dieses Rechners.
+PHP 8.4 läuft in Docker, die Test-Datenbank auf dem NAS (`tools/dev-env/README.md`). Tests: `docker compose -f tools/dev-env/docker-compose.dev.yml run --rm php php tests/run.php`. Vorschau der Oberfläche: `tools/dev-env/seed-preview.php` (mit dem Abnahmefall Friedrichsdorf; `--ohne-spieler` ohne ihn), dann `docker compose -f tools/dev-env/docker-compose.dev.yml up web` und http://localhost:8080. Rauchtest im Browser: `tools/ui-smoke/README.md`. Die Tests und `seed-preview.php` löschen alle Tabellen der Test-Datenbank dieses Rechners.
