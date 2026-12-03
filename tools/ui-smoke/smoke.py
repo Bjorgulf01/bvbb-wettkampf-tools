@@ -628,15 +628,15 @@ FRIEDRICHSDORF_CARD = [("Unterkunft", 83200), ("Reisekosten", 17560), ("Reisekos
 
 
 def build_friedrichsdorf(pg, players):
-    """Abnahmefall Design 9 über die Schnittstelle (admin): 8 BER, 1 BRA, eine Absage; Gleis verauslagt 5,20 €."""
+    """Abnahmefall Design 9 über die Schnittstelle (admin): 8 BER, 1 BRA, eine Absage; Glimmer verauslagt 5,20 €."""
     coaches = call(pg, "GET", "/api/coaches")["coaches"]
-    gleis = next((c["id"] for c in coaches if c["last_name"] == "Gleis" and c["first_name"] == "Jan"), None)
-    if gleis is None:
-        gleis = call(pg, "POST", "/api/coaches", {"last_name": "Gleis", "first_name": "Jan"})["id"]
+    glimmer = next((c["id"] for c in coaches if c["last_name"] == "Glimmer" and c["first_name"] == "Jost"), None)
+    if glimmer is None:
+        glimmer = call(pg, "POST", "/api/coaches", {"last_name": "Glimmer", "first_name": "Jost"})["id"]
     tina = next(c["id"] for c in coaches if c["last_name"] == "Training")
     tid = call(pg, "POST", "/api/tournaments", {"title": "A-RLT U11/U13", "place": "Friedrichsdorf", "start_date": "2026-02-27",
                                                "end_date": "2026-03-01", "base_fee_cents": 15000, "account": "Wettkämpfe BER/BRA"})["id"]
-    call(pg, "PUT", f"/api/tournaments/{tid}/coaches", {"coach_ids": [tina, gleis]})
+    call(pg, "PUT", f"/api/tournaments/{tid}/coaches", {"coach_ids": [tina, glimmer]})
     ber = [p for p in players if p.get("state") == "BER" and p.get("active")]
     bra = [p for p in players if p.get("state") == "BRA" and p.get("active")]
     plan = [(ber[0], {}), (ber[1], {}), (ber[2], {}), (bra[0], {}),
@@ -649,7 +649,7 @@ def build_friedrichsdorf(pg, players):
         call(pg, "POST", f"/api/tournaments/{tid}/participants", {"player_id": p["id"], **extra})
     for item, cents in FRIEDRICHSDORF_CARD:
         call(pg, "POST", f"/api/tournaments/{tid}/expenses", {"cost_item": item, "description": item, "amount_cents": cents, "payer_coach_id": None})
-    call(pg, "POST", f"/api/tournaments/{tid}/expenses", {"cost_item": "Reisekosten", "description": "Handyticket", "amount_cents": 520, "payer_coach_id": gleis})
+    call(pg, "POST", f"/api/tournaments/{tid}/expenses", {"cost_item": "Reisekosten", "description": "Handyticket", "amount_cents": 520, "payer_coach_id": glimmer})
     return tid, [p for p, _ in plan]
 
 
@@ -681,7 +681,7 @@ def print_view(s, bname):
     expect(paper).to_be_visible()
     text = nb(paper.inner_text())
     check(f"{bname} P1: Druckansicht mit den Referenzwerten", all(v in text for v in REFERENCE), [v for v in REFERENCE if v not in text])
-    check(f"{bname} P1: „Erstattungsbetrag an Gleis, Jan: 5,20 €“", "Erstattungsbetrag an Gleis, Jan: 5,20 €" in text, text[-800:])
+    check(f"{bname} P1: „Erstattungsbetrag an Glimmer, Jost: 5,20 €“", "Erstattungsbetrag an Glimmer, Jost: 5,20 €" in text, text[-800:])
     check(f"{bname} P2: Kopf, Stammdaten, Konto, Legende",
           all(x in text for x in ["Abrechnung", "Badminton-Verband Berlin-Brandenburg e.V.", "A-RLT U11/U13", "Friedrichsdorf",
                                   "27.02.–01.03.2026", "Wettkämpfe BER/BRA", "LK = Landeskader", "zählend Berlin: 7", "Brandenburg: 1"]), text[:600])
@@ -719,7 +719,7 @@ def print_view(s, bname):
     # Review Focus 4 und 3 im Ausdruck: Vorschuss größer als Auslagen, dann Zahler kein Betreuer mehr.
     coaches = call(pg, "GET", f"/api/tournaments/{tid}")["tournament"]["coaches"]
     tina = next(c["coach_id"] for c in coaches if c["last_name"] == "Training")
-    gleis = next(c["coach_id"] for c in coaches if c["last_name"] == "Gleis")
+    glimmer = next(c["coach_id"] for c in coaches if c["last_name"] == "Glimmer")
     call(pg, "PUT", f"/api/tournaments/{tid}/coaches/{tina}", {"advance_cents": 10000})
     pg.reload()
     expect(pg.locator(".print-paper")).to_be_visible()
@@ -732,9 +732,9 @@ def print_view(s, bname):
     expect(pg.locator(".print-paper")).to_be_visible()
     text = nb(pg.locator(".print-paper").inner_text())
     check(f"{bname} P7: Zahler kein Betreuer mehr – Erstattung bleibt mit Vermerk (Review Focus 3)",
-          "Erstattungsbetrag an Gleis, Jan: 5,20 €" in text and "nicht mehr Betreuer" in text and "davon verauslagt von Gleis, Jan" in text,
+          "Erstattungsbetrag an Glimmer, Jost: 5,20 €" in text and "nicht mehr Betreuer" in text and "davon verauslagt von Glimmer, Jost" in text,
           text[-500:])
-    call(pg, "PUT", f"/api/tournaments/{tid}/coaches", {"coach_ids": [tina, gleis]})
+    call(pg, "PUT", f"/api/tournaments/{tid}/coaches", {"coach_ids": [tina, glimmer]})
     pg.reload()
     expect(pg.locator(".print-paper")).to_be_visible()
     pg.get_by_role("button", name="Zurück").click()

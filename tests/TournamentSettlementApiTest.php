@@ -20,8 +20,8 @@ require_once __DIR__ . '/support/db.php';
  * Abrechnung, Vorschuss und Zuschuss über die Schnittstelle (Plan 2b, Task 3). Alle Namen erfunden.
  *  Vereine 1 SVBB, 2 SG EBT, 3 SC Siemensstadt (alle BER), 4 BC Potsdam (BRA)
  *  Spieler 1 bis 9 wie im Abnahmefall Friedrichsdorf (Design 9), Spieler 10 ohne Vereinszuordnung
- *  Betreuer 21 „Schloßer, Mia“ (Konto trainer), 22 „Gleis, Jan“ (Konto trainer-kaderpflege), 23 „Frei, Ulla“ (ohne Konto)
- * ->friedrichsdorf() baut den Abnahmefall auf: Schloßer legt an und trägt ein, Gleis verauslagt 5,20 €.
+ *  Betreuer 21 „Strößel, Maja“ (Konto trainer), 22 „Glimmer, Jost“ (Konto trainer-kaderpflege), 23 „Frei, Ulla“ (ohne Konto)
+ * ->friedrichsdorf() baut den Abnahmefall auf: Strößel legt an und trägt ein, Glimmer verauslagt 5,20 €.
  */
 $setup = static function (): object {
     $pdo = testPdo();
@@ -150,7 +150,7 @@ $setup = static function (): object {
     $a = $env->userId('trainer');
     $b = $env->userId('trainer-kaderpflege');
     $pdo->exec("INSERT INTO coaches (id, last_name, first_name, user_id, active) VALUES
-        (21, 'Schloßer', 'Mia', $a, 1), (22, 'Gleis', 'Jan', $b, 1), (23, 'Frei', 'Ulla', NULL, 1)");
+        (21, 'Strößel', 'Maja', $a, 1), (22, 'Glimmer', 'Jost', $b, 1), (23, 'Frei', 'Ulla', NULL, 1)");
     return $env;
 };
 
@@ -165,8 +165,8 @@ $expected = [
         'subsidy' => ['total' => 61511, 'ber' => 53822, 'bra' => 7689],
     ],
     'reimbursements' => [
-        ['coach_id' => 22, 'name' => 'Gleis, Jan', 'is_coach' => true, 'expenses_cents' => 520, 'advance_cents' => 0, 'balance_cents' => 520],
-        ['coach_id' => 21, 'name' => 'Schloßer, Mia', 'is_coach' => true, 'expenses_cents' => 0, 'advance_cents' => 0, 'balance_cents' => 0],
+        ['coach_id' => 22, 'name' => 'Glimmer, Jost', 'is_coach' => true, 'expenses_cents' => 520, 'advance_cents' => 0, 'balance_cents' => 520],
+        ['coach_id' => 21, 'name' => 'Strößel, Maja', 'is_coach' => true, 'expenses_cents' => 0, 'advance_cents' => 0, 'balance_cents' => 0],
     ],
 ];
 
@@ -197,7 +197,7 @@ return [
         $id = $env->friedrichsdorf();
         $res = $env->send('trainer', 'PUT', "/api/tournaments/$id/coaches/21", ['advance_cents' => 10000]);
         assertSame(200, $res->status, json_encode($res->body));
-        assertSame(['coach_id' => 21, 'last_name' => 'Schloßer', 'first_name' => 'Mia', 'active' => true, 'is_me' => true,
+        assertSame(['coach_id' => 21, 'last_name' => 'Strößel', 'first_name' => 'Maja', 'active' => true, 'is_me' => true,
             'advance_cents' => 10000, 'confirmed_at' => null], $res->body['coach']);
         $r = array_column($env->get('trainer', "/api/tournaments/$id")->body['settlement']['reimbursements'], null, 'coach_id');
         assertSame([0, 10000, -10000], [$r[21]['expenses_cents'], $r[21]['advance_cents'], $r[21]['balance_cents']], 'Rückzahlung an den Verband');
@@ -241,8 +241,8 @@ return [
         $body = $env->get('admin', "/api/tournaments/$id")->body;
         assertSame(13, count($body['tournament']['expenses']), 'Ausgabe bleibt');
         assertSame([
-            ['coach_id' => 22, 'name' => 'Gleis, Jan', 'is_coach' => false, 'expenses_cents' => 520, 'advance_cents' => 0, 'balance_cents' => 520],
-            ['coach_id' => 21, 'name' => 'Schloßer, Mia', 'is_coach' => true, 'expenses_cents' => 0, 'advance_cents' => 0, 'balance_cents' => 0],
+            ['coach_id' => 22, 'name' => 'Glimmer, Jost', 'is_coach' => false, 'expenses_cents' => 520, 'advance_cents' => 0, 'balance_cents' => 520],
+            ['coach_id' => 21, 'name' => 'Strößel, Maja', 'is_coach' => true, 'expenses_cents' => 0, 'advance_cents' => 0, 'balance_cents' => 0],
         ], $body['settlement']['reimbursements']);
     },
     'Betreuer mit Vorschuss lässt sich nicht entfernen: 409 advance_set (Entscheidung Projektinhaber 02.12.2026)' => function () use ($setup): void {
