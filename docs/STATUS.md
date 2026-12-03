@@ -7,7 +7,7 @@ Diese Datei ist das gemeinsame Gedächtnis für beide Entwicklungsrechner. Claud
 | Zuletzt bearbeitet | 03.12.2026, MacBook (Claude Code), Zweig task-2b-fee-label |
 | Aktueller Zweig | main (Turnierabrechnung Stufe 2a zusammengeführt) |
 | Letzte fertige Aufgabe | Turnierabrechnung Stufe 2b, Tasks 0 bis 6 (Pull-Request #36, zusammengeführt 03.12.2026); Paket 1.4.0 gebaut |
-| In Arbeit | Beschriftung „Eigenanteil je Athlet (€)“ im Dialog „Neues Turnier“ (Zweig task-2b-fee-label, Pull-Request folgt); beim Projektinhaber: 1.4.0 auf den Test-Webspace (Migrationen 004, 005 und 006 zuerst) und Checkliste W, B, T, P |
+| In Arbeit | Beschriftung „Eigenanteil je Athlet (€)“ im Dialog „Neues Turnier“ (Zweig task-2b-fee-label, Pull-Request #37 wartet auf Freigabe); beim Projektinhaber: 1.4.0 auf den Test-Webspace (Migrationen 004, 005 und 006 zuerst) und Checkliste W, B, T, P |
 
 ## Aufgabenstand (Etappe 1)
 
