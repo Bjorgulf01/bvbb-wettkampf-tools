@@ -29,7 +29,7 @@ function stl_friedrichsdorf(): array
         [83200, 17560, 18085, 2740, 400, 9660, 10442, 490, 274, 365, 1355, 770]);
     $expenses[] = stl_e(520, 2, 'Gleis, Jan');
     $coaches = [
-        ['coach_id' => 1, 'name' => 'Schloßer, Mia', 'advance_cents' => 0],
+        ['coach_id' => 1, 'name' => 'Strößel, Maja', 'advance_cents' => 0],
         ['coach_id' => 2, 'name' => 'Gleis, Jan', 'advance_cents' => 0],
     ];
     return [$participants, $expenses, [], $coaches];
@@ -64,11 +64,11 @@ return [
         ], $r['split']);
         stl_assert_balanced($r['split']);
     },
-    'Friedrichsdorf: Erstattung 5,20 € an Gleis, Schloßer 0' => function (): void {
+    'Friedrichsdorf: Erstattung 5,20 € an Gleis, Strößel 0' => function (): void {
         $r = Settlement::compute(...stl_friedrichsdorf());
         assertSame([
             ['coach_id' => 2, 'name' => 'Gleis, Jan', 'is_coach' => true, 'expenses_cents' => 520, 'advance_cents' => 0, 'balance_cents' => 520],
-            ['coach_id' => 1, 'name' => 'Schloßer, Mia', 'is_coach' => true, 'expenses_cents' => 0, 'advance_cents' => 0, 'balance_cents' => 0],
+            ['coach_id' => 1, 'name' => 'Strößel, Maja', 'is_coach' => true, 'expenses_cents' => 0, 'advance_cents' => 0, 'balance_cents' => 0],
         ], $r['reimbursements']);
     },
     'share rundet kaufmännisch, ohne Vorzeichen (Review Focus 1)' => function (): void {
@@ -133,11 +133,11 @@ return [
         assertSame(['ber' => 1, 'bra' => 1, 'total' => 2, 'cancelled' => 0, 'guests' => 1, 'no_state' => 1], $r['heads']);
     },
     'Zahler, der kein Betreuer mehr ist, erscheint mit Namen (Review Focus 3)' => function (): void {
-        $coaches = [['coach_id' => 1, 'name' => 'Schloßer, Mia', 'advance_cents' => 0]];
+        $coaches = [['coach_id' => 1, 'name' => 'Strößel, Maja', 'advance_cents' => 0]];
         $r = Settlement::compute([], [stl_e(1000, 9, 'Alt, Ali'), stl_e(250, 9, 'Alt, Ali')], [], $coaches);
         assertSame([
             ['coach_id' => 9, 'name' => 'Alt, Ali', 'is_coach' => false, 'expenses_cents' => 1250, 'advance_cents' => 0, 'balance_cents' => 1250],
-            ['coach_id' => 1, 'name' => 'Schloßer, Mia', 'is_coach' => true, 'expenses_cents' => 0, 'advance_cents' => 0, 'balance_cents' => 0],
+            ['coach_id' => 1, 'name' => 'Strößel, Maja', 'is_coach' => true, 'expenses_cents' => 0, 'advance_cents' => 0, 'balance_cents' => 0],
         ], $r['reimbursements']);
         assertSame(0, $r['expenses']['card']);
     },

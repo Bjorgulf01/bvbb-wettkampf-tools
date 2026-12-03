@@ -117,12 +117,12 @@ Kleine Korrekturen an der Oberfläche aus 2a, nur `public/js/tournament.js` (Fun
   - **Friedrichsdorf (Design 9):**
     - Athleten: 3× `normal` BER 15000, 1× `normal` BRA 15000, `special` BER 3000 und 2250, 2× `special` BER 7500, 1× `cancel` BER 4100.
     - Ausgaben: 83200, 17560, 18085, 2740, 400, 9660, 10442, 490, 274, 365, 1355, 770 mit Zahler `null`, dazu 520 mit Zahler 2 („Gleis, Jan“).
-    - Betreuer: 1 „Schloßer, Mia“ und 2 „Gleis, Jan“, beide ohne Vorschuss.
+    - Betreuer: 1 „Strößel, Maja“ und 2 „Gleis, Jan“, beide ohne Vorschuss.
     - Erwartet:
       - `heads` = `{ber:7, bra:1, total:8, cancelled:1, guests:0, no_state:0}`
       - `expenses` = `{total:145861, card:145341}`, `income` = `{fees:84350, other:0, total:84350}`, `subsidy_cents` 61511
       - `split.expenses` = `{145861, 127628, 18233}`, `split.income` = `{84350, 73806, 10544}`, `split.subsidy` = `{61511, 53822, 7689}`
-      - `reimbursements`: Gleis mit `balance_cents` 520, Schloßer mit 0
+      - `reimbursements`: Gleis mit `balance_cents` 520, Strößel mit 0
   - **Review Focus 1:** `share(100, 1, 3)` = 33, `share(1, 1, 2)` = 1 (0,5 aufgerundet), `share(-100, 1, 3)` = −33, `share(-1, 1, 2)` = −1. Bei Ausgaben 100 und Köpfen 1 BER und 2 BRA: Berlin 33, Brandenburg 67. Bei Ausgaben 1 und 1 BER, 1 BRA: Berlin 1, Brandenburg 0. Für jede Zeile gilt Berlin + Brandenburg = Gesamt.
   - **Review Focus 2:** Nur ein `cancel` und ein `guest` (State `null`): `split` ist `null`, `heads.total` 0, `income.fees` enthält beide Beträge, keine Ausnahme.
   - **Zählregel:** Ein `guest` mit State `BER` zählt nicht (`guests` 1). Ein `normal` mit State `null` zählt nicht (`no_state` 1). Ein `sibling` BRA zählt.
@@ -203,12 +203,12 @@ Kleine Korrekturen an der Oberfläche aus 2a, nur `public/js/tournament.js` (Fun
   - **Abnahme Friedrichsdorf über die Schnittstelle:**
     - Vereine SVBB, SG EBT, SC Siemensstadt (BER) und BC Potsdam (BRA).
     - Neun erfundene Athleten wie im Design 9, mit Fällen und überschriebenen Beträgen über `POST …/participants`.
-    - Betreuer „Schloßer, Mia“ (verknüpft mit `trainer`) und „Gleis, Jan“ (verknüpft mit `trainer-kaderpflege`).
+    - Betreuer „Strößel, Maja“ (verknüpft mit `trainer`) und „Gleis, Jan“ (verknüpft mit `trainer-kaderpflege`).
     - Die 13 Ausgaben aus Task 1 mit den Kostenpunkten aus dem Prototyp: Unterkunft 832,00; Reisekosten 175,60 / 180,85 / 27,40; Verpflegung 4,00 / 96,60 / 104,42 / 4,90 / 2,74 / 3,65 / 13,55 / 7,70; Reisekosten 5,20 mit Zahler Gleis, eingetragen von Gleis.
     - Erwartet: `GET` liefert in `settlement` genau die Werte aus Task 1. `GET /api/tournaments` zeigt `subsidy_cents` 61511.
   - **Vorschuss (Review Focus 4):**
-    - Trainer Schloßer setzt seinen eigenen Vorschuss auf 10000: 200. Danach `balance_cents` −10000.
-    - Schloßer setzt den Vorschuss von Gleis: 403.
+    - Trainer Strößel setzt seinen eigenen Vorschuss auf 10000: 200. Danach `balance_cents` −10000.
+    - Strößel setzt den Vorschuss von Gleis: 403.
     - `admin` setzt den Vorschuss von Gleis auf 300: 200, Saldo 220.
     - −1, `"100"` und 10.000.001 ergeben 422. `confirmed_at` im Body ergibt 403.
     - Ein Betreuer, der nicht zum Turnier gehört, ergibt 404.
