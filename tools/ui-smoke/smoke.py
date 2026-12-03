@@ -9,6 +9,8 @@ import os
 import re
 import sys
 import zipfile
+import datetime
+import zoneinfo
 
 from playwright.sync_api import sync_playwright, expect
 
@@ -20,6 +22,11 @@ CONTACT_KEYS = ["email1", "email2", "phone_player", "phone_mother", "phone_fathe
                 "sportmed_note", "antidoping_note", "trainer_info", "birth_date", "shirt_size"]
 
 failures = []
+
+
+def berlin_today():
+    """Heutiges Datum in deutscher Zeit wie im Browser (timezone_id Europe/Berlin), auch kurz nach Mitternacht UTC."""
+    return datetime.datetime.now(zoneinfo.ZoneInfo("Europe/Berlin")).date()
 
 
 def check(name, cond, detail=""):
@@ -659,7 +666,6 @@ REFERENCE = ["1.458,61 €", "843,50 €", "615,11 €", "1.276,28 €", "182,33
 
 def print_view(s, bname):
     """Task 5 (2b): Druckansicht als admin im Abnahmefall Friedrichsdorf. Liefert die ID des Turniers."""
-    import datetime
     pg = s.page
     players = call(pg, "GET", "/api/players")["players"]
     tid, used = build_friedrichsdorf(pg, players)
@@ -691,7 +697,7 @@ def print_view(s, bname):
     check(f"{bname} P2: Absage mit Vermerk „abgesagt“ und Fall „Absage“ mit Grund",
           "abgesagt" in text and re.search(r"Absage[^\n]*Stornokosten", text) is not None, text)
     check(f"{bname} P2: Fußzeile mit Version und Ausdruckdatum",
-          re.search(r"Turnierabrechnung v\d+\.\d+\.\d+ · Ausdruck vom " + datetime.date.today().strftime("%d.%m.%Y"), text) is not None, text[-300:])
+          re.search(r"Turnierabrechnung v\d+\.\d+\.\d+ · Ausdruck vom " + berlin_today().strftime("%d.%m.%Y"), text) is not None, text[-300:])
     # Review Focus 5: nichts Privates
     private = []
     for p in players:
@@ -705,7 +711,7 @@ def print_view(s, bname):
             y, m, d = p["birth_date"].split("-")
             if f"{d}.{m}.{y}" in text:
                 private.append("birth_date")
-    dates = set(re.findall(r"\b\d{2}\.\d{2}\.\d{4}\b", text)) - {"01.03.2026", datetime.date.today().strftime("%d.%m.%Y")}
+    dates = set(re.findall(r"\b\d{2}\.\d{2}\.\d{4}\b", text)) - {"01.03.2026", berlin_today().strftime("%d.%m.%Y")}
     leaked = [k for k, v in marks.items() if (v if k != "birth_date" else f"19.07.{year}") in text or "Marke" in text]
     check(f"{bname} P3: keine Kontaktdaten, kein Geburtsdatum, kein SpoMed-Text (Review Focus 5)",
           not private and not leaked and "@" not in text and not dates, (private, leaked, dates))
@@ -755,7 +761,6 @@ def print_view(s, bname):
 
 def tournaments_trainer(s, bname):
     """Task 9: Trainer legt ein Turnier an, plant Athleten und Ausgaben. Liefert die ID des Turniers."""
-    import datetime
     pg = s.page
     check_money_module(pg, bname)
     tile = pg.locator(".tile", has_text="Turniere")
@@ -765,7 +770,7 @@ def tournaments_trainer(s, bname):
     mine = pg.locator('label[data-filter="mine"] input')
     check(f"{bname} T2: „nur meine“ angehakt und gesperrt", mine.is_checked() and mine.is_disabled())
     year = pg.locator('label[data-filter="year"] select')
-    check(f"{bname} T2: Jahresfilter steht auf dem laufenden Jahr", year.input_value() == str(datetime.date.today().year), year.input_value())
+    check(f"{bname} T2: Jahresfilter steht auf dem laufenden Jahr", year.input_value() == str(berlin_today().year), year.input_value())
 
     posts = []
     pg.on("request", lambda r: posts.append(r.url) if r.method == "POST" and r.url.endswith("/api/tournaments") else None)
