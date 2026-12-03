@@ -7,7 +7,7 @@ Diese Datei ist das gemeinsame Gedächtnis für beide Entwicklungsrechner. Claud
 | Zuletzt bearbeitet | 03.12.2026, MacBook (Claude Code), Zweig docs-status-1.4.0 |
 | Aktueller Zweig | main (Turnierabrechnung Stufe 2b zusammengeführt) |
 | Letzte fertige Aufgabe | Turnierabrechnung Stufe 2b, Tasks 0 bis 6 (Pull-Request #36) und Beschriftung im Dialog (Pull-Request #37), zusammengeführt 03.12.2026; Paket 1.4.0 gebaut (Commit 1d08770) |
-| In Arbeit | keine Programmieraufgabe (Plan 2c liegt noch nicht im Repository); beim Projektinhaber: 1.4.0 auf den Test-Webspace (Migrationen 004, 005 und 006 zuerst) und Checkliste W, B, T, P |
+| In Arbeit | Pull-Request #38 (STATUS nach Neubau 1.4.0) wartet auf Freigabe; keine Programmieraufgabe (Plan 2c liegt noch nicht im Repository); beim Projektinhaber: 1.4.0 auf den Test-Webspace (Migrationen 004, 005 und 006 zuerst) und Checkliste W, B, T, P |
 
 ## Aufgabenstand (Etappe 1)
 
