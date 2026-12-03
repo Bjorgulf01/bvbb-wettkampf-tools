@@ -19,6 +19,8 @@ Geplant und spezifiziert wird im Claude-Projekt „BVBB-Wettkampf-Tools“, geba
 | `superpowers/specs/2026-11-29-turnierabrechnung-design.md` | `claude/design-turnierabrechnung-etappe-2.md` (freigegeben am 29.11.2026, Fassung vom 02.12.2026) |
 | `superpowers/plans/2026-11-29-turnierabrechnung-2a.md` | `claude/umsetzungsplan-turnierabrechnung-2a.md` |
 | `superpowers/plans/2026-12-02-turnierabrechnung-2b.md` | `claude/umsetzungsplan-turnierabrechnung-2b.md` |
+| `superpowers/specs/2026-12-03-beispielturniere-design.md` | keines: entstanden im Repository, nicht im Planungsprojekt |
+| `superpowers/plans/2026-12-03-beispielturniere.md` | keines: entstanden im Repository, nicht im Planungsprojekt |
 
 Kommt im Projekt ein Dokument dazu, kommt hier eine Zeile dazu. Steht ein Projektdokument nicht in dieser Tabelle, fehlt es im Repository.
 

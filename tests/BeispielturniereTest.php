@@ -83,9 +83,9 @@ function bt_counts(PDO $pdo): array
 return [
     'legt drei Turniere an' => static function (): void {
         $pdo = bt_setup();
+        $pdo->exec('UPDATE fee_settings SET guest_pct = 60 WHERE id = 1'); // Seed lässt den Satz leer; ohne Wert könnte die Prüfung nie scheitern
         bt_run($pdo);
-        $fees = $pdo->query('SELECT guest_pct FROM fee_settings WHERE id = 1')->fetchColumn();
-        $fees = $fees === null ? null : (int) $fees;
+        $fees = 60;
         foreach ([BT_T1, BT_T2, BT_T3] as $title) {
             $st = $pdo->prepare('SELECT status, guest_pct, sibling_pct, cancel_pct FROM tournaments WHERE title = ?');
             $st->execute([$title]);

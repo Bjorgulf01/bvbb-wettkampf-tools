@@ -104,6 +104,18 @@ Stufe 2b der Turnierabrechnung (Plan `docs/superpowers/plans/2026-12-02-turniera
 - **Übersicht:** Die Spalte „Zuschuss“ zeigt Ausgaben minus Einnahmen.
 - **Druckansicht:** Schaltfläche „Druckansicht“ im Turnier, dann „Drucken / Als PDF speichern“. Der Browser schlägt als Dateinamen `JJJJ-MM-TT_Ort_Maßnahme` vor. Jede Seite trägt „Entwurf, nicht geprüft“, bis die Prüfung mit Stufe 2c kommt. Im Ausdruck stehen nie Kontaktdaten, Geburtsdatum oder SpoMed- und Anti-Doping-Texte.
 
+## Beispielturniere (nur Test-Webspace)
+
+Drei erfundene Turniere zum Ausprobieren der Turnierabrechnung (Entwurf `docs/superpowers/specs/2026-12-03-beispielturniere-design.md`). **Nur auf dem Test-Webspace einspielen, nie im Echtbetrieb.** Alle Namen sind erfunden.
+
+- **Voraussetzungen:** Migrationen bis `006` eingespielt, die Testkaderliste importiert (dann nimmt die Datei die vorhandenen Spieler; fehlen sie, legt sie diese mit den Grundfeldern an) und `test_auth` an.
+- **Einspielen:** in phpMyAdmin die Datenbank wählen, „Importieren“, Datei `testdata/beispielturniere.sql`. Die Datei ist jederzeit wiederholbar: Sie setzt nur die drei Beispielturniere zurück (Titel beginnen mit „Beispiel:“), alle anderen Turniere und Daten bleiben unberührt. Sie legt die Testpersonen `test:trainer` und `test:trainer-kaderpflege` an, falls sie fehlen, und verknüpft die Betreuerin „Training, Tina“ mit `test:trainer`. Ein Eintrag im Änderungsprotokoll entsteht nicht.
+- **Kontrolle:** In der Turnierübersicht stehen die drei Beispielturniere, dazu der Zuschuss von „Beispiel: Internationales Jugendturnier U13/U15“ mit 3.164,75 €. Das stimmt nur, wenn bei den Vereinen das Bundesland gepflegt ist. Lokal zeigt `tools/dev-env/seed-preview.php` die Zuschüsse am Ende der Ausgabe.
+- **Testaufgaben:**
+  1. „Ranglistenturnier U11/U13 (geplant)“: Athleten nachtragen und Ausgaben erfassen.
+  2. „Internationales Jugendturnier U13/U15“: Abrechnung und Erstattungen nachvollziehen, Druckansicht öffnen.
+  3. „Ranglistenturnier U15/U17 (Stolpersteine)“: die Warnungen finden, den Athleten aus dem unbekannten Verein („Lindemann, Yara“) als Gast nachtragen (die Oberfläche fragt den Betrag ab) sowie Vorschuss und Erstattung prüfen.
+
 ## Prüfen nach dem Hochladen
 
 | Prüfung | Erwartet |

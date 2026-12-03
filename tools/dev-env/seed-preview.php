@@ -6,8 +6,9 @@ declare(strict_types=1);
  * spielt die Migrationen ein und legt erfundene Vereine an (Namen wie in testdata/Testkaderliste_fiktiv.xlsx,
  * Kürzel leer). Spieler kommen über den Import in der Oberfläche dazu. Für die Turnierabrechnung (Plan 2b, Task 6) gibt es
  * zusätzlich den Abnahmefall Friedrichsdorf mit neun erfundenen Athleten und dem Betreuer „Glimmer, Jost“ ohne Konto.
+ * Ohne --ohne-spieler kommen danach die drei Beispielturniere aus testdata/beispielturniere.sql dazu (5 Turniere insgesamt).
  * Aufruf: docker compose -f tools/dev-env/docker-compose.dev.yml run --rm php php tools/dev-env/seed-preview.php [--ohne-spieler]
- * --ohne-spieler: ohne den Abnahmefall und ohne Spieler (für den Rauchtest, der den Import mit 59 neuen Spielern prüft).
+ * --ohne-spieler: ohne den Abnahmefall, ohne Beispielturniere und ohne Spieler (für den Rauchtest, der den Import mit 59 neuen Spielern prüft).
  * Nur für Datenbanken, deren Name mit bvbb_test beginnt.
  */
 
@@ -132,10 +133,26 @@ foreach ([
     $expense->execute([$fid, $day, $item, $text, $cents, $payer, $userIds['trainer']]);
 }
 
+// Beispielturniere (testdata/beispielturniere.sql), dieselbe Datei, die auf dem Test-Webspace eingespielt wird.
+require_once __DIR__ . '/sql-file.php';
+runSqlFile($pdo, __DIR__ . '/../../testdata/beispielturniere.sql');
+
 $in = (new App\Repo\TournamentRepo($pdo))->settlementInputs($fid);
-$s = App\Domain\Settlement::compute($in['participants'], $in['expenses'], $in['incomes'], $in['coaches']);
+$s =App\Domain\Settlement::compute($in['participants'], $in['expenses'], $in['incomes'], $in['coaches']);
 $eur = static fn(int $c): string => number_format($c / 100, 2, ',', '.') . ' €';
-echo 'Vorschau bereit: ', count($clubs), " erfundene Vereine, 4 Betreuer, 2 Turniere, 9 erfundene Spieler.\n";
+echo 'Vorschau bereit: ', count($clubs), " erfundene Vereine, 4 Betreuer, 5 Turniere, 9 erfundene Spieler.\n";
 echo 'Abnahmefall Friedrichsdorf: Zuschuss ', $eur($s['subsidy_cents']), ' (Berlin ', $eur($s['split']['subsidy']['ber']),
     ', Brandenburg ', $eur($s['split']['subsidy']['bra']), ")\n";
 
+$settle = static function (string $title) use ($pdo): array {
+    $st = $pdo->prepare('SELECT id FROM tournaments WHERE title = ?');
+    $st->execute([$title]);
+    $tid = (int) $st->fetchColumn();
+    $i = (new App\Repo\TournamentRepo($pdo))->settlementInputs($tid);
+    return App\Domain\Settlement::compute($i['participants'], $i['expenses'], $i['incomes'], $i['coaches']);
+};
+foreach (['Beispiel: Internationales Jugendturnier U13/U15' => 'T2', 'Beispiel: Ranglistenturnier U15/U17 (Stolpersteine)' => 'T3'] as $title => $label) {
+    $r = $settle($title);
+    echo 'Beispielturnier ', $label, ': Zuschuss ', $eur($r['subsidy_cents']), ' (Berlin ', $eur($r['split']['subsidy']['ber']),
+        ', Brandenburg ', $eur($r['split']['subsidy']['bra']), ")\n";
+}

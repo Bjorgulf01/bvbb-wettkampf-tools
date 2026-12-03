@@ -4,7 +4,7 @@ Diese Datei ist das gemeinsame Gedächtnis für beide Entwicklungsrechner. Claud
 
 | Feld | Wert |
 |---|---|
-| Zuletzt bearbeitet | 03.12.2026, Windows-PC (Claude Code), Zweig docs-status-webspace-1.4.0 |
+| Zuletzt bearbeitet | 03.12.2026, Windows-PC (Claude Code), Zweig beispielturniere |
 | Aktueller Zweig | main (Turnierabrechnung Stufe 2b zusammengeführt, 1.4.0 auf dem Test-Webspace geprüft) |
 | Letzte fertige Aufgabe | Turnierabrechnung Stufe 2b, Tasks 0 bis 6 (Pull-Request #36) und Beschriftung im Dialog (Pull-Request #37), zusammengeführt 03.12.2026; Paket 1.4.0 gebaut (Commit 1d08770) |
 | In Arbeit | keine Programmieraufgabe; 1.4.0 läuft auf dem Test-Webspace und ist abgenommen (03.12.2026). Nächstes: Plan 2c ins Repository holen |
@@ -268,7 +268,24 @@ Plan: `docs/superpowers/plans/2026-12-02-turnierabrechnung-2b.md`, Entwurf: `doc
 - Behoben (gering): „1 Athlet ohne Bundesland zählt nicht“ (Einzahl); die Druckansicht überschreibt nach schnellem Weiternavigieren die neue Seite nicht mehr; ohne Antwort von `/api/health` fehlt nur die Version in der Fußzeile (wird beim nächsten Mal neu geholt); der Rauchtest prüft im Ausdruck jetzt auch „Rückzahlung an den Verband von …“ und „nicht mehr Betreuer“ (Review Focus 3 und 4).
 - Offen (gering): Ob sich der Kopf mit dem Vermerk in Safari auf dem iPad auf jeder Seite wiederholt, kann der Rauchtest nicht prüfen; Checkliste P5 vor der Freigabe abhaken. Die Prüfung „nach Zurück alter Titel“ ist immer grün, weil die Navigation den Titel selbst setzt. `subsidy_cents` in der Übersicht rechnet je Turnier vier Abfragen; bei vielen Turnieren später eine Summenabfrage.
 
+## Beispielturniere
+
+Entwurf `docs/superpowers/specs/2026-12-03-beispielturniere-design.md`, Plan `docs/superpowers/plans/2026-12-03-beispielturniere.md` (entstanden im Repository, siehe `docs/README.md`). Drei erfundene Turniere als wiederholbare SQL-Datei für den Test-Webspace, Zweig `beispielturniere`.
+
+| Task | Stand | Notizen |
+|---|---|---|
+| 1 SQL-Datei, Hilfsfunktion, Tests | fertig (Commit 96ab465, Namen der Betreuer „Strößel, Maja“ und „Glimmer, Jost“ im Zweig nachgezogen) | `testdata/beispielturniere.sql`, `tools/dev-env/sql-file.php` (`runSqlFile`), `tests/BeispielturniereTest.php` |
+| 2 Vorschau, Anleitung, Status | fertig | `seed-preview.php` spielt die Datei ohne `--ohne-spieler` ein („5 Turniere“, Zuschuss T2 3.164,75 €, T3 924,88 €); Abschnitt „Beispielturniere (nur Test-Webspace)“ in `README.md`; Zeilen in `docs/README.md` |
+
+**Tests (03.12.2026, Windows-PC, PHP 8.4, `bvbb_test_pc`):** PHP-Gesamtlauf 421 Tests grün (0 fehlgeschlagen, 0 übersprungen). `seed-preview.php` meldet „5 Turniere“, Zuschuss T2 3.164,75 € (Berlin 2.260,53 €, Brandenburg 904,22 €), T3 924,88 € (Berlin 462,44 €, Brandenburg 462,44 €). Anmeldung als Trainerin in der Oberfläche nicht von Hand geprüft. Rauchtest (`--ohne-spieler`, unverändert): 626 Prüfungen grün, 6 rot (P2 und P3 in drei Browsern), alle nur wegen des Datums: Der Ausdruck trägt 04.12.2026 (Browser, Ortszeit), das Rauchtest-Image rechnet in UTC (03.12.2026), Lauf kurz nach Mitternacht. Nicht durch diese Änderung verursacht; der Rauchtest sollte `datetime.date.today()` in `tools/ui-smoke/smoke.py` (Zeilen 694, 708, 768) mit Zeitzone Europe/Berlin nehmen (offen).
+
+**Abweichungen und Entscheidungen:**
+- Sätze fest 75/50 statt aus `fee_settings`: Geschwisterkind (75) und Absage (50) stehen in der SQL-Datei fest; nur `guest_pct` von Turnier 1 und 2 wird aus `fee_settings` übernommen (Turnier 3 leer). Der Entwurf sah für alle Sätze `fee_settings` vor.
+- Review-Entscheidung zu Task 1: Der Test „legt drei Turniere an“ setzt vor dem Einspielen `fee_settings.guest_pct` auf 60 und prüft 60 für Turnier 1 und 2, NULL für Turnier 3. Vorher war die Prüfung wirkungslos, weil der Seed den Satz leer lässt.
+
 ## Nächster Schritt
+
+0. **Beispielturniere (beim Projektinhaber):** Nach dem Import der Testkaderliste auf dem Test-Webspace `testdata/beispielturniere.sql` per phpMyAdmin („Importieren“) einspielen (Migrationen bis 006 und `test_auth` vorausgesetzt), dann die Kontrolle aus `README.md` (Abschnitt „Beispielturniere“): drei Turniere in der Übersicht, Zuschuss T2 3.164,75 €, T3 zeigt die Warnung „ohne Bundesland“. Danach die drei Testaufgaben mit den Testpersonen durchspielen.
 
 1. **Task 12 abgeschlossen (26.11.2026, Projektinhaber):** Die restliche Webspace-Prüfung (Gegenprobe `production` mit `test_auth` und Passwortschutz für `webseiten/`) ist erledigt.
 2. **Task 9b (Vereinsimport aus nuLiga) zusammengeführt** (Pull-Request #30, 27.11.2026, Abschnitt „Vereinsimport aus nuLiga“ oben). Paket `dist/bvbb-wettkampf-1.2.0` ist gebaut (Commit 9ad7641, 57 Dateien, keine Migration). **Beim Projektinhaber:** auf den Test-Webspace hochladen, `/api/health` muss `1.2.0` melden, dann den echten nuLiga-Export importieren und die Checkliste N1 bis N8 durchgehen (Step 4). Damit ist Etappe 1 fertig. Ohne Entscheidung blieb: ob eine Zeile mit `name_matches_alias` übersprungen werden soll (bisher nur Warnung).
