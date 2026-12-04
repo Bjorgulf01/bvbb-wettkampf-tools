@@ -177,7 +177,7 @@ git commit -m "feat: example tournaments as repeatable sql file"
 
 - [ ] **Step 2: Vorschau prüfen.** `docker compose -f tools/dev-env/docker-compose.dev.yml run --rm php php tools/dev-env/seed-preview.php`. Expected: Zuschuss T2 „3.164,75 €“ (Berlin 2.260,53 €, Brandenburg 904,22 €), T3 „924,88 €“ (Berlin 462,44 €, Brandenburg 462,44 €). Dann `up web`, als Trainerin anmelden: T1, T2, T3 und Friedrichsdorf sichtbar (T3 nur, weil Tina dort die Betreuerin ist; T1 liegt 2027, Jahresfilter auf „alle“), T3 zeigt die Warnung „ohne Bundesland“.
 
-- [ ] **Step 3: `README.md`:** Abschnitt mit: nur Test-Webspace, Voraussetzungen (Migrationen bis 006, Testkaderliste importiert, `test_auth` an), Einspielen per phpMyAdmin „Importieren“, jederzeit wiederholbar (setzt die drei Turniere zurück, nichts sonst), Kontrolle (drei Turniere in der Übersicht, Zuschuss T2 3.164,75 € nur bei gepflegtem Bundesland der Vereine). Dazu die drei Testaufgaben aus dem Entwurf in je einem Satz.
+- [ ] **Step 3: `README.md`:** Abschnitt mit: nur Test-Webspace, Voraussetzungen (Migrationen bis 006, Testkaderliste importiert, `test_auth` an), Einspielen per phpMyAdmin „Importieren“, jederzeit wiederholbar (setzt die drei Turniere zurück, nichts sonst), Kontrolle (drei Turniere in der Übersicht, Zuschuss T2 3.164,75 € immer, die Aufteilung Berlin/Brandenburg nur bei gepflegtem Bundesland der Vereine). Dazu die drei Testaufgaben aus dem Entwurf in je einem Satz.
 
 - [ ] **Step 4: Rauchtest.** Wie in `README.md`/STATUS beschrieben (Image `bvbb-ui-smoke`, `MSYS_NO_PATHCONV=1`). Expected: grün in drei Browsern, unverändert (er nutzt `--ohne-spieler`).
 
