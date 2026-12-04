@@ -104,6 +104,18 @@ Stufe 2b der Turnierabrechnung (Plan `docs/superpowers/plans/2026-12-02-turniera
 - **Übersicht:** Die Spalte „Zuschuss“ zeigt Ausgaben minus Einnahmen.
 - **Druckansicht:** Schaltfläche „Druckansicht“ im Turnier, dann „Drucken / Als PDF speichern“. Der Browser schlägt als Dateinamen `JJJJ-MM-TT_Ort_Maßnahme` vor. Jede Seite trägt „Entwurf, nicht geprüft“, bis die Prüfung mit Stufe 2c kommt. Im Ausdruck stehen nie Kontaktdaten, Geburtsdatum oder SpoMed- und Anti-Doping-Texte.
 
+## Beispielturniere (nur Test-Webspace)
+
+Drei erfundene Turniere zum Ausprobieren der Turnierabrechnung (Entwurf `docs/superpowers/specs/2026-12-03-beispielturniere-design.md`). **Nur auf dem Test-Webspace einspielen, nie im Echtbetrieb.** Alle Namen sind erfunden.
+
+- **Voraussetzungen:** Migrationen bis `006` eingespielt, die Testkaderliste importiert (dann nimmt die Datei die vorhandenen Spieler; fehlen sie, legt sie diese mit den Grundfeldern an) und `test_auth` an.
+- **Einspielen:** vorher in phpMyAdmin die Datenbank exportieren (Sicherung). Dann die Datenbank wählen, „Importieren“, Datei `testdata/beispielturniere.sql`. Die Datei ist jederzeit wiederholbar: Sie setzt nur die drei Turniere „Beispiel: Ranglistenturnier U11/U13 (geplant)“, „Beispiel: Internationales Jugendturnier U13/U15“ und „Beispiel: Ranglistenturnier U15/U17 (Stolpersteine)“ zurück. Andere Turniere, auch andere „Beispiel: …“-Turniere, und alle sonstigen Daten bleiben unberührt. Titel der Beispielturniere und Namen der Beispielbetreuer nicht ändern, sonst entsteht beim nächsten Einspielen eine Kopie daneben. Die Datei legt die Testpersonen `test:trainer` und `test:trainer-kaderpflege` an, falls sie fehlen, und verknüpft die Betreuerin „Training, Tina“ mit `test:trainer` (ist `test:trainer` schon mit einem anderen Betreuer verknüpft, wird dieser mit seinem eigenen Namen genommen). Ein Eintrag im Änderungsprotokoll entsteht nicht.
+- **Kontrolle:** Die Turnierübersicht zeigt standardmäßig nur das laufende Jahr. „Ranglistenturnier U11/U13 (geplant)“ beginnt am 19.02.2027, also den Jahresfilter auf „alle“ (oder 2027) stellen, sonst fehlt es. Dann stehen die drei Beispielturniere in der Übersicht, dazu der Zuschuss von „Beispiel: Internationales Jugendturnier U13/U15“ mit 3.164,75 €. Dieser Gesamtbetrag gilt immer; nur die Aufteilung auf Berlin und Brandenburg hängt vom Bundesland der Vereine ab (auf dem Webspace sind es die echten nuLiga-Vereine). Lokal zeigt `tools/dev-env/seed-preview.php` die Zuschüsse am Ende der Ausgabe.
+- **Testaufgaben:** (Jahresfilter dafür auf „alle“ stellen.)
+  1. „Ranglistenturnier U11/U13 (geplant)“: Athleten nachtragen und Ausgaben erfassen.
+  2. „Internationales Jugendturnier U13/U15“: Abrechnung und Erstattungen nachvollziehen, Druckansicht öffnen.
+  3. „Ranglistenturnier U15/U17 (Stolpersteine)“: die Warnungen finden, den Athleten aus dem unbekannten Verein („Lindemann, Yara“) als Gast nachtragen (die Oberfläche fragt den Betrag ab) sowie Vorschuss und Erstattung prüfen. „Lindemann, Yara“ gibt es in der lokalen Vorschau erst nach dem Import der Testkaderliste (Testaufgabe 3); der Import nach dem Einspielen ist unbedenklich, er ordnet nach dem Namen zu.
+
 ## Prüfen nach dem Hochladen
 
 | Prüfung | Erwartet |

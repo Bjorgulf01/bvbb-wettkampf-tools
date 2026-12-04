@@ -4,10 +4,10 @@ Diese Datei ist das gemeinsame Gedächtnis für beide Entwicklungsrechner. Claud
 
 | Feld | Wert |
 |---|---|
-| Zuletzt bearbeitet | 03.12.2026, Windows-PC (Claude Code), Zweig docs-status-webspace-1.4.0 |
-| Aktueller Zweig | main (Turnierabrechnung Stufe 2b zusammengeführt, 1.4.0 auf dem Test-Webspace geprüft) |
-| Letzte fertige Aufgabe | Turnierabrechnung Stufe 2b, Tasks 0 bis 6 (Pull-Request #36) und Beschriftung im Dialog (Pull-Request #37), zusammengeführt 03.12.2026; Paket 1.4.0 gebaut (Commit 1d08770) |
-| In Arbeit | keine Programmieraufgabe; 1.4.0 läuft auf dem Test-Webspace und ist abgenommen (03.12.2026). Nächstes: Plan 2c ins Repository holen |
+| Zuletzt bearbeitet | 04.12.2026, Windows-PC (Claude Code), Zweig beispielturniere |
+| Aktueller Zweig | main (Beispielturniere mit Pull-Request #42 und erfundene Betreuernamen mit Pull-Request #41 am 04.12.2026 zusammengeführt) |
+| Letzte fertige Aufgabe | Beispielturniere, Tasks 1 und 2 samt Korrekturen aus dem Abschlussreview, zusammengeführt 04.12.2026 (Pull-Requests #41, #42); davor Turnierabrechnung Stufe 2b (Pull-Requests #36, #37), Paket 1.4.0 (Commit 1d08770) |
+| In Arbeit | keine Programmieraufgabe; beim Projektinhaber offen: Beispielturniere auf dem Test-Webspace einspielen (Punkt 14), Anmeldung als Trainerin prüfen (T1, T2, T3 sichtbar). Danach Plan 2c ins Repository holen |
 
 ## Aufgabenstand (Etappe 1)
 
@@ -268,6 +268,28 @@ Plan: `docs/superpowers/plans/2026-12-02-turnierabrechnung-2b.md`, Entwurf: `doc
 - Behoben (gering): „1 Athlet ohne Bundesland zählt nicht“ (Einzahl); die Druckansicht überschreibt nach schnellem Weiternavigieren die neue Seite nicht mehr; ohne Antwort von `/api/health` fehlt nur die Version in der Fußzeile (wird beim nächsten Mal neu geholt); der Rauchtest prüft im Ausdruck jetzt auch „Rückzahlung an den Verband von …“ und „nicht mehr Betreuer“ (Review Focus 3 und 4).
 - Offen (gering): Ob sich der Kopf mit dem Vermerk in Safari auf dem iPad auf jeder Seite wiederholt, kann der Rauchtest nicht prüfen; Checkliste P5 vor der Freigabe abhaken. Die Prüfung „nach Zurück alter Titel“ ist immer grün, weil die Navigation den Titel selbst setzt. `subsidy_cents` in der Übersicht rechnet je Turnier vier Abfragen; bei vielen Turnieren später eine Summenabfrage.
 
+## Beispielturniere
+
+Entwurf `docs/superpowers/specs/2026-12-03-beispielturniere-design.md`, Plan `docs/superpowers/plans/2026-12-03-beispielturniere.md` (entstanden im Repository, siehe `docs/README.md`). Drei erfundene Turniere als wiederholbare SQL-Datei für den Test-Webspace, Zweig `beispielturniere`.
+
+| Task | Stand | Notizen |
+|---|---|---|
+| 1 SQL-Datei, Hilfsfunktion, Tests | fertig (Commit 96ab465, Namen der Betreuer „Strößel, Maja“ und „Glimmer, Jost“ im Zweig nachgezogen) | `testdata/beispielturniere.sql`, `tools/dev-env/sql-file.php` (`runSqlFile`), `tests/BeispielturniereTest.php` |
+| 2 Vorschau, Anleitung, Status | fertig | `seed-preview.php` spielt die Datei ohne `--ohne-spieler` ein („5 Turniere“, Zuschuss T2 3.164,75 €, T3 924,88 €); Abschnitt „Beispielturniere (nur Test-Webspace)“ in `README.md`; Zeilen in `docs/README.md` |
+
+**Tests (04.12.2026, Windows-PC, PHP 8.4, `bvbb_test_pc`, nach dem Abschlussreview):** PHP-Gesamtlauf 422 Tests grün (0 fehlgeschlagen, 0 übersprungen), davon 11 Beispielturniere; der neue Test „vorhandene Tina ohne Konto wird verknüpft“ und die geänderten Erwartungen zu T3 liefen vorher rot. `seed-preview.php` meldet „6 Betreuer, 5 Turniere, 23 erfundene Spieler“ (jetzt per `COUNT(*)` gezählt), Zuschuss T2 3.164,75 € (Berlin 2.260,53 €, Brandenburg 904,22 €), T3 924,88 € (Berlin 462,44 €, Brandenburg 462,44 €). Rauchtest (`--ohne-spieler`) auf diesem Zweig: 632 Prüfungen grün, 0 Fehler (die Datumskorrektur `berlin_today()` aus `fix-fictional-coach-name` ist in diesem Zweig enthalten; der frühere Stand 626 grün, 6 rot war nur das UTC-Datum nach Mitternacht und ist behoben). HTTP-Probe gegen die lokale Vorschau: Anmeldung als `trainer` über die Testanmeldung, `GET /api/tournaments` liefert T1, T2, T3, „Beispiel: Ranglistenturnier U13“ und Friedrichsdorf. Anmeldung als Trainerin in der Oberfläche von Hand noch nicht geprüft (offen).
+
+**Änderungen aus dem Abschlussreview (04.12.2026):**
+- T3 hat jetzt nur Tina (die Betreuerin von `test:trainer`) als Betreuerin, mit Vorschuss 10.000 und den vier privaten Ausgaben; vorher war es „Feder, Finn“, und die Trainer-Testperson sah T3 nicht. Zahlen der Abrechnung gleich, die Erstattung 92,88 € gehört Tina. „Feder, Finn“ bleibt Betreuer in T2. Plan entsprechend angepasst (Vermerk „Geändert nach dem Abschlussreview“).
+- T1 beginnt am 19.02.2027: Die Übersicht zeigt standardmäßig nur das laufende Jahr, für die Kontrolle und die Testaufgaben den Jahresfilter auf „alle“ (oder 2027) stellen (README, Testaufgabe 1).
+- SQL: „Benutzer neu angelegt“ wird vor dem Einfügen mit `NOT EXISTS` in einer Variablen festgehalten statt mit `ROW_COUNT()`.
+- README: Gesamtzuschuss gilt immer, nur die Aufteilung hängt vom Bundesland ab; Sicherung vor dem Einspielen; die drei Titel genannt, andere „Beispiel: …“-Turniere bleiben; Titel und Betreuernamen nicht ändern; bereits verknüpfter Betreuer wird mit eigenem Namen genommen; „Lindemann, Yara“ erst nach dem Import der Testkaderliste.
+- `seed-preview.php`: Leerzeichen bei `$s = App` berichtigt, Schlusszeile zählt per `COUNT(*)`.
+
+**Abweichungen und Entscheidungen:**
+- Sätze fest 75/50 statt aus `fee_settings`: Geschwisterkind (75) und Absage (50) stehen in der SQL-Datei fest; nur `guest_pct` von Turnier 1 und 2 wird aus `fee_settings` übernommen (Turnier 3 leer). Der Entwurf sah für alle Sätze `fee_settings` vor.
+- Review-Entscheidung zu Task 1: Der Test „legt drei Turniere an“ setzt vor dem Einspielen `fee_settings.guest_pct` auf 60 und prüft 60 für Turnier 1 und 2, NULL für Turnier 3. Vorher war die Prüfung wirkungslos, weil der Seed den Satz leer lässt.
+
 ## Nächster Schritt
 
 1. **Task 12 abgeschlossen (26.11.2026, Projektinhaber):** Die restliche Webspace-Prüfung (Gegenprobe `production` mit `test_auth` und Passwortschutz für `webseiten/`) ist erledigt.
@@ -283,3 +305,4 @@ Plan: `docs/superpowers/plans/2026-12-02-turnierabrechnung-2b.md`, Entwurf: `doc
 11. **Test-Webspace auf 1.4.0 (03.12.2026, Projektinhaber):** Das Paket wurde auf dem Windows-PC neu gebaut, weil `dist/` nicht im Repository liegt und die Pakete 1.3.0 und 1.4.0 nur auf dem MacBook waren (aus Commit aa29250, 77 Dateien, sechs Migrationen; gegenüber 1d08770 nur `docs/STATUS.md` geändert, das nicht im Paket ist). 1.3.0 wurde nicht eigens hochgeladen. Erledigt: Migrationen 004, 005 und 006 eingespielt, `/api/health` meldet `{"ok":true,"version":"1.4.0"}`, Checkliste W1 bis W6, B1 bis B5 und T1 bis T16 durchgegangen und Satz für „anderer Landesverband“ eingetragen, Abnahme 1.4.0 (Friedrichsdorf mit den Referenzwerten, Druckansicht, Checkliste T2, T17 bis T27 und P1 bis P7). Damit sind 2a und 2b abgeschlossen. Nachgetragen mit Pull-Request #40.
 12. **Danach:** Stufe 2c der Turnierabrechnung (Bestätigung der Betreuer, Prüfung, Sperre). Der Plan entsteht im Planungsprojekt und kommt vor Beginn ins Repository (eigener Zweig `docs-…`, Zeile in `docs/README.md`).
 13. **Erfundene Betreuernamen (03.12.2026, Projektinhaber):** Zwei Betreuernamen in Tests, Seed, Rauchtest, Checkliste, Plan 2b und Entwurf Turnierabrechnung lagen sehr nah an echten Personen aus den Abrechnungen. Ersetzt durch „Strößel, Maja“ und „Glimmer, Jost“ („J. Glimmer“ im Entwurf). Die Reihenfolge der Erstattungen (G vor S) bleibt. In der Git-Historie stehen die alten Namen weiter (kein Umschreiben der Historie). **Im Planungsprojekt nachziehen:** Plan 2b und Entwurf Turnierabrechnung (Abschnitt 9). Zweig `fix-fictional-coach-name`. Tests: 411 PHP-Tests grün gegen `bvbb_test_pc`, Rauchtest 632 Prüfungen grün in drei Browsern (04.12.2026). Dabei behoben: Der Rauchtest verglich das Druckdatum in UTC, der Browser rechnet in deutscher Zeit; zwischen Mitternacht und 1 Uhr waren P2 und P3 rot. Jetzt `berlin_today()` in `tools/ui-smoke/smoke.py`. Pull-Request #41.
+14. **Beispielturniere (beim Projektinhaber):** Nach dem Import der Testkaderliste auf dem Test-Webspace zuerst die Datenbank in phpMyAdmin exportieren, dann `testdata/beispielturniere.sql` einspielen (Migrationen bis 006 und `test_auth` vorausgesetzt) und die Kontrolle aus `README.md` (Abschnitt „Beispielturniere“) durchgehen: Jahresfilter der Übersicht auf „alle“ stellen (T1 liegt 2027), drei Turniere sichtbar, Zuschuss T2 3.164,75 €, T3 zeigt die Warnung „ohne Bundesland“. Als `trainer` anmelden und prüfen, dass T1, T2 und T3 sichtbar sind (offene Handprüfung). Danach die drei Testaufgaben durchspielen.
