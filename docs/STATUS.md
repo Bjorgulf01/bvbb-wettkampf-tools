@@ -5,7 +5,7 @@ Diese Datei ist das gemeinsame Gedächtnis für beide Entwicklungsrechner. Claud
 | Feld | Wert |
 |---|---|
 | Zuletzt bearbeitet | 04.12.2026, Windows-PC (Claude Code), Zweig beispielturniere |
-| Aktueller Zweig | beispielturniere (drei Beispielturniere als SQL-Datei, Abschlussreview eingearbeitet, noch kein Pull-Request) |
+| Aktueller Zweig | beispielturniere (drei Beispielturniere als SQL-Datei, Abschlussreview eingearbeitet, Pull-Request #42; setzt #41 voraus, erfundene Betreuernamen) |
 | Letzte fertige Aufgabe | Beispielturniere, Tasks 1 und 2 samt Korrekturen aus dem Abschlussreview (04.12.2026); davor Turnierabrechnung Stufe 2b (Pull-Requests #36, #37), Paket 1.4.0 (Commit 1d08770) |
 | In Arbeit | Zweig beispielturniere: Abschluss (Pull-Request, Freigabe); beim Projektinhaber offen: Anmeldung als Trainerin prüfen (T1, T2, T3 sichtbar). Danach Plan 2c ins Repository holen |
 
