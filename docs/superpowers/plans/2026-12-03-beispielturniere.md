@@ -42,11 +42,13 @@ Titel (genau so, auch zum Löschen):
 | Eigenanteil | 15000 | 25000 | 15000 |
 | Sätze sibling/cancel/guest | 75 / 50 / aus `fee_settings` | 75 / 50 / aus `fee_settings` | 75 / 50 / `NULL` |
 | Konto | Wettkämpfe BER/BRA | Wettkämpfe BER/BRA | Wettkämpfe BER/BRA |
-| Betreuer (Vorschuss) | Tina (0), Netz, Nele (0) | Tina (0), Feder, Finn (0), Netz, Nele (0) | Feder, Finn (10000) |
+| Betreuer (Vorschuss) | Tina (0), Netz, Nele (0) | Tina (0), Feder, Finn (0), Netz, Nele (0) | Tina (10000) |
 
 Abweichung vom Entwurf: Geschwister- und Absagesatz stehen fest auf 75 und 50 statt aus `fee_settings`, damit die gespeicherten Beträge zu den Sätzen passen, falls der Webspace andere zentrale Werte hat.
 
 Neue Betreuer (ohne Konto): `Netz, Nele` und `Feder, Finn`. „Tina“ = der Betreuer der Testperson `test:trainer` (Task 1, Step 3).
+
+Geändert nach dem Abschlussreview (04.12.2026): T3 hat nur Tina als Betreuerin (Vorschuss 10000, die vier privaten Ausgaben zahlt Tina), damit die Trainer-Testperson T3 sieht; Feder, Finn bleibt Betreuer nur in T2. Die Zahlen der Abrechnung bleiben gleich, die Erstattung 9288 gehört Tina.
 
 Athleten (Name, Vorname, Verein laut Testkaderliste, m/w, Jahrgang, Kaderstatus → Fall, Betrag):
 
@@ -92,10 +94,10 @@ T3:
 2026-09-12 Verpflegung     Abendessen                                    6500
 2026-09-12 Reisekosten     Regionalbahn                                  1380
 2026-09-13 Verpflegung     Einkauf                                       1855
-2026-09-11 Reisekosten     Taxi abends                                   5894  Feder, Finn
-2026-09-12 Reisekosten     Taxi morgens                                  4794  Feder, Finn
-2026-09-12 Bälle           eine Rolle Turnierbälle                       4000  Feder, Finn
-2026-09-13 Verpflegung     Einkauf                                       4600  Feder, Finn
+2026-09-11 Reisekosten     Taxi abends                                   5894  Tina
+2026-09-12 Reisekosten     Taxi morgens                                  4794  Tina
+2026-09-12 Bälle           eine Rolle Turnierbälle                       4000  Tina
+2026-09-13 Verpflegung     Einkauf                                       4600  Tina
 ```
 
 Erwartete Abrechnung (`Settlement::compute`, mit den Vereinen aus Task 1, Step 1):
@@ -109,7 +111,7 @@ Erwartete Abrechnung (`Settlement::compute`, mit den Vereinen aus Task 1, Step 1
 | split expenses ber/bra | 346589 / 138636 | 72494 / 72494 |
 | split income ber/bra | 120536 / 48214 | 26250 / 26250 |
 | split subsidy ber/bra | 226053 / 90422 | 46244 / 46244 |
-| Erstattungen (balance) | Feder 6620, Netz 16875, Tina 0 | Feder 19288 − 10000 = 9288 |
+| Erstattungen (balance) | Feder 6620, Netz 16875, Tina 0 | Tina 19288 − 10000 = 9288 |
 
 T1: vier Athleten, keine Ausgaben, `subsidy_cents` −60000.
 
@@ -173,7 +175,7 @@ git commit -m "feat: example tournaments as repeatable sql file"
 
 - [ ] **Step 1: `seed-preview.php`:** ohne `--ohne-spieler` nach dem Abnahmefall `runSqlFile($pdo, __DIR__ . '/../../testdata/beispielturniere.sql')`. Ausgabe am Ende: „5 Turniere“ statt „2 Turniere“, dazu je eine Zeile mit dem Zuschuss von T2 und T3 wie beim Abnahmefall. Mit `--ohne-spieler` unverändert.
 
-- [ ] **Step 2: Vorschau prüfen.** `docker compose -f tools/dev-env/docker-compose.dev.yml run --rm php php tools/dev-env/seed-preview.php`. Expected: Zuschuss T2 „3.164,75 €“ (Berlin 2.260,53 €, Brandenburg 904,22 €), T3 „924,88 €“ (Berlin 462,44 €, Brandenburg 462,44 €). Dann `up web`, als Trainerin anmelden: T1, T2, T3 und Friedrichsdorf sichtbar, T3 zeigt die Warnung „ohne Bundesland“.
+- [ ] **Step 2: Vorschau prüfen.** `docker compose -f tools/dev-env/docker-compose.dev.yml run --rm php php tools/dev-env/seed-preview.php`. Expected: Zuschuss T2 „3.164,75 €“ (Berlin 2.260,53 €, Brandenburg 904,22 €), T3 „924,88 €“ (Berlin 462,44 €, Brandenburg 462,44 €). Dann `up web`, als Trainerin anmelden: T1, T2, T3 und Friedrichsdorf sichtbar (T3 nur, weil Tina dort die Betreuerin ist; T1 liegt 2027, Jahresfilter auf „alle“), T3 zeigt die Warnung „ohne Bundesland“.
 
 - [ ] **Step 3: `README.md`:** Abschnitt mit: nur Test-Webspace, Voraussetzungen (Migrationen bis 006, Testkaderliste importiert, `test_auth` an), Einspielen per phpMyAdmin „Importieren“, jederzeit wiederholbar (setzt die drei Turniere zurück, nichts sonst), Kontrolle (drei Turniere in der Übersicht, Zuschuss T2 3.164,75 € nur bei gepflegtem Bundesland der Vereine). Dazu die drei Testaufgaben aus dem Entwurf in je einem Satz.
 

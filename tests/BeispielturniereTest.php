@@ -136,7 +136,7 @@ return [
         assertSame(['total' => 144988, 'ber' => 72494, 'bra' => 72494], $r['split']['expenses']);
         assertSame(['total' => 52500, 'ber' => 26250, 'bra' => 26250], $r['split']['income']);
         assertSame(['total' => 92488, 'ber' => 46244, 'bra' => 46244], $r['split']['subsidy']);
-        assertSame(['Feder, Finn' => 9288], bt_balances($r));
+        assertSame(['Training, Tina' => 9288], bt_balances($r));
     },
 
     'zweimal einspielen ändert die Zahl der Spieler, Betreuer, Benutzer und Rollen nicht' => static function (): void {
@@ -182,13 +182,28 @@ return [
         $pdo->prepare("INSERT INTO coaches (last_name, first_name, user_id) VALUES ('Probe', 'Pia', ?)")->execute([$uid]);
         $pia = (int) $pdo->lastInsertId();
         bt_run($pdo);
-        foreach ([BT_T1, BT_T2] as $title) {
+        foreach ([BT_T1, BT_T2, BT_T3] as $title) {
             $st = $pdo->prepare('SELECT COUNT(*) FROM tournament_coaches WHERE tournament_id = ? AND coach_id = ?');
             $st->execute([bt_id($pdo, $title), $pia]);
             assertSame(1, (int) $st->fetchColumn(), $title);
         }
         assertSame(0, bt_count($pdo, "SELECT COUNT(*) FROM coaches WHERE last_name = 'Training' AND first_name = 'Tina'"));
         assertSame($uid, (int) $pdo->query('SELECT user_id FROM coaches WHERE id = ' . $pia)->fetchColumn());
+    },
+
+    'vorhandene Tina ohne Konto wird verknüpft' => static function (): void {
+        $pdo = bt_setup();
+        $pdo->exec("INSERT INTO coaches (last_name, first_name, user_id) VALUES ('Training', 'Tina', NULL)");
+        $old = (int) $pdo->lastInsertId();
+        bt_run($pdo);
+        $uid = (int) $pdo->query("SELECT id FROM users WHERE subject = 'test:trainer'")->fetchColumn();
+        assertSame(1, bt_count($pdo, "SELECT COUNT(*) FROM coaches WHERE last_name = 'Training' AND first_name = 'Tina'"));
+        assertSame($uid, (int) $pdo->query('SELECT user_id FROM coaches WHERE id = ' . $old)->fetchColumn());
+        foreach ([BT_T1, BT_T2, BT_T3] as $title) {
+            $st = $pdo->prepare('SELECT COUNT(*) FROM tournament_coaches WHERE tournament_id = ? AND coach_id = ?');
+            $st->execute([bt_id($pdo, $title), $old]);
+            assertSame(1, (int) $st->fetchColumn(), $title);
+        }
     },
 
     'fremdes Turnier bleibt' => static function (): void {

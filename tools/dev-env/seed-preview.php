@@ -138,9 +138,11 @@ require_once __DIR__ . '/sql-file.php';
 runSqlFile($pdo, __DIR__ . '/../../testdata/beispielturniere.sql');
 
 $in = (new App\Repo\TournamentRepo($pdo))->settlementInputs($fid);
-$s =App\Domain\Settlement::compute($in['participants'], $in['expenses'], $in['incomes'], $in['coaches']);
+$s = App\Domain\Settlement::compute($in['participants'], $in['expenses'], $in['incomes'], $in['coaches']);
 $eur = static fn(int $c): string => number_format($c / 100, 2, ',', '.') . ' €';
-echo 'Vorschau bereit: ', count($clubs), " erfundene Vereine, 4 Betreuer, 5 Turniere, 9 erfundene Spieler.\n";
+$countOf = static fn(string $sql): int => (int) $pdo->query($sql)->fetchColumn();
+echo 'Vorschau bereit: ', count($clubs), ' erfundene Vereine, ', $countOf('SELECT COUNT(*) FROM coaches'), ' Betreuer, ',
+    $countOf('SELECT COUNT(*) FROM tournaments'), ' Turniere, ', $countOf('SELECT COUNT(*) FROM players'), " erfundene Spieler.\n";
 echo 'Abnahmefall Friedrichsdorf: Zuschuss ', $eur($s['subsidy_cents']), ' (Berlin ', $eur($s['split']['subsidy']['ber']),
     ', Brandenburg ', $eur($s['split']['subsidy']['bra']), ")\n";
 

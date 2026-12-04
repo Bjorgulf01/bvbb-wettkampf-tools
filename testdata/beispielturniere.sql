@@ -22,18 +22,18 @@ DELETE FROM tournaments WHERE title IN (
 );
 
 -- 2. Testpersonen anlegen, wenn sie fehlen. Rollen nur beim Anlegen.
+SET @new_trainer = NOT EXISTS (SELECT 1 FROM users WHERE subject = 'test:trainer');
 INSERT INTO users (subject, name, email)
 SELECT 'test:trainer', 'Tina Training', 'trainer@example.org' FROM (SELECT 1) d
 WHERE NOT EXISTS (SELECT 1 FROM users WHERE subject = 'test:trainer');
-SET @new_trainer = ROW_COUNT();
 INSERT INTO user_roles (user_id, role_id)
 SELECT u.id, r.id FROM users u JOIN roles r ON r.role_key = 'coach'
 WHERE u.subject = 'test:trainer' AND @new_trainer = 1;
 
+SET @new_theo = NOT EXISTS (SELECT 1 FROM users WHERE subject = 'test:trainer-kaderpflege');
 INSERT INTO users (subject, name, email)
 SELECT 'test:trainer-kaderpflege', 'Theo Doppelrolle', 'doppelrolle@example.org' FROM (SELECT 1) d
 WHERE NOT EXISTS (SELECT 1 FROM users WHERE subject = 'test:trainer-kaderpflege');
-SET @new_theo = ROW_COUNT();
 INSERT INTO user_roles (user_id, role_id)
 SELECT u.id, r.id FROM users u JOIN roles r ON r.role_key IN ('coach', 'roster_editor')
 WHERE u.subject = 'test:trainer-kaderpflege' AND @new_theo = 1;
@@ -259,7 +259,7 @@ VALUES ('Beispiel: Ranglistenturnier U15/U17 (Stolpersteine)', 'Kassel', '2026-0
         NULL, 'Wettkämpfe BER/BRA', @tina_user);
 SET @t3 = LAST_INSERT_ID();
 INSERT INTO tournament_coaches (tournament_id, coach_id, advance_cents) VALUES
-    (@t3, @feder, 10000);
+    (@t3, @tina, 10000);
 INSERT INTO tournament_participants (tournament_id, player_id, fee_case, fee_cents, fee_overridden, fee_reason) VALUES
     (@t3, @p_vollmer, 'normal', 15000, 0, NULL),
     (@t3, @p_hollmann, 'normal', 15000, 0, NULL),
@@ -275,9 +275,9 @@ INSERT INTO tournament_expenses (tournament_id, spent_on, cost_item, description
     (@t3, '2026-09-12', 'Verpflegung', 'Abendessen', 6500, NULL, @tina_user),
     (@t3, '2026-09-12', 'Reisekosten', 'Regionalbahn', 1380, NULL, @tina_user),
     (@t3, '2026-09-13', 'Verpflegung', 'Einkauf', 1855, NULL, @tina_user),
-    (@t3, '2026-09-11', 'Reisekosten', 'Taxi abends', 5894, @feder, @tina_user),
-    (@t3, '2026-09-12', 'Reisekosten', 'Taxi morgens', 4794, @feder, @tina_user),
-    (@t3, '2026-09-12', 'Bälle', 'eine Rolle Turnierbälle', 4000, @feder, @tina_user),
-    (@t3, '2026-09-13', 'Verpflegung', 'Einkauf', 4600, @feder, @tina_user);
+    (@t3, '2026-09-11', 'Reisekosten', 'Taxi abends', 5894, @tina, @tina_user),
+    (@t3, '2026-09-12', 'Reisekosten', 'Taxi morgens', 4794, @tina, @tina_user),
+    (@t3, '2026-09-12', 'Bälle', 'eine Rolle Turnierbälle', 4000, @tina, @tina_user),
+    (@t3, '2026-09-13', 'Verpflegung', 'Einkauf', 4600, @tina, @tina_user);
 
 COMMIT;
