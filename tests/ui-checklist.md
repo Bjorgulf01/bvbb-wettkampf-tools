@@ -161,7 +161,7 @@ Jeder Punkt in Firefox und Safari. Für „Netzwerk“ die Entwicklerwerkzeuge �
 
 | # | Schritt | Erwartet | Firefox | Safari |
 |---|---|---|---|---|
-| P1 | Turnier Friedrichsdorf (Abnahmefall): „Druckansicht“ | Ausgaben 1.458,61 €, Einnahmen 843,50 €, Zuschuss 615,11 € (Berlin 538,22 €, Brandenburg 76,89 €); „Erstattungsbetrag an Gleis, Jan: 5,20 €“; dieselben Werte wie in der Turnieransicht | | |
+| P1 | Turnier Friedrichsdorf (Abnahmefall): „Druckansicht“ | Ausgaben 1.458,61 €, Einnahmen 843,50 €, Zuschuss 615,11 € (Berlin 538,22 €, Brandenburg 76,89 €); „Erstattungsbetrag an Glimmer, Jost: 5,20 €“; dieselben Werte wie in der Turnieransicht | | |
 | P2 | Kopf und Teilnehmer | „Abrechnung“, Verband, Logo rechts; Konto; Absage mit Vermerk „abgesagt“; Legende der Kaderstatus | | |
 | P3 | als `admin` | keine E-Mail-Adresse, Telefonnummer, kein Geburtsdatum, kein SpoMed- oder Anti-Doping-Text | | |
 | P4 | „Drucken / Als PDF speichern“ | vorgeschlagener Dateiname `2026-02-27_Friedrichsdorf_A-RLT-U11-U13`; Leiste und Schaltflächen nicht im PDF | | |

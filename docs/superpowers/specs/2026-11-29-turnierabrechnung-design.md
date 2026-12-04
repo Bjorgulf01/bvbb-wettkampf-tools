@@ -217,7 +217,7 @@ Aufbau des Testfalls (erfundene Namen wie im Prototyp, Grundbetrag 150,00 €):
 | 2 Nachrücker (SVBB BER, SG EBT BER) | teilgenommen | Sonderregelung („nachgerückt, nur ein Tag Hotel“) | je 75,00 € |
 | 1 Athlet (SC Siemensstadt, BER) | abgesagt | Absage, überschrieben („Stornokosten“) | 41,00 € |
 
-Ausgaben wie im Prototyp, Zahler Kreditkarte, bis auf 5,20 € (Handyticket) vom Betreuer J. Gleis.
+Ausgaben wie im Prototyp, Zahler Kreditkarte, bis auf 5,20 € (Handyticket) vom Betreuer J. Glimmer.
 
 Erwartet:
 
@@ -227,7 +227,7 @@ Erwartet:
 | Einnahmen | 843,50 € | 738,06 € | 105,44 € |
 | Zuschuss | 615,11 € | 538,22 € | 76,89 € |
 
-Erstattung: J. Gleis 5,20 €, sonst niemand.
+Erstattung: J. Glimmer 5,20 €, sonst niemand.
 
 netXP-Datei: 9 Zeilen, Summe der Spalte `Total` 843,50 €. Die Absage erscheint mit `41,00` und „(Absage)“ in `Konkurrenzen`.
 
