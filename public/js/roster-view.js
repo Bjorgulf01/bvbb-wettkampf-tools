@@ -16,9 +16,12 @@ export const FILTER_KEYS = ['ak', 'birth_year', 'roster_status', 'club_name', 'g
 
 const NUMERIC = ['birth_year', 'list_no'];
 
-/** Standard: alles anzeigen außer passiven Spielern. '' heißt „alle“. */
+/** Filter mit Mehrfachauswahl (Schaltflächen): Wert ist ein Array, leer heißt „alle“, innerhalb gilt „oder“. */
+export const MULTI_KEYS = ['ak', 'roster_status'];
+
+/** Standard: alles anzeigen außer passiven Spielern. '' und [] heißen „alle“. */
 export function defaultFilters() {
-  return { search: '', ak: '', birth_year: '', roster_status: '', club_name: '', gender: '', active: 'true' };
+  return { search: '', ak: [], birth_year: '', roster_status: [], club_name: '', gender: '', active: 'true' };
 }
 
 function isEmpty(v) {
@@ -79,6 +82,7 @@ export function filterRows(rows, filters) {
     return FILTER_KEYS.every((k) => {
       const f = filters[k];
       if (f === '' || f === undefined || !(k in r)) return true;
+      if (Array.isArray(f)) return f.length === 0 || f.includes(filterValue(k, r[k]));
       return filterValue(k, r[k]) === f;
     });
   });
@@ -104,4 +108,74 @@ export function filterOptions(rows, key) {
 /** Filter, deren Spalte in den Zeilen vorkommt (also für diese Rolle lesbar ist). */
 export function visibleFilterKeys(rows) {
   return FILTER_KEYS.filter((k) => rows.some((r) => k in r));
+}
+
+// ---------- Ansichten und Seitenleiste ----------
+
+/** Name und Vorname stehen in jeder Ansicht vorn. */
+export const NAME_KEYS = ['last_name', 'first_name'];
+
+/** Ansichten (Reiter) mit ihren Spalten; keys null: alle lesbaren Spalten in der heutigen Reihenfolge. */
+export const VIEWS = [
+  { key: 'overview', label: 'Übersicht', keys: ['ak', 'roster_status', 'club_name', 'club_short', 'state', 'birth_year', 'gender',
+    'sportmed_status', 'antidoping_status', 'active'] },
+  { key: 'contact', label: 'Kontakte', keys: ['email1', 'email2', 'phone_player', 'phone_mother', 'phone_father'] },
+  { key: 'school', label: 'Schule & Training', keys: ['school', 'school_contact', 'training_site', 'trainer_info'] },
+  { key: 'health', label: 'Gesundheit', keys: ['sportmed_status', 'sportmed_note', 'antidoping_status', 'antidoping_note'] },
+  { key: 'all', label: 'Alle Spalten', keys: null },
+];
+
+/**
+ * Spalten einer Ansicht aus den lesbaren Spalten cols: Name und Vorname vorn, dann die Spalten der Ansicht
+ * (bei „Alle Spalten“ alle übrigen in der Reihenfolge von cols). Unbekannte Ansicht gilt als Übersicht.
+ */
+export function viewColumns(viewKey, cols) {
+  const view = VIEWS.find((v) => v.key === viewKey) || VIEWS[0];
+  const names = NAME_KEYS.filter((k) => cols.includes(k));
+  if (view.keys === null) return [...names, ...cols.filter((k) => !NAME_KEYS.includes(k))];
+  return [...names, ...view.keys.filter((k) => cols.includes(k))];
+}
+
+/**
+ * Ansichten mit mindestens einer Spalte außer Name und Vorname. „Alle Spalten“ entfällt, wenn es nur eine
+ * andere Ansicht gibt und sie dieselben Spalten zeigt. Bei genau einer Ansicht gibt es keine Reiterleiste.
+ */
+export function availableViews(cols) {
+  const own = (key) => viewColumns(key, cols).filter((k) => !NAME_KEYS.includes(k));
+  const views = VIEWS.filter((v) => own(v.key).length > 0);
+  const others = views.filter((v) => v.key !== 'all');
+  if (others.length === 1) {
+    const a = new Set(viewColumns('all', cols));
+    const b = viewColumns(others[0].key, cols);
+    if (a.size === b.length && b.every((k) => a.has(k))) return others.map(({ key, label }) => ({ key, label }));
+  }
+  return views.map(({ key, label }) => ({ key, label }));
+}
+
+/** Abschnitte der Seitenleiste in ihrer Reihenfolge. */
+export const SECTIONS = [
+  { title: 'Stammdaten', keys: ['list_no', 'nuliga_id', 'last_name', 'first_name', 'gender', 'birth_year', 'birth_date', 'club_name',
+    'club_short', 'state', 'shirt_size'] },
+  { title: 'Kader & Training', keys: ['roster_status', 'active', 'ak', 'training_site', 'trainer_info'] },
+  { title: 'Kontakte', keys: ['email1', 'email2', 'phone_player', 'phone_mother', 'phone_father'] },
+  { title: 'Schule', keys: ['school', 'school_contact'] },
+  { title: 'Gesundheit', keys: ['sportmed_status', 'sportmed_note', 'antidoping_status', 'antidoping_note'] },
+];
+
+/** Abschnitte mit den vorhandenen Schlüsseln; leere entfallen, unbekannte Schlüssel kommen in „Weitere Angaben“. */
+export function panelSections(keys) {
+  const known = new Set(SECTIONS.flatMap((s) => s.keys));
+  const out = SECTIONS.map((s) => ({ title: s.title, keys: s.keys.filter((k) => keys.includes(k)) })).filter((s) => s.keys.length);
+  const rest = keys.filter((k) => k !== 'id' && !known.has(k));
+  if (rest.length) out.push({ title: 'Weitere Angaben', keys: rest });
+  return out;
+}
+
+/** ID des Nachbarn (dir 1 oder -1) in rows; am Rand null. Fehlt id in rows: erste bzw. letzte ID. */
+export function neighborId(rows, id, dir) {
+  if (!rows.length) return null;
+  const i = rows.findIndex((r) => r.id === id);
+  if (i < 0) return dir > 0 ? rows[0].id : rows[rows.length - 1].id;
+  const n = rows[i + dir];
+  return n ? n.id : null;
 }

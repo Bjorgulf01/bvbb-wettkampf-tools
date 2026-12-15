@@ -4,10 +4,10 @@ Diese Datei ist das gemeinsame Gedächtnis für beide Entwicklungsrechner. Claud
 
 | Feld | Wert |
 |---|---|
-| Zuletzt bearbeitet | 15.12.2026, MacBook (Claude Code), Zweig docs-kaderliste-oberflaeche |
-| Aktueller Zweig | main (Beispielturniere mit Pull-Request #42 und erfundene Betreuernamen mit Pull-Request #41 am 04.12.2026 zusammengeführt) |
+| Zuletzt bearbeitet | 15.12.2026, MacBook (Claude Code), Zweig kaderliste-oberflaeche |
+| Aktueller Zweig | kaderliste-oberflaeche (Entwurf und Plan mit Pull-Request #43 am 15.12.2026 zusammengeführt) |
 | Letzte fertige Aufgabe | Beispielturniere, Tasks 1 und 2 samt Korrekturen aus dem Abschlussreview, zusammengeführt 04.12.2026 (Pull-Requests #41, #42); davor Turnierabrechnung Stufe 2b (Pull-Requests #36, #37), Paket 1.4.0 (Commit 1d08770) |
-| In Arbeit | Kaderliste: Oberfläche überarbeiten (Entwurf freigegeben 15.12.2026, Umsetzungsplan abgelegt, Punkt 15 unten); beim Projektinhaber offen: Beispielturniere auf dem Test-Webspace einspielen (Punkt 14), Anmeldung als Trainerin prüfen (T1, T2, T3 sichtbar). Danach Plan 2c ins Repository holen |
+| In Arbeit | Kaderliste: Oberfläche überarbeiten, Tasks 1 bis 3 umgesetzt, Review erledigt, Pull-Request #44 wartet auf Freigabe (Abschnitt „Kaderliste: Oberfläche“, Punkt 15 unten); beim Projektinhaber offen: Beispielturniere auf dem Test-Webspace einspielen (Punkt 14), Anmeldung als Trainerin prüfen (T1, T2, T3 sichtbar). Danach Plan 2c ins Repository holen |
 
 ## Aufgabenstand (Etappe 1)
 
@@ -289,6 +289,26 @@ Entwurf `docs/superpowers/specs/2026-12-03-beispielturniere-design.md`, Plan `do
 **Abweichungen und Entscheidungen:**
 - Sätze fest 75/50 statt aus `fee_settings`: Geschwisterkind (75) und Absage (50) stehen in der SQL-Datei fest; nur `guest_pct` von Turnier 1 und 2 wird aus `fee_settings` übernommen (Turnier 3 leer). Der Entwurf sah für alle Sätze `fee_settings` vor.
 - Review-Entscheidung zu Task 1: Der Test „legt drei Turniere an“ setzt vor dem Einspielen `fee_settings.guest_pct` auf 60 und prüft 60 für Turnier 1 und 2, NULL für Turnier 3. Vorher war die Prüfung wirkungslos, weil der Seed den Satz leer lässt.
+
+## Kaderliste: Oberfläche (1.5.0)
+
+Plan `docs/superpowers/plans/2026-12-15-kaderliste-oberflaeche.md`, Entwurf `docs/superpowers/specs/2026-12-15-kaderliste-oberflaeche-design.md`. Zweig `kaderliste-oberflaeche`, umgesetzt am 15.12.2026 auf dem MacBook, Pull-Request #44.
+
+| Task | Stand | Bemerkung |
+|---|---|---|
+| 1 Reine Funktionen | fertig | `roster-view.js`: `MULTI_KEYS`, Filter als Arrays, `VIEWS`, `viewColumns`, `availableViews`, `SECTIONS`, `panelSections`, `neighborId`; Rauchtest F15 bis F18 |
+| 2 Ansichten und Klick-Filter | fertig | Reiter, Schaltflächen für AK und Kaderstatus, Umschalter Status, Name und Vorname bleiben beim Scrollen stehen, neues Aussehen; Rauchtest F19, F20, F10 neu; Checkliste K24, K25 |
+| 3 Seitenleiste, Version 1.5.0 | fertig | `public/js/roster-panel.js` ersetzt den Dialog (Lesen und Bearbeiten, Vorheriger und Nächster, Rückfrage „Änderungen verwerfen?“, Esc); Rauchtest F21 bis F24; Checkliste K26 |
+
+Tests: 422 PHP-Tests grün gegen `bvbb_test_mac` (PHP 8.4, keine übersprungen), Rauchtest 744 Prüfungen grün in Chromium, Firefox und WebKit (15.12.2026, nach den Korrekturen aus dem Review).
+
+Abweichungen vom Plan:
+- „Alle Spalten“ zeigt Name und Vorname ebenfalls vorn (Entwurf: in jeder Ansicht vorn). Der Export bleibt in der bisherigen Reihenfolge (Nummer, nuLiga-ID, Name, Vorname …).
+- Der Sprung aus der Datenprüfung öffnet die Seitenleiste erst ab Task 3 (in Task 2 hätte der modale Dialog den Ablauf blockiert).
+- Das Anlegen eines Spielers prüft der Rauchtest nach allen Browsern (`create_player`), weil ein neuer Spieler die Zählung „von 59“ der folgenden Browser ändern würde.
+- Das Paket 1.5.0 wird erst nach dem Zusammenführen gebaut.
+
+Abschlussreview (frischer Reviewer, 15.12.2026): keine kritischen Befunde. Behoben: ungespeicherte Änderungen gingen beim Jahreswechsel, bei „Übernehmen“ im Import und beim Seitenwechsel still verloren (jetzt Rückfrage, beim Neuladen fragt der Browser); Fokus beim Öffnen, Weiterblättern und Schließen per Tastatur; Esc auch mit Fokus in der Tabelle; Doppelklick auf „Speichern“ legte einen neuen Spieler zweimal an. Rauchtest F25 bis F28. Bewusst offen (klein): Abbrechen nach Sprung aus der Datenprüfung lässt die Filter zurückgesetzt; gewählte Zeile verliert beim Überfahren ihre Farbe; Kontrast gedrückter Schaltflächen im dunklen Modus (wie bestehende Schaltflächen); keine Regel für schmale Fenster.
 
 ## Nächster Schritt
 

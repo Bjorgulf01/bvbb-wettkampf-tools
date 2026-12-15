@@ -3,11 +3,13 @@
 // liefert (weil die Rolle es nicht lesen darf), gibt es hier nicht. Bearbeiten nur für Felder, die die
 // Antwort enthält und die laut GET /api/me schreibbar sind.
 import { api, query, errorText, ApiError } from './api.js';
-import { el, clear, formatDate, flash, loadXlsx } from './dom.js';
+import { el, clear, flash, loadXlsx } from './dom.js';
+import { PlayerPanel, HEALTH_HINT, LABELS, LIGHT, LONG, display } from './roster-panel.js';
 import { renderClubs } from './clubs.js';
 import { renderCoaches } from './coaches.js';
 import {
-  ROSTER_STATUS_ORDER, defaultFilters, filterOptions, filterRows, sortRows, visibleFilterKeys,
+  MULTI_KEYS, ROSTER_STATUS_ORDER, availableViews, defaultFilters, filterOptions, filterRows, neighborId, sortRows,
+  viewColumns, visibleFilterKeys,
 } from './roster-view.js';
 
 /**
@@ -35,27 +37,11 @@ const HEADERS = [
   [/^(telefon)?vater$/, 'Vater'], [/^(t-?shirt.*)?$/, 'T-Shirt Größe oder leer'],
 ];
 
-const LABELS = {
-  list_no: 'Nummer', nuliga_id: 'nuLiga-ID', last_name: 'Name', first_name: 'Vorname', ak: 'AK', gender: 'm/w',
-  roster_status: 'Kaderstatus', active: 'Status', club_name: 'Verein', club_short: 'Kürzel', state: 'Bundesland',
-  birth_year: 'Jahrgang', birth_date: 'Geburtstag', trainer_info: 'Trainer Mail/Verein', school: 'Schule/Klasse/Lehrer',
-  school_contact: 'Kontakt Schulbefreiungen', training_site: 'Trainingsort', sportmed_status: 'SpoMed (Ampel)',
-  sportmed_note: 'SpoMed', antidoping_status: 'Anti Doping (Ampel)', antidoping_note: 'Anti Doping',
-  email1: 'E-Mail 1', email2: 'E-Mail 2', phone_player: 'Telefon Spieler', phone_mother: 'Telefon Mutter',
-  phone_father: 'Telefon Vater', shirt_size: 'T-Shirt-Größe',
-};
-
 /** Anzeigereihenfolge wie in der Kaderliste. Felder, die hier fehlen, kommen ans Ende. */
 const ORDER = ['list_no', 'nuliga_id', 'last_name', 'first_name', 'ak', 'gender', 'roster_status', 'active',
   'club_name', 'club_short', 'state', 'birth_year', 'birth_date', 'trainer_info', 'school', 'school_contact',
   'training_site', 'sportmed_status', 'sportmed_note', 'antidoping_status', 'antidoping_note', 'email1', 'email2',
   'phone_player', 'phone_mother', 'phone_father', 'shirt_size'];
-
-const LIGHT = { done: ['●', 'erledigt'], scheduled: ['●', 'terminiert'], open: ['●', 'offen'], unclear: ['?', 'unklar'] };
-const LONG = ['trainer_info', 'school_contact', 'sportmed_note', 'antidoping_note'];
-const HEALTH_NOTES = ['sportmed_note', 'antidoping_note'];
-const HEALTH_HINT = 'Nur Datum und Status eintragen, keine Befunde oder medizinischen Angaben.';
-const BIRTH_YEAR_HINT = 'wird aus dem Geburtstag übernommen';
 
 /** Kaderstatus in fachlicher Reihenfolge; steht in roster-view.js (ohne Ringabhängigkeit) und wird hier weitergegeben. */
 export { ROSTER_STATUS_ORDER };
@@ -76,8 +62,27 @@ const SKIP_TEXT = {
   ambiguous_match: 'Name in der Datenbank mehrfach vorhanden, nicht zugeordnet',
 };
 
+/** Geöffnete Spielerliste, damit ein Seitenwechsel bei ungespeicherten Änderungen nachfragen kann. */
+let activeView = null;
+
+/** true, wenn die Kaderliste verlassen werden darf (fragt bei ungespeicherten Änderungen in der Seitenleiste). */
+export function confirmLeaveRoster() {
+  if (!activeView || !activeView.sidePanel || !activeView.root.isConnected) return true;
+  if (!activeView.sidePanel.confirmLeave()) return false;
+  activeView.sidePanel.destroy();
+  activeView = null;
+  return true;
+}
+
+// Neu laden oder Fenster schließen: der Browser fragt selbst (eigener Text ist dort nicht möglich).
+window.addEventListener('beforeunload', (e) => {
+  if (activeView?.root.isConnected && activeView.sidePanel?.isDirty()) e.preventDefault();
+});
+
 export function renderRoster(root, sess, tab) {
   clear(root);
+  activeView?.sidePanel?.destroy();
+  activeView = null;
   root.append(el('nav', { class: 'tabs', 'aria-label': 'Ansicht' },
     el('button', { type: 'button', 'aria-selected': String(tab === 'players'), onclick: () => { location.hash = '#/kader'; } }, 'Spieler'),
     sess.can('clubs') ? el('button', { type: 'button', 'aria-selected': String(tab === 'clubs'), onclick: () => { location.hash = '#/kader/vereine'; } }, 'Vereine') : null,
@@ -87,7 +92,10 @@ export function renderRoster(root, sess, tab) {
   root.append(body);
   if (tab === 'clubs' && sess.can('clubs')) renderClubs(body, sess);
   else if (tab === 'coaches' && sess.can('coaches')) renderCoaches(body, sess);
-  else new PlayersView(body, sess).load();
+  else {
+    activeView = new PlayersView(body, sess);
+    activeView.load();
+  }
 }
 
 class PlayersView {
@@ -101,6 +109,8 @@ class PlayersView {
     this.sortKey = 'last_name';
     this.sortDir = 'asc';
     this.highlight = null;
+    this.selected = null; // in der Seitenleiste geöffneter Spieler
+    this.view = 'overview';
     this.scrollToId = null; // einmal zu dieser Zeile scrollen (nach Speichern oder Sprung), danach nicht mehr
     this.writable = new Set(sess.me.write_fields || []);
   }
@@ -129,36 +139,67 @@ class PlayersView {
     return sortRows(filterRows(this.rows, this.filters), this.sortKey, this.sortDir);
   }
 
-  /** Filterleiste: Suche (Name, Vorname) und je lesbarer Spalte eine Auswahl mit den vorkommenden Werten. */
+  /** Filterleiste: Suche, Klick-Filter für AK und Kaderstatus, Umschalter für den Status, sonst Auswahllisten. */
   filterBar() {
-    this.controls = {};
+    this.sync = {}; // je Filter: Bedienelement aus this.filters nachziehen
     const changed = () => this.renderTable();
     const search = el('input', { type: 'search', placeholder: 'Name oder Vorname', value: this.filters.search,
       oninput: (e) => { this.filters.search = e.target.value; changed(); } });
-    this.controls.search = search;
+    this.sync.search = () => { search.value = this.filters.search; };
     const bar = el('div', { class: 'filters', role: 'search' },
       el('label', { dataset: { filter: 'search' } }, 'Suche', search));
     for (const key of visibleFilterKeys(this.rows)) {
-      const opts = filterOptions(this.rows, key);
-      const current = this.filters[key];
-      if (current !== '' && !opts.some((o) => o.value === current)) {
-        opts.push({ value: current, label: key === 'active' ? (current === 'true' ? 'aktiv' : 'passiv') : current });
-      }
-      const sel = el('select', { onchange: (e) => { this.filters[key] = e.target.value; changed(); } },
-        el('option', { value: '' }, 'alle'),
-        opts.map((o) => el('option', { value: o.value }, o.label)));
-      sel.value = current;
-      this.controls[key] = sel;
-      bar.append(el('label', { dataset: { filter: key } }, FILTER_LABELS[key], sel));
+      if (MULTI_KEYS.includes(key) || key === 'active') bar.append(this.chipGroup(key, changed));
+      else bar.append(this.selectFilter(key, changed));
     }
-    bar.append(el('button', { type: 'button', onclick: () => { this.setFilters(defaultFilters()); } }, 'Filter zurücksetzen'));
+    bar.append(el('button', { type: 'button', class: 'reset', onclick: () => { this.setFilters(defaultFilters()); } }, 'Filter zurücksetzen'));
     return bar;
+  }
+
+  /** Gruppe von Schaltflächen: Mehrfachauswahl (AK, Kaderstatus) oder Umschalter aktiv | passiv | alle. */
+  chipGroup(key, changed) {
+    const multi = MULTI_KEYS.includes(key);
+    let opts = multi ? filterOptions(this.rows, key)
+      : [{ value: 'true', label: 'aktiv' }, { value: 'false', label: 'passiv' }, { value: '', label: 'alle' }];
+    if (multi) { // gesetzte Werte, die nicht mehr vorkommen, bleiben wählbar
+      for (const v of this.filters[key]) if (!opts.some((o) => o.value === v)) opts = [...opts, { value: v, label: v }];
+    }
+    const isOn = (v) => (multi ? this.filters[key].includes(v) : this.filters[key] === v);
+    const buttons = opts.map((o) => el('button', {
+      type: 'button', class: 'chip', dataset: { value: o.value }, 'aria-pressed': String(isOn(o.value)),
+      onclick: () => {
+        if (multi) {
+          const cur = this.filters[key];
+          this.filters[key] = cur.includes(o.value) ? cur.filter((x) => x !== o.value) : [...cur, o.value];
+        } else {
+          this.filters[key] = o.value;
+        }
+        this.sync[key]();
+        changed();
+      },
+    }, o.label));
+    this.sync[key] = () => { for (const b of buttons) b.setAttribute('aria-pressed', String(isOn(b.dataset.value))); };
+    return el('div', { class: 'chips', role: 'group', 'aria-label': FILTER_LABELS[key], dataset: { filter: key } },
+      el('span', { class: 'chips-label', 'aria-hidden': 'true' }, FILTER_LABELS[key]), buttons);
+  }
+
+  /** Auswahlliste mit den vorkommenden Werten, dazu „alle“. */
+  selectFilter(key, changed) {
+    const opts = filterOptions(this.rows, key);
+    const current = this.filters[key];
+    if (current !== '' && !opts.some((o) => o.value === current)) opts.push({ value: current, label: current });
+    const sel = el('select', { onchange: (e) => { this.filters[key] = e.target.value; changed(); } },
+      el('option', { value: '' }, 'alle'),
+      opts.map((o) => el('option', { value: o.value }, o.label)));
+    sel.value = current;
+    this.sync[key] = () => { sel.value = this.filters[key] ?? ''; };
+    return el('label', { dataset: { filter: key } }, FILTER_LABELS[key], sel);
   }
 
   /** Filter setzen und die Bedienelemente nachziehen (ohne den Bereich darüber neu aufzubauen). */
   setFilters(filters) {
     this.filters = filters;
-    for (const [k, c] of Object.entries(this.controls || {})) c.value = filters[k] ?? '';
+    for (const fn of Object.values(this.sync || {})) fn();
     this.renderTable();
   }
 
@@ -170,60 +211,102 @@ class PlayersView {
     this.tableBox.querySelector('th[aria-sort] button.sort')?.focus();
   }
 
+  /** Reiterleiste der Ansichten; ohne Reiterleiste, wenn es nur eine Ansicht gibt. */
+  viewTabs(views) {
+    if (views.length < 2) return null;
+    const buttons = views.map((v) => el('button', {
+      type: 'button', dataset: { view: v.key }, 'aria-pressed': String(v.key === this.view),
+      onclick: () => {
+        this.view = v.key;
+        for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.view === this.view));
+        this.renderTable();
+      },
+    }, v.label));
+    return el('nav', { class: 'views', 'aria-label': 'Ansicht' }, buttons);
+  }
+
   render() {
     clear(this.root);
     const cols = this.columns();
     const canEdit = this.writable.size > 0;
-    const yearSel = el('select', { 'aria-label': 'Jahr', onchange: (e) => { this.year = Number(e.target.value); this.load(); } },
+    const views = availableViews(cols);
+    if (!views.some((v) => v.key === this.view)) this.view = views[0]?.key ?? 'overview';
+    const yearSel = el('select', { 'aria-label': 'Jahr', onchange: (e) => {
+      if (!this.sidePanel.confirmLeave()) { e.target.value = String(this.year); return; }
+      this.year = Number(e.target.value);
+      this.load();
+    } },
       [-1, 0, 1, 2].map((d) => {
         const y = new Date().getFullYear() + d;
         return el('option', { value: String(y), selected: y === this.year }, String(y));
       }));
     this.countNode = el('span', { class: 'count', 'aria-live': 'polite' });
-    this.root.append(el('div', { class: 'toolbar' },
-      el('label', {}, 'Jahr', yearSel),
+    this.root.append(el('div', { class: 'rhead' },
+      el('h1', {}, 'Spieler'),
       this.countNode,
-      canEdit && this.writable.has('last_name') && this.writable.has('first_name')
-        ? el('button', { type: 'button', onclick: () => this.edit(null, cols) }, 'Neuer Spieler') : null,
-      this.sess.canImport() ? el('button', { type: 'button', onclick: () => this.pickImport() }, 'Import') : null,
-      this.sess.canImport() ? el('button', { type: 'button', onclick: () => this.showIssues() }, 'Datenprüfung') : null,
-      el('button', { type: 'button', onclick: () => this.export() }, 'Export'),
+      el('div', { class: 'ractions' },
+        el('label', {}, 'Jahr', yearSel),
+        this.sess.canImport() ? el('button', { type: 'button', onclick: () => this.pickImport() }, 'Import') : null,
+        this.sess.canImport() ? el('button', { type: 'button', onclick: () => this.showIssues() }, 'Datenprüfung') : null,
+        el('button', { type: 'button', onclick: () => this.export() }, 'Export'),
+        canEdit && this.writable.has('last_name') && this.writable.has('first_name')
+          ? el('button', { type: 'button', class: 'p', onclick: () => this.openPanel(null) }, 'Neuer Spieler') : null),
     ));
-    if (this.rows.length) this.root.append(this.filterBar());
     this.panel = el('div');
     this.root.append(this.panel);
     this.tableBox = el('div', { class: 'sc' });
-    this.root.append(this.tableBox);
-    this.renderTable(cols);
+    this.side = el('aside', { class: 'side', hidden: true, 'aria-label': 'Spieler' });
+    this.sidePanel?.destroy();
+    this.sidePanel = new PlayerPanel(this.side, {
+      writable: this.writable,
+      order: ORDER,
+      onSaved: (id) => this.saved(id),
+      onNavigate: (id, which) => this.openPanel(id, which),
+      onClose: () => this.closePanel(),
+    });
+    this.root.append(el('div', { class: 'rcard' },
+      this.viewTabs(views),
+      this.rows.length ? this.filterBar() : null,
+      el('div', { class: 'rbody' }, this.tableBox, this.side)));
+    // Nach dem Neuladen (Speichern, Jahr) bleibt der geöffnete Spieler offen, sofern es ihn noch gibt.
+    const open = this.rows.find((r) => r.id === this.selected);
+    if (open) this.sidePanel.show(open, cols);
+    else this.selected = null;
+    this.renderTable();
   }
 
-  /** Spaltenkopf als Schaltfläche; ▲ ▼ und aria-sort zeigen die Sortierung. */
+  /** Spaltenkopf als Schaltfläche; ▲ ▼ und aria-sort zeigen die Sortierung. Name und Vorname bleiben stehen. */
   head(c) {
     const active = this.sortKey === c;
     const asc = this.sortDir === 'asc';
-    return el('th', { scope: 'col', 'aria-sort': active ? (asc ? 'ascending' : 'descending') : null },
+    return el('th', { scope: 'col', class: stickClass(c) || null, 'aria-sort': active ? (asc ? 'ascending' : 'descending') : null },
       el('button', { type: 'button', class: 'sort', onclick: () => this.sortBy(c) },
         LABELS[c] || c, active ? el('span', { class: 'arrow', 'aria-hidden': 'true' }, asc ? ' ▲' : ' ▼') : null));
   }
 
-  renderTable(cols = this.columns(), rows = this.visibleRows()) {
+  renderTable(rows = this.visibleRows()) {
+    const cols = viewColumns(this.view, this.columns());
     this.countNode.textContent = `${rows.length} von ${this.rows.length} Spielern`;
     clear(this.tableBox);
     if (!this.rows.length) {
       this.tableBox.append(el('p', { class: 'msg' }, 'Keine Spieler vorhanden.'));
       return;
     }
-    const canEdit = this.writable.size > 0;
-    const table = el('table', {},
-      el('thead', {}, el('tr', {}, canEdit ? el('th', {}, '') : null, cols.map((c) => this.head(c)))),
+    const table = el('table', { class: 'roster' },
+      el('thead', {}, el('tr', {}, cols.map((c) => this.head(c)))),
       el('tbody', {}, rows.map((r) => el('tr', {
         id: 'p' + r.id,
-        class: [r.id === this.highlight ? 'hl' : '', r.active === false ? 'passive' : ''].join(' ').trim() || null,
+        dataset: { id: String(r.id) },
+        class: [r.id === this.highlight ? 'hl' : '', r.id === this.selected ? 'sel' : '', r.active === false ? 'passive' : '']
+          .join(' ').trim() || null,
+        onclick: () => this.openPanel(r.id),
       },
-      canEdit ? el('td', {}, el('button', { type: 'button', class: 'link', onclick: () => this.edit(r, cols) }, 'Bearbeiten')) : null,
       cols.map((c) => this.cell(c, r[c]))))),
     );
     this.tableBox.append(table);
+    if (this.selected !== null && this.sidePanel.isOpen()) {
+      this.sidePanel.setNav(neighborId(rows, this.selected, -1), neighborId(rows, this.selected, 1));
+    }
     if (this.scrollToId) {
       document.getElementById('p' + this.scrollToId)?.scrollIntoView({ block: 'center' });
       this.scrollToId = null;
@@ -231,82 +314,49 @@ class PlayersView {
   }
 
   cell(key, v) {
+    if (key === 'last_name') {
+      // Für die Tastatur: der Name öffnet die Seitenleiste (der Klick geht über die Zeile).
+      return el('td', { class: stickClass(key) }, el('button', { type: 'button', class: 'name' }, display(key, v)));
+    }
     if (key.endsWith('_status') && LIGHT[v]) {
       const [sym, text] = LIGHT[v];
       return el('td', { title: text }, el('span', { class: 'light ' + v, 'aria-hidden': 'true' }, sym), ' ', text);
     }
-    const cls = LONG.includes(key) ? 'wrap' : (typeof v === 'number' ? 'num' : null);
+    if (key === 'roster_status' && v) return el('td', {}, el('span', { class: 'ks ' + v }, v));
+    const cls = [stickClass(key), LONG.includes(key) ? 'wrap' : (typeof v === 'number' ? 'num' : '')].join(' ').trim() || null;
     return el('td', { class: cls }, display(key, v));
   }
 
-  // ---------- Bearbeiten ----------
+  /** Öffnet einen Spieler (id) oder „Neuer Spieler“ (null) in der Seitenleiste; fragt bei ungespeicherten Änderungen. */
+  openPanel(id, focus = 'title') {
+    const row = id === null ? null : this.rows.find((r) => r.id === id);
+    if (id !== null && !row) return;
+    if (id !== null && this.sidePanel.isOpen() && this.sidePanel.currentId === id) return;
+    if (!this.sidePanel.confirmLeave()) return;
+    this.selected = id;
+    this.sidePanel.show(row, this.columns());
+    this.renderTable();
+    this.sidePanel.focus(focus); // nach renderTable: erst dann sind Vorheriger und Nächster freigegeben
+  }
 
-  edit(row, cols) {
-    const isNew = row === null;
-    const fields = ORDER.filter((k) => this.writable.has(k) && (isNew || cols.includes(k)));
-    const inputs = {};
-    const form = el('div', { class: 'form' });
-    for (const k of fields) {
-      const input = inputFor(k, isNew ? (k === 'active' ? true : null) : row[k]);
-      inputs[k] = input;
-      const label = el('label', { class: LONG.includes(k) ? 'full' : null, dataset: { field: k } }, LABELS[k] || k, input,
-        el('span', { class: 'fe' }));
-      if (HEALTH_NOTES.includes(k)) label.append(el('span', { class: 'warn' }, HEALTH_HINT));
-      form.append(label);
-    }
-    // Jahrgang gesperrt, solange ein Geburtstag eingetragen ist (der Server übernimmt das Jahr).
-    const yearLocked = () => Boolean(inputs.birth_date && inputs.birth_year && inputs.birth_date.value !== '');
-    if (inputs.birth_date && inputs.birth_year) {
-      const hint = el('span', { class: 'hint', hidden: true }, BIRTH_YEAR_HINT);
-      form.querySelector('label[data-field="birth_year"]').append(hint);
-      const sync = () => {
-        const locked = yearLocked();
-        inputs.birth_year.disabled = locked;
-        hint.hidden = !locked;
-        if (locked) inputs.birth_year.value = inputs.birth_date.value.slice(0, 4);
-      };
-      inputs.birth_date.addEventListener('input', sync);
-      inputs.birth_date.addEventListener('change', sync);
-      sync();
-    }
-    const msg = el('p', { class: 'msg err', hidden: true });
-    const dlg = el('dialog', {},
-      el('h2', {}, isNew ? 'Neuer Spieler' : `${row.last_name || ''}, ${row.first_name || ''}`),
-      form, msg,
-      el('div', { class: 'actions' },
-        el('button', { type: 'button', onclick: () => { dlg.close(); } }, 'Abbrechen'),
-        el('button', { type: 'button', class: 'p', onclick: () => save() }, 'Speichern')));
-    const save = async () => {
-      for (const l of form.querySelectorAll('label')) { l.classList.remove('bad'); l.querySelector('.fe').textContent = ''; }
-      msg.hidden = true;
-      const body = {};
-      for (const k of fields) {
-        if (k === 'birth_year' && yearLocked()) continue; // gesperrt: nicht mitschicken
-        const v = readInput(k, inputs[k]);
-        if (isNew ? v !== null : !same(v, row[k])) body[k] = v;
-      }
-      if (!isNew && !Object.keys(body).length) { dlg.close(); return; }
-      try {
-        if (isNew) await api('POST', '/api/players', body);
-        else await api('PUT', '/api/players/' + row.id, body);
-      } catch (e) {
-        for (const f of (e.body && e.body.fields) || []) {
-          const l = form.querySelector(`label[data-field="${CSS.escape(f)}"]`);
-          if (l) { l.classList.add('bad'); l.querySelector('.fe').textContent = e.body.reason === 'duplicate' ? 'schon vergeben' : 'ungültig'; }
-        }
-        msg.textContent = errorText(e);
-        msg.hidden = false;
-        return;
-      }
-      dlg.close();
-      flash(isNew ? 'Spieler angelegt.' : 'Gespeichert.');
-      this.highlight = isNew ? null : row.id;
-      this.scrollToId = this.highlight;
-      this.load();
-    };
-    dlg.addEventListener('close', () => dlg.remove());
-    document.body.append(dlg);
-    dlg.showModal();
+  closePanel() {
+    if (!this.sidePanel.confirmLeave()) return;
+    const id = this.sidePanel.currentId;
+    this.sidePanel.close();
+    this.selected = null;
+    this.renderTable();
+    if (id !== null) document.querySelector(`#p${id} button.name`)?.focus(); // Fokus zurück in die Tabelle
+  }
+
+  /** Nach dem Speichern: neu laden, Spieler bleibt offen und hervorgehoben, Filter und Sortierung bleiben. */
+  async saved(id) {
+    this.selected = id;
+    this.highlight = id;
+    this.scrollToId = id;
+    await this.load();
+    this.sidePanel.setSaved();
+    this.sidePanel.focus('title');
+    flash('Gespeichert.');
   }
 
   // ---------- Import ----------
@@ -362,6 +412,7 @@ class PlayersView {
       el('div', { class: 'actions' },
         el('button', { type: 'button', onclick: () => clear(this.panel) }, applied ? 'Schließen' : 'Abbrechen'),
         applied ? null : el('button', { type: 'button', class: 'p', onclick: async (e) => {
+          if (!this.sidePanel.confirmLeave()) return; // das Neuladen verwürfe ungespeicherte Änderungen
           e.target.disabled = true;
           try {
             const done = await api('POST', '/api/players/import', { rows: parsed.rows, dry_run: false, year: this.year });
@@ -402,6 +453,7 @@ class PlayersView {
     this.highlight = id;
     this.scrollToId = id;
     this.setFilters({ ...defaultFilters(), active: '' });
+    this.openPanel(id);
   }
 
   // ---------- Export ----------
@@ -504,43 +556,10 @@ function parseSheet(XLSX, sheet) {
   return { rows, excelRows };
 }
 
-function display(key, v) {
-  if (v === null || v === undefined) return '';
-  if (key === 'active') return v ? 'aktiv' : 'passiv';
-  if (key === 'birth_date') return formatDate(v);
-  if (key.endsWith('_status')) return LIGHT[v] ? LIGHT[v][1] : String(v);
-  return String(v);
+/** Name und Vorname bleiben beim waagerechten Scrollen stehen. */
+function stickClass(key) {
+  if (key === 'last_name') return 'stick';
+  if (key === 'first_name') return 'stick stick2';
+  return '';
 }
 
-function inputFor(key, v) {
-  if (key === 'active') return el('select', {}, el('option', { value: '1', selected: v !== false }, 'aktiv'),
-    el('option', { value: '0', selected: v === false }, 'passiv'));
-  if (key === 'gender') return select(['', 'm', 'w'], v);
-  if (key === 'roster_status') return select(['', ...ROSTER_STATUS_ORDER], v);
-  if (key === 'birth_date') return el('input', { type: 'date', value: v || '' });
-  if (key === 'list_no' || key === 'birth_year') return el('input', { type: 'text', inputmode: 'numeric', value: v ?? '' });
-  if (key === 'nuliga_id') return el('input', { type: 'text', placeholder: '08-000000', maxlength: '9', value: v ?? '' });
-  if (LONG.includes(key)) return el('textarea', { rows: '3', maxlength: HEALTH_NOTES.includes(key) ? '200' : null, value: v ?? '' });
-  return el('input', { type: key.startsWith('email') ? 'email' : 'text', value: v ?? '' });
-}
-
-function select(values, v) {
-  const opts = values.includes(v ?? '') ? values : [...values, v];
-  return el('select', {}, opts.map((o) => el('option', { value: o, selected: (v ?? '') === o }, o === '' ? '–' : o)));
-}
-
-/** Wert aus dem Formular: leer wird null, Zahlen werden Zahlen (sonst Text, die Prüfung lehnt ihn ab). */
-function readInput(key, input) {
-  const raw = input.value;
-  if (key === 'active') return raw === '1';
-  const t = raw.trim();
-  if (t === '') return null;
-  if (key === 'list_no' || key === 'birth_year') return /^\d+$/.test(t) ? Number(t) : t;
-  return t;
-}
-
-/** Vergleich mit dem gespeicherten Wert; Zeilenumbrüche aus Excel (\r\n) gelten wie die des Formulars (\n). */
-function same(a, b) {
-  const n = (v) => (typeof v === 'string' ? v.replace(/\r\n?/g, '\n') : (v ?? null));
-  return n(a) === n(b);
-}
