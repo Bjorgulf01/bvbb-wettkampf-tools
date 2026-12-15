@@ -71,6 +71,8 @@ docker compose -f tools/dev-env/docker-compose.dev.yml run --rm php php tools/pa
 
 **Von 1.3.0 auf 1.4.0:** zuerst `migrations/006_tournament_incomes.sql` importieren. Sie legt die Tabelle für sonstige Einnahmen eines Turniers an. Neu ist die Abrechnung von Turnieren (Abschnitt „Turniere abrechnen“). `/api/health` meldet danach `"version":"1.4.0"`.
 
+**Von 1.4.0 auf 1.5.0:** keine neue Migration. Neu ist die Oberfläche der Kaderliste: Reiter für Ansichten, Klick-Filter für AK und Kaderstatus und eine Seitenleiste zum Lesen und Bearbeiten statt des Dialogs (neue Datei `webseiten/js/roster-panel.js`). `/api/health` meldet danach `"version":"1.5.0"`.
+
 Gibt es später SSH, ersetzt `php bvbb-app/bin/migrate.php` Schritt 1.
 
 ## Vereine aus nuLiga importieren
