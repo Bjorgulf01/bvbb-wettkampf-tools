@@ -950,6 +950,92 @@ def tournament_read_only(s, bname, tid):
           pg.locator("section.athletes tbody tr").count() == 2 and pg.locator("section.expenses tbody tr").count() == 1)
 
 
+def row_name(row):
+    """„Name, Vorname“ einer Tabellenzeile."""
+    return row.locator("button.name").inner_text() + ", " + row.locator("td.stick2").inner_text()
+
+
+def panel_read_only(s, bname, who):
+    """Seitenleiste ohne Schreibrecht: nur Text, keine Eingaben, kein Speichern (Review Focus 3)."""
+    pg = s.page
+    side = pg.locator("aside.side")
+    pg.locator("table.roster tbody tr").first.click()
+    expect(side).to_be_visible()
+    check(f"{bname} F23: {who} – Seitenleiste nur lesend", side.locator(".ro").count() > 0 and side.locator("input, select, textarea").count() == 0
+          and side.get_by_role("button", name="Speichern").count() == 0, (side.locator(".ro").count(), side.locator("input, select, textarea").count()))
+    if who == "basis":
+        check(f"{bname} F23: basis – nur Abschnitt Stammdaten", side.locator("h3").all_text_contents() == ["Stammdaten"], side.locator("h3").all_text_contents())
+    side.get_by_role("button", name="Schließen").click()
+    expect(side).to_be_hidden()
+
+
+def side_panel(s, bname):
+    """Seitenleiste als Kaderpflege: Weiterblättern, Rückfrage, Esc, Neuer Spieler ohne Namen (Review Focus 1 und 2)."""
+    pg = s.page
+    side = pg.locator("aside.side")
+    rows = pg.locator("table.roster tbody tr")
+    pg.get_by_role("button", name="Filter zurücksetzen").click()
+    lasts = rows.locator("button.name").all_inner_texts()
+    j = next(i for i, n in enumerate(lasts) if n != lasts[0])
+    rows.nth(j).locator("button.name").click()
+    expect(side.locator("h2")).to_have_text(row_name(rows.nth(j)))
+    pg.locator('.filters [data-filter="search"] input').fill(lasts[0])
+    expect(rows.nth(0).locator("button.name")).to_have_text(lasts[0])
+    side.get_by_role("button", name="Nächster").click()
+    check(f"{bname} F21: Nächster nach Filterwechsel springt zum ersten", side.locator("h2").inner_text() == row_name(rows.nth(0)),
+          (side.locator("h2").inner_text(), row_name(rows.nth(0))))
+    pg.locator('.filters [data-filter="search"] input').fill("")
+    a, b = row_name(rows.nth(0)), row_name(rows.nth(1))
+    rows.nth(0).locator("button.name").click()
+    site = side.locator('label[data-field="training_site"] input')
+    site.fill("geändert " + bname)
+    msgs, puts = [], []
+    pg.on("request", lambda r: puts.append(r.url) if r.method == "PUT" and "/api/players/" in r.url else None)
+    pg.once("dialog", lambda d: (msgs.append(d.message), d.dismiss()))
+    rows.nth(1).locator("button.name").click()
+    check(f"{bname} F22: ungespeicherte Änderung – Rückfrage, „Abbrechen“ behält Wert",
+          msgs == ["Änderungen verwerfen?"] and side.locator("h2").inner_text() == a and site.input_value() == "geändert " + bname,
+          (msgs, side.locator("h2").inner_text(), site.input_value()))
+    pg.once("dialog", lambda d: d.accept())
+    rows.nth(1).locator("button.name").click()
+    expect(side.locator("h2")).to_have_text(b)
+    check(f"{bname} F22: „OK“ verwirft und wechselt", not puts, puts)
+    side.locator('label[data-field="training_site"] input').fill("noch einmal geändert")
+    pg.once("dialog", lambda d: d.accept())
+    side.locator('label[data-field="training_site"] input').press("Escape")
+    expect(side).to_be_hidden()
+    check(f"{bname} F22: Esc schließt (mit Rückfrage bei Änderung)", not puts, puts)
+    before = pg.locator(".count").inner_text()
+    pg.get_by_role("button", name="Neuer Spieler").click()
+    expect(side.locator("h2")).to_have_text("Neuer Spieler")
+    side.get_by_role("button", name="Speichern").click()
+    expect(side.locator("p.msg.err")).to_be_visible()
+    check(f"{bname} F24: Neuer Spieler ohne Nachname – Meldung, nichts gespeichert, Leiste offen",
+          pg.locator(".count").inner_text() == before and side.is_visible(), (before, pg.locator(".count").inner_text()))
+    side.get_by_role("button", name="Schließen").click()
+    expect(side).to_be_hidden()
+
+
+def create_player(p, bname):
+    """Neuer Spieler über die Seitenleiste. Läuft nach allen Browsern, weil er die Zahl der Spieler ändert."""
+    browser = getattr(p, bname).launch()
+    s = Session(browser, bname, "Karl Kaderpflege")
+    pg = s.page
+    s.open_roster()
+    side = pg.locator("aside.side")
+    pg.get_by_role("button", name="Neuer Spieler").click()
+    side.locator('label[data-field="last_name"] input').fill("Neu")
+    side.locator('label[data-field="first_name"] input').fill("Nina")
+    with pg.expect_response(lambda r: r.url.endswith("/api/players") and r.request.method == "POST") as res:
+        side.get_by_role("button", name="Speichern").click()
+    expect(side.locator("h2")).to_have_text("Neu, Nina")
+    check(f"{bname} F24: Neuer Spieler anlegen – Zeile erscheint, Leiste zeigt den neuen Spieler",
+          res.value.status == 201 and pg.locator("table.roster tbody button.name", has_text="Neu").count() >= 1
+          and side.locator(".saved").inner_text() == "Gespeichert.", res.value.status)
+    s.close("neuer-spieler")
+    browser.close()
+
+
 def run(p, bname, first):
     browser = getattr(p, bname).launch()
     page_ctx = browser.new_context()
@@ -1012,7 +1098,7 @@ def run(p, bname, first):
 
     # K15/K16: Kaderstatus-Auswahl und gesperrter Jahrgang im Bearbeiten-Dialog
     pg.locator("tbody button.name").first.click()
-    dlg = pg.locator("dialog[open]")
+    dlg = pg.locator("aside.side")
     opts = dlg.locator('label[data-field="roster_status"] select option').evaluate_all("os => os.map((o) => o.value)")
     check(f"{bname} K15: Kaderstatus leer, NK1, NK2, LK, SK", opts == ["", "NK1", "NK2", "LK", "SK"], opts)
     by = dlg.locator('label[data-field="birth_year"] input')
@@ -1030,7 +1116,7 @@ def run(p, bname, first):
     body = put.value.request.post_data_json
     check(f"{bname} K16: gesperrter Jahrgang wird nicht mitgeschickt", put.value.status == 200 and "birth_year" not in body
           and body.get("birth_date") == day, (put.value.status, body))
-    expect(pg.locator("dialog[open]")).to_have_count(0)
+    expect(pg.locator("aside.side .saved")).to_have_text("Gespeichert.")
 
     pg.get_by_role("button", name="Datenprüfung").click()
     expect(panel).to_contain_text("Datenprüfung")
@@ -1038,9 +1124,11 @@ def run(p, bname, first):
     name = link.inner_text()
     link.click()
     check(f"{bname} D2: Klick auf Befund hebt Zeile hervor", pg.locator("tr.hl").count() == 1 and name.split(",")[0] in pg.locator("tr.hl").inner_text())
+    expect(pg.locator("aside.side h2")).to_contain_text(name.split(",")[0])
+    check(f"{bname} D2: Klick auf Befund öffnet den Spieler in der Seitenleiste", True)
 
     pg.locator("tbody button.name").first.click()
-    dlg = pg.locator("dialog[open]")
+    dlg = pg.locator("aside.side")
     check(f"{bname} K9: Hinweis an SpoMed und Anti Doping", dlg.get_by_text("Nur Datum und Status eintragen, keine Befunde oder medizinischen Angaben.").count() == 2)
     dlg.locator('label[data-field="list_no"] input').fill("abc")
     dlg.get_by_role("button", name="Speichern").click()
@@ -1088,6 +1176,7 @@ def run(p, bname, first):
     s.view("all")
     check(f"{bname} K23: coach – Spalte „nuLiga-ID“ unter „Alle Spalten“", "nuLiga-ID" in s.headers(), s.headers())
     pg = s.page
+    panel_read_only(s, bname, "coach")
     check(f"{bname} K2: coach – keine Bearbeiten/Import/Datenprüfung/Neu",
           all(pg.get_by_role("button", name=n).count() == 0 for n in ["Bearbeiten", "Import", "Datenprüfung", "Neuer Spieler"]))
     with pg.expect_download() as dl:
@@ -1118,6 +1207,7 @@ def run(p, bname, first):
     check(f"{bname} F16: basis – keine Reiterleiste (Review Focus 3)", s.views() == [], s.views())
     check(f"{bname} K23: basis – keine Spalte „nuLiga-ID“", "nuLiga-ID" not in s.headers(), s.headers())
     check(f"{bname} F7: basis – Filter nur Suche und Verein", s.filter_labels() == ["search", "club_name"], s.filter_labels())
+    panel_read_only(s, bname, "basis")
     coaches_read_only(s, bname, "basis")
     s.page.locator("#nav-home").click()
     check(f"{bname} T9: basis – Kachel „Turniere“ gesperrt", s.page.locator(".tile", has_text="Turniere").is_disabled())
@@ -1188,7 +1278,7 @@ def run(p, bname, first):
           [r[sheet[0].index("Vorname")] for r in sheet[1:]] == firsts and len(sheet) - 1 == len(shown), (len(sheet) - 1, len(shown)))
     # Spieler bei Filter „aktiv“ auf passiv setzen: Filter bleiben, Spieler verschwindet, Zählung sinkt um 1
     pg.locator("tbody button.name").first.click()
-    dlg = pg.locator("dialog[open]")
+    dlg = pg.locator("aside.side")
     dlg.locator('label[data-field="active"] select').select_option("0")
     with pg.expect_response(lambda r: "/api/players?" in r.url):
         dlg.get_by_role("button", name="Speichern").click()
@@ -1214,6 +1304,7 @@ def run(p, bname, first):
     jg = pg.locator(".sc thead th", has_text="Jahrgang")
     check(f"{bname} F14: Sortieren per Tastatur – Fokus bleibt, zweites Enter zeigt ▼",
           "Jahrgang" in focused and "▼" in jg.inner_text() and jg.get_attribute("aria-sort") == "descending", (focused, jg.inner_text()))
+    side_panel(s, bname)
     club_import(s, bname, first)
     coaches_edit(s, bname)
     s.close("kaderpflege")
@@ -1278,6 +1369,10 @@ def main():
                 run(p, name, first=(i == 0))
             except Exception as e:  # Abbruch eines Browsers zählt als Fehler, die anderen laufen weiter
                 check(f"{name}: Ablauf ohne Abbruch", False, f"{type(e).__name__}: {str(e).splitlines()[0]}")
+        try:
+            create_player(p, names[0])
+        except Exception as e:
+            check(f"{names[0]}: Neuer Spieler ohne Abbruch", False, f"{type(e).__name__}: {str(e).splitlines()[0]}")
     print(f"\n{len(failures)} Fehler")
     sys.exit(1 if failures else 0)
 

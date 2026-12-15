@@ -3,12 +3,13 @@
 // liefert (weil die Rolle es nicht lesen darf), gibt es hier nicht. Bearbeiten nur für Felder, die die
 // Antwort enthält und die laut GET /api/me schreibbar sind.
 import { api, query, errorText, ApiError } from './api.js';
-import { el, clear, formatDate, flash, loadXlsx } from './dom.js';
+import { el, clear, flash, loadXlsx } from './dom.js';
+import { PlayerPanel, HEALTH_HINT, LABELS, LIGHT, LONG, display } from './roster-panel.js';
 import { renderClubs } from './clubs.js';
 import { renderCoaches } from './coaches.js';
 import {
-  MULTI_KEYS, ROSTER_STATUS_ORDER, availableViews, defaultFilters, filterOptions, filterRows, sortRows, viewColumns,
-  visibleFilterKeys,
+  MULTI_KEYS, ROSTER_STATUS_ORDER, availableViews, defaultFilters, filterOptions, filterRows, neighborId, sortRows,
+  viewColumns, visibleFilterKeys,
 } from './roster-view.js';
 
 /**
@@ -36,27 +37,11 @@ const HEADERS = [
   [/^(telefon)?vater$/, 'Vater'], [/^(t-?shirt.*)?$/, 'T-Shirt Größe oder leer'],
 ];
 
-const LABELS = {
-  list_no: 'Nummer', nuliga_id: 'nuLiga-ID', last_name: 'Name', first_name: 'Vorname', ak: 'AK', gender: 'm/w',
-  roster_status: 'Kaderstatus', active: 'Status', club_name: 'Verein', club_short: 'Kürzel', state: 'Bundesland',
-  birth_year: 'Jahrgang', birth_date: 'Geburtstag', trainer_info: 'Trainer Mail/Verein', school: 'Schule/Klasse/Lehrer',
-  school_contact: 'Kontakt Schulbefreiungen', training_site: 'Trainingsort', sportmed_status: 'SpoMed (Ampel)',
-  sportmed_note: 'SpoMed', antidoping_status: 'Anti Doping (Ampel)', antidoping_note: 'Anti Doping',
-  email1: 'E-Mail 1', email2: 'E-Mail 2', phone_player: 'Telefon Spieler', phone_mother: 'Telefon Mutter',
-  phone_father: 'Telefon Vater', shirt_size: 'T-Shirt-Größe',
-};
-
 /** Anzeigereihenfolge wie in der Kaderliste. Felder, die hier fehlen, kommen ans Ende. */
 const ORDER = ['list_no', 'nuliga_id', 'last_name', 'first_name', 'ak', 'gender', 'roster_status', 'active',
   'club_name', 'club_short', 'state', 'birth_year', 'birth_date', 'trainer_info', 'school', 'school_contact',
   'training_site', 'sportmed_status', 'sportmed_note', 'antidoping_status', 'antidoping_note', 'email1', 'email2',
   'phone_player', 'phone_mother', 'phone_father', 'shirt_size'];
-
-const LIGHT = { done: ['●', 'erledigt'], scheduled: ['●', 'terminiert'], open: ['●', 'offen'], unclear: ['?', 'unklar'] };
-const LONG = ['trainer_info', 'school_contact', 'sportmed_note', 'antidoping_note'];
-const HEALTH_NOTES = ['sportmed_note', 'antidoping_note'];
-const HEALTH_HINT = 'Nur Datum und Status eintragen, keine Befunde oder medizinischen Angaben.';
-const BIRTH_YEAR_HINT = 'wird aus dem Geburtstag übernommen';
 
 /** Kaderstatus in fachlicher Reihenfolge; steht in roster-view.js (ohne Ringabhängigkeit) und wird hier weitergegeben. */
 export { ROSTER_STATUS_ORDER };
@@ -245,10 +230,21 @@ class PlayersView {
     this.root.append(this.panel);
     this.tableBox = el('div', { class: 'sc' });
     this.side = el('aside', { class: 'side', hidden: true, 'aria-label': 'Spieler' });
+    this.sidePanel = new PlayerPanel(this.side, {
+      writable: this.writable,
+      order: ORDER,
+      onSaved: (id) => this.saved(id),
+      onNavigate: (id) => this.openPanel(id),
+      onClose: () => this.closePanel(),
+    });
     this.root.append(el('div', { class: 'rcard' },
       this.viewTabs(views),
       this.rows.length ? this.filterBar() : null,
       el('div', { class: 'rbody' }, this.tableBox, this.side)));
+    // Nach dem Neuladen (Speichern, Jahr) bleibt der geöffnete Spieler offen, sofern es ihn noch gibt.
+    const open = this.rows.find((r) => r.id === this.selected);
+    if (open) this.sidePanel.show(open, cols);
+    else this.selected = null;
     this.renderTable();
   }
 
@@ -281,6 +277,9 @@ class PlayersView {
       cols.map((c) => this.cell(c, r[c]))))),
     );
     this.tableBox.append(table);
+    if (this.selected !== null && this.sidePanel.isOpen()) {
+      this.sidePanel.setNav(neighborId(rows, this.selected, -1), neighborId(rows, this.selected, 1));
+    }
     if (this.scrollToId) {
       document.getElementById('p' + this.scrollToId)?.scrollIntoView({ block: 'center' });
       this.scrollToId = null;
@@ -301,82 +300,32 @@ class PlayersView {
     return el('td', { class: cls }, display(key, v));
   }
 
-  /** Öffnet einen Spieler (id) oder „Neuer Spieler“ (null). */
+  /** Öffnet einen Spieler (id) oder „Neuer Spieler“ (null) in der Seitenleiste; fragt bei ungespeicherten Änderungen. */
   openPanel(id) {
     const row = id === null ? null : this.rows.find((r) => r.id === id);
     if (id !== null && !row) return;
-    if (!this.writable.size) return; // Lesemodus folgt mit der Seitenleiste
-    this.edit(row, this.columns());
+    if (id !== null && this.sidePanel.isOpen() && this.sidePanel.currentId === id) return;
+    if (!this.sidePanel.confirmLeave()) return;
+    this.selected = id;
+    this.sidePanel.show(row, this.columns());
+    this.renderTable();
   }
 
-  // ---------- Bearbeiten ----------
+  closePanel() {
+    if (!this.sidePanel.confirmLeave()) return;
+    this.sidePanel.close();
+    this.selected = null;
+    this.renderTable();
+  }
 
-  edit(row, cols) {
-    const isNew = row === null;
-    const fields = ORDER.filter((k) => this.writable.has(k) && (isNew || cols.includes(k)));
-    const inputs = {};
-    const form = el('div', { class: 'form' });
-    for (const k of fields) {
-      const input = inputFor(k, isNew ? (k === 'active' ? true : null) : row[k]);
-      inputs[k] = input;
-      const label = el('label', { class: LONG.includes(k) ? 'full' : null, dataset: { field: k } }, LABELS[k] || k, input,
-        el('span', { class: 'fe' }));
-      if (HEALTH_NOTES.includes(k)) label.append(el('span', { class: 'warn' }, HEALTH_HINT));
-      form.append(label);
-    }
-    // Jahrgang gesperrt, solange ein Geburtstag eingetragen ist (der Server übernimmt das Jahr).
-    const yearLocked = () => Boolean(inputs.birth_date && inputs.birth_year && inputs.birth_date.value !== '');
-    if (inputs.birth_date && inputs.birth_year) {
-      const hint = el('span', { class: 'hint', hidden: true }, BIRTH_YEAR_HINT);
-      form.querySelector('label[data-field="birth_year"]').append(hint);
-      const sync = () => {
-        const locked = yearLocked();
-        inputs.birth_year.disabled = locked;
-        hint.hidden = !locked;
-        if (locked) inputs.birth_year.value = inputs.birth_date.value.slice(0, 4);
-      };
-      inputs.birth_date.addEventListener('input', sync);
-      inputs.birth_date.addEventListener('change', sync);
-      sync();
-    }
-    const msg = el('p', { class: 'msg err', hidden: true });
-    const dlg = el('dialog', {},
-      el('h2', {}, isNew ? 'Neuer Spieler' : `${row.last_name || ''}, ${row.first_name || ''}`),
-      form, msg,
-      el('div', { class: 'actions' },
-        el('button', { type: 'button', onclick: () => { dlg.close(); } }, 'Abbrechen'),
-        el('button', { type: 'button', class: 'p', onclick: () => save() }, 'Speichern')));
-    const save = async () => {
-      for (const l of form.querySelectorAll('label')) { l.classList.remove('bad'); l.querySelector('.fe').textContent = ''; }
-      msg.hidden = true;
-      const body = {};
-      for (const k of fields) {
-        if (k === 'birth_year' && yearLocked()) continue; // gesperrt: nicht mitschicken
-        const v = readInput(k, inputs[k]);
-        if (isNew ? v !== null : !same(v, row[k])) body[k] = v;
-      }
-      if (!isNew && !Object.keys(body).length) { dlg.close(); return; }
-      try {
-        if (isNew) await api('POST', '/api/players', body);
-        else await api('PUT', '/api/players/' + row.id, body);
-      } catch (e) {
-        for (const f of (e.body && e.body.fields) || []) {
-          const l = form.querySelector(`label[data-field="${CSS.escape(f)}"]`);
-          if (l) { l.classList.add('bad'); l.querySelector('.fe').textContent = e.body.reason === 'duplicate' ? 'schon vergeben' : 'ungültig'; }
-        }
-        msg.textContent = errorText(e);
-        msg.hidden = false;
-        return;
-      }
-      dlg.close();
-      flash(isNew ? 'Spieler angelegt.' : 'Gespeichert.');
-      this.highlight = isNew ? null : row.id;
-      this.scrollToId = this.highlight;
-      this.load();
-    };
-    dlg.addEventListener('close', () => dlg.remove());
-    document.body.append(dlg);
-    dlg.showModal();
+  /** Nach dem Speichern: neu laden, Spieler bleibt offen und hervorgehoben, Filter und Sortierung bleiben. */
+  async saved(id) {
+    this.selected = id;
+    this.highlight = id;
+    this.scrollToId = id;
+    await this.load();
+    this.sidePanel.setSaved();
+    flash('Gespeichert.');
   }
 
   // ---------- Import ----------
@@ -472,6 +421,7 @@ class PlayersView {
     this.highlight = id;
     this.scrollToId = id;
     this.setFilters({ ...defaultFilters(), active: '' });
+    this.openPanel(id);
   }
 
   // ---------- Export ----------
@@ -581,43 +531,3 @@ function stickClass(key) {
   return '';
 }
 
-function display(key, v) {
-  if (v === null || v === undefined) return '';
-  if (key === 'active') return v ? 'aktiv' : 'passiv';
-  if (key === 'birth_date') return formatDate(v);
-  if (key.endsWith('_status')) return LIGHT[v] ? LIGHT[v][1] : String(v);
-  return String(v);
-}
-
-function inputFor(key, v) {
-  if (key === 'active') return el('select', {}, el('option', { value: '1', selected: v !== false }, 'aktiv'),
-    el('option', { value: '0', selected: v === false }, 'passiv'));
-  if (key === 'gender') return select(['', 'm', 'w'], v);
-  if (key === 'roster_status') return select(['', ...ROSTER_STATUS_ORDER], v);
-  if (key === 'birth_date') return el('input', { type: 'date', value: v || '' });
-  if (key === 'list_no' || key === 'birth_year') return el('input', { type: 'text', inputmode: 'numeric', value: v ?? '' });
-  if (key === 'nuliga_id') return el('input', { type: 'text', placeholder: '08-000000', maxlength: '9', value: v ?? '' });
-  if (LONG.includes(key)) return el('textarea', { rows: '3', maxlength: HEALTH_NOTES.includes(key) ? '200' : null, value: v ?? '' });
-  return el('input', { type: key.startsWith('email') ? 'email' : 'text', value: v ?? '' });
-}
-
-function select(values, v) {
-  const opts = values.includes(v ?? '') ? values : [...values, v];
-  return el('select', {}, opts.map((o) => el('option', { value: o, selected: (v ?? '') === o }, o === '' ? '–' : o)));
-}
-
-/** Wert aus dem Formular: leer wird null, Zahlen werden Zahlen (sonst Text, die Prüfung lehnt ihn ab). */
-function readInput(key, input) {
-  const raw = input.value;
-  if (key === 'active') return raw === '1';
-  const t = raw.trim();
-  if (t === '') return null;
-  if (key === 'list_no' || key === 'birth_year') return /^\d+$/.test(t) ? Number(t) : t;
-  return t;
-}
-
-/** Vergleich mit dem gespeicherten Wert; Zeilenumbrüche aus Excel (\r\n) gelten wie die des Formulars (\n). */
-function same(a, b) {
-  const n = (v) => (typeof v === 'string' ? v.replace(/\r\n?/g, '\n') : (v ?? null));
-  return n(a) === n(b);
-}
