@@ -7,7 +7,7 @@ import { el, clear, formatDate, flash, loadXlsx } from './dom.js';
 import { renderClubs } from './clubs.js';
 import { renderCoaches } from './coaches.js';
 import {
-  ROSTER_STATUS_ORDER, defaultFilters, filterOptions, filterRows, sortRows, visibleFilterKeys,
+  MULTI_KEYS, ROSTER_STATUS_ORDER, defaultFilters, filterOptions, filterRows, sortRows, visibleFilterKeys,
 } from './roster-view.js';
 
 /**
@@ -140,11 +140,16 @@ class PlayersView {
       el('label', { dataset: { filter: 'search' } }, 'Suche', search));
     for (const key of visibleFilterKeys(this.rows)) {
       const opts = filterOptions(this.rows, key);
-      const current = this.filters[key];
+      const raw = this.filters[key];
+      const current = Array.isArray(raw) ? (raw[0] ?? '') : raw;
       if (current !== '' && !opts.some((o) => o.value === current)) {
         opts.push({ value: current, label: key === 'active' ? (current === 'true' ? 'aktiv' : 'passiv') : current });
       }
-      const sel = el('select', { onchange: (e) => { this.filters[key] = e.target.value; changed(); } },
+      const sel = el('select', { onchange: (e) => {
+        const v = e.target.value;
+        this.filters[key] = MULTI_KEYS.includes(key) ? (v === '' ? [] : [v]) : v;
+        changed();
+      } },
         el('option', { value: '' }, 'alle'),
         opts.map((o) => el('option', { value: o.value }, o.label)));
       sel.value = current;
@@ -158,7 +163,10 @@ class PlayersView {
   /** Filter setzen und die Bedienelemente nachziehen (ohne den Bereich darüber neu aufzubauen). */
   setFilters(filters) {
     this.filters = filters;
-    for (const [k, c] of Object.entries(this.controls || {})) c.value = filters[k] ?? '';
+    for (const [k, c] of Object.entries(this.controls || {})) {
+      const v = filters[k];
+      c.value = Array.isArray(v) ? (v[0] ?? '') : (v ?? '');
+    }
     this.renderTable();
   }
 

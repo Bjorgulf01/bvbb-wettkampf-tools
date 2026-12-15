@@ -138,11 +138,25 @@ VIEW_JS = """async () => {
     akDesc: col(m.sortRows(ak, 'ak', 'desc'), 'ak'),
     byAsc: col(m.sortRows(by, 'birth_year', 'asc'), 'birth_year'),
     byDesc: col(m.sortRows(by, 'birth_year', 'desc'), 'birth_year'),
-    both: col(m.filterRows(mix, { ...m.defaultFilters(), active: '', ak: 'U13', roster_status: 'LK' }), 'last_name'),
+    both: col(m.filterRows(mix, { ...m.defaultFilters(), active: '', ak: ['U13'], roster_status: ['LK'] }), 'last_name'),
     noYear: col(m.filterRows(mix, { ...m.defaultFilters(), active: '', birth_year: m.EMPTY }), 'last_name'),
     search: col(m.filterRows(mix, { ...m.defaultFilters(), search: 'müß' }), 'last_name'),
     activeOnly: col(m.filterRows(mix, m.defaultFilters()), 'last_name'),
-    ignored: col(m.filterRows(rows([{ last_name: 'A' }]), { ...m.defaultFilters(), ak: 'U13' }), 'last_name'),
+    ignored: col(m.filterRows(rows([{ last_name: 'A' }]), { ...m.defaultFilters(), ak: ['U13'] }), 'last_name'),
+    akMulti: col(m.filterRows(mix, { ...m.defaultFilters(), active: '', ak: ['U13', 'U15'] }), 'last_name').sort(),
+    akEmpty: col(m.filterRows([...mix, { id: 9, last_name: 'Ohne', first_name: 'V', ak: '', active: true }],
+      { ...m.defaultFilters(), active: '', ak: [m.EMPTY, 'U15'] }), 'last_name').sort(),
+    ksAk: col(m.filterRows(mix, { ...m.defaultFilters(), roster_status: ['LK', 'SK'], ak: ['U13'] }), 'last_name').sort(),
+    viewsBasis: m.availableViews(['last_name', 'first_name', 'club_name', 'club_short']),
+    viewsCoach: m.availableViews(['list_no', 'nuliga_id', 'last_name', 'first_name', 'ak', 'gender', 'roster_status', 'active',
+      'club_name', 'club_short', 'state', 'birth_year', 'training_site', 'sportmed_status', 'antidoping_status']),
+    contactCols: m.viewColumns('contact', ['phone_mother', 'ak', 'first_name', 'email1', 'last_name']),
+    overviewCols: m.viewColumns('overview', ['phone_mother', 'ak', 'first_name', 'club_name', 'last_name']),
+    unknownView: m.viewColumns('gibtsnicht', ['phone_mother', 'ak', 'first_name', 'club_name', 'last_name']),
+    allCols: m.viewColumns('all', ['phone_mother', 'ak', 'first_name']),
+    sections: m.panelSections(['last_name', 'club_name', 'sportmed_status', 'neues_feld', 'id']).map((s) => [s.title, s.keys]),
+    nb: [m.neighborId(rows([{}, {}, {}]), 1, 1), m.neighborId(rows([{}, {}, {}]), 3, 1), m.neighborId(rows([{}, {}, {}]), 9, 1),
+      m.neighborId(rows([{}, {}, {}]), 9, -1), m.neighborId(rows([{}, {}, {}]), 1, -1), m.neighborId([], 5, 1)],
     yearOpts: m.filterOptions(mix, 'birth_year'),
     activeOpts: m.filterOptions(mix, 'active'),
     visible: m.visibleFilterKeys([{ id: 1, last_name: 'A', first_name: 'B', club_name: 'X', club_short: '' }]),
@@ -171,11 +185,23 @@ def check_view_module(page, bname):
     check(f"{bname} F5: Jahrgang-Optionen numerisch, „(leer)“ am Ende",
           [o["value"] for o in v["yearOpts"]] == ["2013", "2014", v["empty"]] and v["yearOpts"][-1]["label"] == "(leer)", v["yearOpts"])
     check(f"{bname} F5: Status-Optionen aktiv, passiv", [o["label"] for o in v["activeOpts"]] == ["aktiv", "passiv"], v["activeOpts"])
-    check(f"{bname} F6: Standardfilter", v["defaults"] == {"search": "", "ak": "", "birth_year": "", "roster_status": "", "club_name": "",
+    check(f"{bname} F6: Standardfilter", v["defaults"] == {"search": "", "ak": [], "birth_year": "", "roster_status": [], "club_name": "",
                                                           "gender": "", "active": "true"}, v["defaults"])
     check(f"{bname} F6: Filterschlüssel", v["keys"] == ["ak", "birth_year", "roster_status", "club_name", "gender", "active"], v["keys"])
     check(f"{bname} F6: sichtbare Filter für Basis nur Verein", v["visible"] == ["club_name"], v["visible"])
     check(f"{bname} F6: sortRows ändert die Liste nicht", v["unchanged"])
+    check(f"{bname} F15: AK U13 oder U15", v["akMulti"] == ["Albers", "Müßig", "Zander"], v["akMulti"])
+    check(f"{bname} F15: „(leer)“ bei AK kombinierbar (Review Focus 4)", v["akEmpty"] == ["Ohne", "Zander"], v["akEmpty"])
+    check(f"{bname} F15: Kader LK oder SK und AK U13", v["ksAk"] == ["Albers", "Müßig"], v["ksAk"])
+    check(f"{bname} F16: Ansichten für basis ohne Reiter (Review Focus 3)", [x["key"] for x in v["viewsBasis"]] == ["overview"], v["viewsBasis"])
+    check(f"{bname} F16: Ansichten für coach", [x["key"] for x in v["viewsCoach"]] == ["overview", "school", "health", "all"], v["viewsCoach"])
+    check(f"{bname} F16: Kontakte-Spalten", v["contactCols"] == ["last_name", "first_name", "email1", "phone_mother"], v["contactCols"])
+    check(f"{bname} F16: Übersicht-Spalten", v["overviewCols"] == ["last_name", "first_name", "ak", "club_name"], v["overviewCols"])
+    check(f"{bname} F16: unbekannte Ansicht wie Übersicht", v["unknownView"] == v["overviewCols"], v["unknownView"])
+    check(f"{bname} F16: „Alle Spalten“ unverändert", v["allCols"] == ["phone_mother", "ak", "first_name"], v["allCols"])
+    check(f"{bname} F17: Abschnitte ohne leere, Rest in „Weitere Angaben“",
+          v["sections"] == [["Stammdaten", ["last_name", "club_name"]], ["Gesundheit", ["sportmed_status"]], ["Weitere Angaben", ["neues_feld"]]], v["sections"])
+    check(f"{bname} F18: Nachbarn in der Liste (Review Focus 1)", v["nb"] == [2, None, 1, 3, None, None], v["nb"])
 
 
 CLUBS_CSV = os.environ.get("CLUBS_FILE", "/app/tests/fixtures/nuliga/vereine-test.csv")
