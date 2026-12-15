@@ -62,19 +62,32 @@ class Session:
 
     def headers(self):
         """Spaltenköpfe ohne Sortierpfeil."""
-        return [re.sub(r"[▲▼]", "", t).strip() for t in self.page.locator(".sc thead th").all_inner_texts()]
+        return [re.sub(r"[▲▼]", "", t).strip() for t in self.page.locator("table.roster thead th").all_inner_texts()]
 
     def table(self):
-        """Angezeigte Tabelle: Köpfe (ohne die Spalte „Bearbeiten“) und Zeilen als Texte."""
-        hdr = self.headers()
-        skip = 1 if hdr and hdr[0] == "" else 0
-        rows = self.page.locator(".sc tbody tr").evaluate_all(
+        """Angezeigte Tabelle: Köpfe und Zeilen als Texte."""
+        rows = self.page.locator("table.roster tbody tr").evaluate_all(
             "trs => trs.map((tr) => [...tr.children].map((td) => td.innerText.trim()))")
-        return hdr[skip:], [r[skip:] for r in rows]
+        return self.headers(), rows
 
     def filter_labels(self):
         """Filter der Leiste (data-filter der Beschriftung), in ihrer Reihenfolge."""
-        return self.page.locator(".filters label").evaluate_all("ls => ls.map((l) => l.dataset.filter)")
+        return self.page.locator(".filters [data-filter]").evaluate_all("ls => ls.map((l) => l.dataset.filter)")
+
+    def views(self):
+        """Reiter der Ansichten (data-view), leer ohne Reiterleiste."""
+        return self.page.locator("nav.views button").evaluate_all("bs => bs.map((b) => b.dataset.view)")
+
+    def view(self, key):
+        self.page.locator(f'nav.views button[data-view="{key}"]').click()
+
+    def chip(self, key, value):
+        self.page.locator(f'.filters [data-filter="{key}"] button[data-value="{value}"]').click()
+
+    def pressed(self, key):
+        """Gedrückte Schaltflächen eines Klick-Filters (data-value)."""
+        return self.page.locator(f'.filters [data-filter="{key}"] button[aria-pressed="true"]').evaluate_all(
+            "bs => bs.map((b) => b.dataset.value)")
 
     def close(self, label):
         check(f"{self.bname} {label}: keine Fehler in der Konsole", not self.errors, "; ".join(self.errors[:3]))
@@ -154,6 +167,7 @@ VIEW_JS = """async () => {
     overviewCols: m.viewColumns('overview', ['phone_mother', 'ak', 'first_name', 'club_name', 'last_name']),
     unknownView: m.viewColumns('gibtsnicht', ['phone_mother', 'ak', 'first_name', 'club_name', 'last_name']),
     allCols: m.viewColumns('all', ['phone_mother', 'ak', 'first_name']),
+    allNames: m.viewColumns('all', ['list_no', 'nuliga_id', 'last_name', 'first_name', 'ak']),
     sections: m.panelSections(['last_name', 'club_name', 'sportmed_status', 'neues_feld', 'id']).map((s) => [s.title, s.keys]),
     nb: [m.neighborId(rows([{}, {}, {}]), 1, 1), m.neighborId(rows([{}, {}, {}]), 3, 1), m.neighborId(rows([{}, {}, {}]), 9, 1),
       m.neighborId(rows([{}, {}, {}]), 9, -1), m.neighborId(rows([{}, {}, {}]), 1, -1), m.neighborId([], 5, 1)],
@@ -198,7 +212,8 @@ def check_view_module(page, bname):
     check(f"{bname} F16: Kontakte-Spalten", v["contactCols"] == ["last_name", "first_name", "email1", "phone_mother"], v["contactCols"])
     check(f"{bname} F16: Übersicht-Spalten", v["overviewCols"] == ["last_name", "first_name", "ak", "club_name"], v["overviewCols"])
     check(f"{bname} F16: unbekannte Ansicht wie Übersicht", v["unknownView"] == v["overviewCols"], v["unknownView"])
-    check(f"{bname} F16: „Alle Spalten“ unverändert", v["allCols"] == ["phone_mother", "ak", "first_name"], v["allCols"])
+    check(f"{bname} F16: „Alle Spalten“ mit Name und Vorname vorn", v["allCols"] == ["first_name", "phone_mother", "ak"]
+          and v["allNames"] == ["last_name", "first_name", "list_no", "nuliga_id", "ak"], (v["allCols"], v["allNames"]))
     check(f"{bname} F17: Abschnitte ohne leere, Rest in „Weitere Angaben“",
           v["sections"] == [["Stammdaten", ["last_name", "club_name"]], ["Gesundheit", ["sportmed_status"]], ["Weitere Angaben", ["neues_feld"]]], v["sections"])
     check(f"{bname} F18: Nachbarn in der Liste (Review Focus 1)", v["nb"] == [2, None, 1, 3, None, None], v["nb"])
@@ -985,6 +1000,7 @@ def run(p, bname, first):
         fc.value.set_files(path)
         expect(pg.locator("p.msg.err")).to_contain_text("passen nicht zur Kaderliste", timeout=10000)
         check(f"{bname} I5: {label} – abgelehnt, nichts gesendet", not calls, calls)
+    s.view("all")
     hdr = s.headers()
     check(f"{bname} K1: alle Spalten für admin", all(h in hdr for h in ["Name", "AK", "E-Mail 1", "SpoMed", "SpoMed (Ampel)", "Telefon Mutter"]), hdr)
     check(f"{bname} K12: Umlaute", pg.locator("tbody").get_by_text("Müßig").count() >= 1)
@@ -995,7 +1011,7 @@ def run(p, bname, first):
     check(f"{bname} K14: Tabellenschrift größer als vorher (12px)", size > 12, size)
 
     # K15/K16: Kaderstatus-Auswahl und gesperrter Jahrgang im Bearbeiten-Dialog
-    pg.locator("tbody button.link", has_text="Bearbeiten").first.click()
+    pg.locator("tbody button.name").first.click()
     dlg = pg.locator("dialog[open]")
     opts = dlg.locator('label[data-field="roster_status"] select option').evaluate_all("os => os.map((o) => o.value)")
     check(f"{bname} K15: Kaderstatus leer, NK1, NK2, LK, SK", opts == ["", "NK1", "NK2", "LK", "SK"], opts)
@@ -1023,7 +1039,7 @@ def run(p, bname, first):
     link.click()
     check(f"{bname} D2: Klick auf Befund hebt Zeile hervor", pg.locator("tr.hl").count() == 1 and name.split(",")[0] in pg.locator("tr.hl").inner_text())
 
-    pg.locator("tbody button.link", has_text="Bearbeiten").first.click()
+    pg.locator("tbody button.name").first.click()
     dlg = pg.locator("dialog[open]")
     check(f"{bname} K9: Hinweis an SpoMed und Anti Doping", dlg.get_by_text("Nur Datum und Status eintragen, keine Befunde oder medizinischen Angaben.").count() == 2)
     dlg.locator('label[data-field="list_no"] input').fill("abc")
@@ -1067,7 +1083,10 @@ def run(p, bname, first):
     hdr = s.headers()
     check(f"{bname} K2: coach – Tabelle ohne Kontaktspalten", not any(h in hdr for h in ["E-Mail 1", "Telefon Spieler", "SpoMed", "Schule/Klasse/Lehrer"]), hdr)
     check(f"{bname} K2: coach – Ampel sichtbar", "SpoMed (Ampel)" in hdr, hdr)
-    check(f"{bname} K23: coach – Spalte „nuLiga-ID“ sichtbar", "nuLiga-ID" in hdr, hdr)
+    check(f"{bname} F19: coach – Reiter Übersicht, Schule & Training, Gesundheit, Alle Spalten", s.views() == ["overview", "school", "health", "all"], s.views())
+    check(f"{bname} K23: coach – „nuLiga-ID“ nicht in der Übersicht", "nuLiga-ID" not in hdr, hdr)
+    s.view("all")
+    check(f"{bname} K23: coach – Spalte „nuLiga-ID“ unter „Alle Spalten“", "nuLiga-ID" in s.headers(), s.headers())
     pg = s.page
     check(f"{bname} K2: coach – keine Bearbeiten/Import/Datenprüfung/Neu",
           all(pg.get_by_role("button", name=n).count() == 0 for n in ["Bearbeiten", "Import", "Datenprüfung", "Neuer Spieler"]))
@@ -1096,6 +1115,7 @@ def run(p, bname, first):
     s = Session(browser, bname, "Bert Basis")
     s.open_roster()
     check(f"{bname} K3: basis – nur Grunddaten", s.headers() == ["Name", "Vorname", "Verein", "Kürzel"], s.headers())
+    check(f"{bname} F16: basis – keine Reiterleiste (Review Focus 3)", s.views() == [], s.views())
     check(f"{bname} K23: basis – keine Spalte „nuLiga-ID“", "nuLiga-ID" not in s.headers(), s.headers())
     check(f"{bname} F7: basis – Filter nur Suche und Verein", s.filter_labels() == ["search", "club_name"], s.filter_labels())
     coaches_read_only(s, bname, "basis")
@@ -1107,12 +1127,32 @@ def run(p, bname, first):
     s = Session(browser, bname, "Karl Kaderpflege")
     rows = s.open_roster()
     pg = s.page
+    check(f"{bname} F19: Reiter für kaderpflege", s.views() == ["overview", "contact", "school", "health", "all"], s.views())
+    check(f"{bname} F19: Standard ist die Übersicht", pg.locator('nav.views button[aria-pressed="true"]').get_attribute("data-view") == "overview")
+    s.view("contact")
+    hdr = s.headers()
+    check(f"{bname} F19: Kontakte zeigt Name, Vorname, E-Mail 1 …, keine AK", hdr[:3] == ["Name", "Vorname", "E-Mail 1"] and "AK" not in hdr, hdr)
+    s.chip("ak", "U13")
+    check(f"{bname} F19: Ansicht bleibt nach Filterwechsel",
+          pg.locator('nav.views button[aria-pressed="true"]').get_attribute("data-view") == "contact")
+    s.chip("ak", "U15")
+    both = [r for r in rows if r.get("ak") in ("U13", "U15") and r.get("active") is True]
+    check(f"{bname} F20: AK U13 und U15 zusammen", len(s.table()[1]) == len(both) and len(both) > 0, (len(s.table()[1]), len(both)))
+    pg.get_by_role("button", name="Filter zurücksetzen").click()
+    s.view("all")
+    left = lambda: pg.locator("table.roster tbody tr").first.locator("td").first.evaluate("e => Math.round(e.getBoundingClientRect().left)")
+    before = left()
+    pg.evaluate("() => { document.querySelector('.sc').scrollLeft = 400; }")
+    after = left()
+    scrolled = pg.evaluate("() => document.querySelector('.sc').scrollLeft")
+    check(f"{bname} F20: Name bleibt beim waagerechten Scrollen stehen", scrolled > 0 and before == after, (scrolled, before, after))
+    pg.evaluate("() => { document.querySelector('.sc').scrollLeft = 0; }")
     hdr = s.headers()
     check(f"{bname} K23: kaderpflege – Spalte „nuLiga-ID“ direkt nach „Nummer“",
           "Nummer" in hdr and hdr[hdr.index("Nummer") + 1:hdr.index("Nummer") + 2] == ["nuLiga-ID"], hdr)
     total = len(rows)
     flt = pg.locator(".filters")
-    flt.locator('label[data-filter="ak"] select').select_option("U13")
+    s.chip("ak", "U13")
     hdr, shown = s.table()
     u13 = [r for r in rows if r.get("ak") == "U13" and r.get("active") is True]
     check(f"{bname} F8: Filter U13 und aktiv – Zeilen stimmen", len(shown) == len(u13) and len(u13) > 0, (len(shown), len(u13)))
@@ -1135,25 +1175,32 @@ def run(p, bname, first):
     path = os.path.join(OUT, f"{bname}-kaderpflege-u13.xlsx")
     dl.value.save_as(path)
     sheet = xlsx_rows(path)
-    check(f"{bname} F10: Export – sichtbare Spalten mit Beschriftung", sheet[0] == hdr, (sheet[0][:6], hdr[:6]))
+    s.view("contact")
+    with pg.expect_download() as dl:
+        pg.get_by_role("button", name="Export").click()
+    path = os.path.join(OUT, f"{bname}-kaderpflege-u13-kontakte.xlsx")
+    dl.value.save_as(path)
+    check(f"{bname} F10: Export in „Kontakte“ mit allen Spalten (Review Focus 5)", xlsx_rows(path)[0] == sheet[0], (xlsx_rows(path)[0][:6], sheet[0][:6]))
+    s.view("all")
+    check(f"{bname} F10: Export – alle lesbaren Spalten in der bisherigen Reihenfolge",
+          sorted(sheet[0]) == sorted(hdr) and sheet[0][:4] == ["Nummer", "nuLiga-ID", "Name", "Vorname"], (sheet[0][:6], hdr[:6]))
     check(f"{bname} F10: Export – angezeigte Zeilen in angezeigter Reihenfolge",
-          [r[hdr.index("Vorname")] for r in sheet[1:]] == firsts and len(sheet) - 1 == len(shown), (len(sheet) - 1, len(shown)))
+          [r[sheet[0].index("Vorname")] for r in sheet[1:]] == firsts and len(sheet) - 1 == len(shown), (len(sheet) - 1, len(shown)))
     # Spieler bei Filter „aktiv“ auf passiv setzen: Filter bleiben, Spieler verschwindet, Zählung sinkt um 1
-    pg.locator("tbody button.link", has_text="Bearbeiten").first.click()
+    pg.locator("tbody button.name").first.click()
     dlg = pg.locator("dialog[open]")
     dlg.locator('label[data-field="active"] select').select_option("0")
     with pg.expect_response(lambda r: "/api/players?" in r.url):
         dlg.get_by_role("button", name="Speichern").click()
     expect(pg.locator(".count")).to_have_text(f"{len(u13) - 1} von {total} Spielern")
     check(f"{bname} F11: nach Speichern bleiben die Filter, Spieler verschwindet",
-          flt.locator('label[data-filter="ak"] select').input_value() == "U13"
-          and flt.locator('label[data-filter="active"] select').input_value() == "true" and len(s.table()[1]) == len(u13) - 1)
+          s.pressed("ak") == ["U13"] and s.pressed("active") == ["true"] and len(s.table()[1]) == len(u13) - 1)
     pg.get_by_role("button", name="Filter zurücksetzen").click()
     check(f"{bname} F12: „Filter zurücksetzen“ stellt den Standard her",
-          flt.locator('label[data-filter="ak"] select').input_value() == "" and flt.locator('label[data-filter="active"] select').input_value() == "true"
+          s.pressed("ak") == [] and s.pressed("active") == ["true"]
           and flt.locator('input[type="search"]').input_value() == "")
     # Ansicht ändern springt nicht zur zuletzt bearbeiteten Zeile (Review Task 4, Befund 2)
-    flt.locator('label[data-filter="active"] select').select_option("")
+    s.chip("active", "")
     pg.evaluate("() => { window.scrollTo(0, 0); document.querySelector('.sc').scrollTop = 0; }")
     pg.locator(".sc thead th", has_text="Vorname").locator("button").click()
     pos = pg.evaluate("() => [window.scrollY, document.querySelector('.sc').scrollTop]")

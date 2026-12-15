@@ -7,7 +7,8 @@ import { el, clear, formatDate, flash, loadXlsx } from './dom.js';
 import { renderClubs } from './clubs.js';
 import { renderCoaches } from './coaches.js';
 import {
-  MULTI_KEYS, ROSTER_STATUS_ORDER, defaultFilters, filterOptions, filterRows, sortRows, visibleFilterKeys,
+  MULTI_KEYS, ROSTER_STATUS_ORDER, availableViews, defaultFilters, filterOptions, filterRows, sortRows, viewColumns,
+  visibleFilterKeys,
 } from './roster-view.js';
 
 /**
@@ -101,6 +102,8 @@ class PlayersView {
     this.sortKey = 'last_name';
     this.sortDir = 'asc';
     this.highlight = null;
+    this.selected = null; // in der Seitenleiste geöffneter Spieler
+    this.view = 'overview';
     this.scrollToId = null; // einmal zu dieser Zeile scrollen (nach Speichern oder Sprung), danach nicht mehr
     this.writable = new Set(sess.me.write_fields || []);
   }
@@ -129,44 +132,67 @@ class PlayersView {
     return sortRows(filterRows(this.rows, this.filters), this.sortKey, this.sortDir);
   }
 
-  /** Filterleiste: Suche (Name, Vorname) und je lesbarer Spalte eine Auswahl mit den vorkommenden Werten. */
+  /** Filterleiste: Suche, Klick-Filter für AK und Kaderstatus, Umschalter für den Status, sonst Auswahllisten. */
   filterBar() {
-    this.controls = {};
+    this.sync = {}; // je Filter: Bedienelement aus this.filters nachziehen
     const changed = () => this.renderTable();
     const search = el('input', { type: 'search', placeholder: 'Name oder Vorname', value: this.filters.search,
       oninput: (e) => { this.filters.search = e.target.value; changed(); } });
-    this.controls.search = search;
+    this.sync.search = () => { search.value = this.filters.search; };
     const bar = el('div', { class: 'filters', role: 'search' },
       el('label', { dataset: { filter: 'search' } }, 'Suche', search));
     for (const key of visibleFilterKeys(this.rows)) {
-      const opts = filterOptions(this.rows, key);
-      const raw = this.filters[key];
-      const current = Array.isArray(raw) ? (raw[0] ?? '') : raw;
-      if (current !== '' && !opts.some((o) => o.value === current)) {
-        opts.push({ value: current, label: key === 'active' ? (current === 'true' ? 'aktiv' : 'passiv') : current });
-      }
-      const sel = el('select', { onchange: (e) => {
-        const v = e.target.value;
-        this.filters[key] = MULTI_KEYS.includes(key) ? (v === '' ? [] : [v]) : v;
-        changed();
-      } },
-        el('option', { value: '' }, 'alle'),
-        opts.map((o) => el('option', { value: o.value }, o.label)));
-      sel.value = current;
-      this.controls[key] = sel;
-      bar.append(el('label', { dataset: { filter: key } }, FILTER_LABELS[key], sel));
+      if (MULTI_KEYS.includes(key) || key === 'active') bar.append(this.chipGroup(key, changed));
+      else bar.append(this.selectFilter(key, changed));
     }
-    bar.append(el('button', { type: 'button', onclick: () => { this.setFilters(defaultFilters()); } }, 'Filter zurücksetzen'));
+    bar.append(el('button', { type: 'button', class: 'reset', onclick: () => { this.setFilters(defaultFilters()); } }, 'Filter zurücksetzen'));
     return bar;
+  }
+
+  /** Gruppe von Schaltflächen: Mehrfachauswahl (AK, Kaderstatus) oder Umschalter aktiv | passiv | alle. */
+  chipGroup(key, changed) {
+    const multi = MULTI_KEYS.includes(key);
+    let opts = multi ? filterOptions(this.rows, key)
+      : [{ value: 'true', label: 'aktiv' }, { value: 'false', label: 'passiv' }, { value: '', label: 'alle' }];
+    if (multi) { // gesetzte Werte, die nicht mehr vorkommen, bleiben wählbar
+      for (const v of this.filters[key]) if (!opts.some((o) => o.value === v)) opts = [...opts, { value: v, label: v }];
+    }
+    const isOn = (v) => (multi ? this.filters[key].includes(v) : this.filters[key] === v);
+    const buttons = opts.map((o) => el('button', {
+      type: 'button', class: 'chip', dataset: { value: o.value }, 'aria-pressed': String(isOn(o.value)),
+      onclick: () => {
+        if (multi) {
+          const cur = this.filters[key];
+          this.filters[key] = cur.includes(o.value) ? cur.filter((x) => x !== o.value) : [...cur, o.value];
+        } else {
+          this.filters[key] = o.value;
+        }
+        this.sync[key]();
+        changed();
+      },
+    }, o.label));
+    this.sync[key] = () => { for (const b of buttons) b.setAttribute('aria-pressed', String(isOn(b.dataset.value))); };
+    return el('div', { class: 'chips', role: 'group', 'aria-label': FILTER_LABELS[key], dataset: { filter: key } },
+      el('span', { class: 'chips-label', 'aria-hidden': 'true' }, FILTER_LABELS[key]), buttons);
+  }
+
+  /** Auswahlliste mit den vorkommenden Werten, dazu „alle“. */
+  selectFilter(key, changed) {
+    const opts = filterOptions(this.rows, key);
+    const current = this.filters[key];
+    if (current !== '' && !opts.some((o) => o.value === current)) opts.push({ value: current, label: current });
+    const sel = el('select', { onchange: (e) => { this.filters[key] = e.target.value; changed(); } },
+      el('option', { value: '' }, 'alle'),
+      opts.map((o) => el('option', { value: o.value }, o.label)));
+    sel.value = current;
+    this.sync[key] = () => { sel.value = this.filters[key] ?? ''; };
+    return el('label', { dataset: { filter: key } }, FILTER_LABELS[key], sel);
   }
 
   /** Filter setzen und die Bedienelemente nachziehen (ohne den Bereich darüber neu aufzubauen). */
   setFilters(filters) {
     this.filters = filters;
-    for (const [k, c] of Object.entries(this.controls || {})) {
-      const v = filters[k];
-      c.value = Array.isArray(v) ? (v[0] ?? '') : (v ?? '');
-    }
+    for (const fn of Object.values(this.sync || {})) fn();
     this.renderTable();
   }
 
@@ -178,57 +204,80 @@ class PlayersView {
     this.tableBox.querySelector('th[aria-sort] button.sort')?.focus();
   }
 
+  /** Reiterleiste der Ansichten; ohne Reiterleiste, wenn es nur eine Ansicht gibt. */
+  viewTabs(views) {
+    if (views.length < 2) return null;
+    const buttons = views.map((v) => el('button', {
+      type: 'button', dataset: { view: v.key }, 'aria-pressed': String(v.key === this.view),
+      onclick: () => {
+        this.view = v.key;
+        for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.view === this.view));
+        this.renderTable();
+      },
+    }, v.label));
+    return el('nav', { class: 'views', 'aria-label': 'Ansicht' }, buttons);
+  }
+
   render() {
     clear(this.root);
     const cols = this.columns();
     const canEdit = this.writable.size > 0;
+    const views = availableViews(cols);
+    if (!views.some((v) => v.key === this.view)) this.view = views[0]?.key ?? 'overview';
     const yearSel = el('select', { 'aria-label': 'Jahr', onchange: (e) => { this.year = Number(e.target.value); this.load(); } },
       [-1, 0, 1, 2].map((d) => {
         const y = new Date().getFullYear() + d;
         return el('option', { value: String(y), selected: y === this.year }, String(y));
       }));
     this.countNode = el('span', { class: 'count', 'aria-live': 'polite' });
-    this.root.append(el('div', { class: 'toolbar' },
-      el('label', {}, 'Jahr', yearSel),
+    this.root.append(el('div', { class: 'rhead' },
+      el('h1', {}, 'Spieler'),
       this.countNode,
-      canEdit && this.writable.has('last_name') && this.writable.has('first_name')
-        ? el('button', { type: 'button', onclick: () => this.edit(null, cols) }, 'Neuer Spieler') : null,
-      this.sess.canImport() ? el('button', { type: 'button', onclick: () => this.pickImport() }, 'Import') : null,
-      this.sess.canImport() ? el('button', { type: 'button', onclick: () => this.showIssues() }, 'Datenprüfung') : null,
-      el('button', { type: 'button', onclick: () => this.export() }, 'Export'),
+      el('div', { class: 'ractions' },
+        el('label', {}, 'Jahr', yearSel),
+        this.sess.canImport() ? el('button', { type: 'button', onclick: () => this.pickImport() }, 'Import') : null,
+        this.sess.canImport() ? el('button', { type: 'button', onclick: () => this.showIssues() }, 'Datenprüfung') : null,
+        el('button', { type: 'button', onclick: () => this.export() }, 'Export'),
+        canEdit && this.writable.has('last_name') && this.writable.has('first_name')
+          ? el('button', { type: 'button', class: 'p', onclick: () => this.openPanel(null) }, 'Neuer Spieler') : null),
     ));
-    if (this.rows.length) this.root.append(this.filterBar());
     this.panel = el('div');
     this.root.append(this.panel);
     this.tableBox = el('div', { class: 'sc' });
-    this.root.append(this.tableBox);
-    this.renderTable(cols);
+    this.side = el('aside', { class: 'side', hidden: true, 'aria-label': 'Spieler' });
+    this.root.append(el('div', { class: 'rcard' },
+      this.viewTabs(views),
+      this.rows.length ? this.filterBar() : null,
+      el('div', { class: 'rbody' }, this.tableBox, this.side)));
+    this.renderTable();
   }
 
-  /** Spaltenkopf als Schaltfläche; ▲ ▼ und aria-sort zeigen die Sortierung. */
+  /** Spaltenkopf als Schaltfläche; ▲ ▼ und aria-sort zeigen die Sortierung. Name und Vorname bleiben stehen. */
   head(c) {
     const active = this.sortKey === c;
     const asc = this.sortDir === 'asc';
-    return el('th', { scope: 'col', 'aria-sort': active ? (asc ? 'ascending' : 'descending') : null },
+    return el('th', { scope: 'col', class: stickClass(c) || null, 'aria-sort': active ? (asc ? 'ascending' : 'descending') : null },
       el('button', { type: 'button', class: 'sort', onclick: () => this.sortBy(c) },
         LABELS[c] || c, active ? el('span', { class: 'arrow', 'aria-hidden': 'true' }, asc ? ' ▲' : ' ▼') : null));
   }
 
-  renderTable(cols = this.columns(), rows = this.visibleRows()) {
+  renderTable(rows = this.visibleRows()) {
+    const cols = viewColumns(this.view, this.columns());
     this.countNode.textContent = `${rows.length} von ${this.rows.length} Spielern`;
     clear(this.tableBox);
     if (!this.rows.length) {
       this.tableBox.append(el('p', { class: 'msg' }, 'Keine Spieler vorhanden.'));
       return;
     }
-    const canEdit = this.writable.size > 0;
-    const table = el('table', {},
-      el('thead', {}, el('tr', {}, canEdit ? el('th', {}, '') : null, cols.map((c) => this.head(c)))),
+    const table = el('table', { class: 'roster' },
+      el('thead', {}, el('tr', {}, cols.map((c) => this.head(c)))),
       el('tbody', {}, rows.map((r) => el('tr', {
         id: 'p' + r.id,
-        class: [r.id === this.highlight ? 'hl' : '', r.active === false ? 'passive' : ''].join(' ').trim() || null,
+        dataset: { id: String(r.id) },
+        class: [r.id === this.highlight ? 'hl' : '', r.id === this.selected ? 'sel' : '', r.active === false ? 'passive' : '']
+          .join(' ').trim() || null,
+        onclick: () => this.openPanel(r.id),
       },
-      canEdit ? el('td', {}, el('button', { type: 'button', class: 'link', onclick: () => this.edit(r, cols) }, 'Bearbeiten')) : null,
       cols.map((c) => this.cell(c, r[c]))))),
     );
     this.tableBox.append(table);
@@ -239,12 +288,25 @@ class PlayersView {
   }
 
   cell(key, v) {
+    if (key === 'last_name') {
+      // Für die Tastatur: der Name öffnet die Seitenleiste (der Klick geht über die Zeile).
+      return el('td', { class: stickClass(key) }, el('button', { type: 'button', class: 'name' }, display(key, v)));
+    }
     if (key.endsWith('_status') && LIGHT[v]) {
       const [sym, text] = LIGHT[v];
       return el('td', { title: text }, el('span', { class: 'light ' + v, 'aria-hidden': 'true' }, sym), ' ', text);
     }
-    const cls = LONG.includes(key) ? 'wrap' : (typeof v === 'number' ? 'num' : null);
+    if (key === 'roster_status' && v) return el('td', {}, el('span', { class: 'ks ' + v }, v));
+    const cls = [stickClass(key), LONG.includes(key) ? 'wrap' : (typeof v === 'number' ? 'num' : '')].join(' ').trim() || null;
     return el('td', { class: cls }, display(key, v));
+  }
+
+  /** Öffnet einen Spieler (id) oder „Neuer Spieler“ (null). */
+  openPanel(id) {
+    const row = id === null ? null : this.rows.find((r) => r.id === id);
+    if (id !== null && !row) return;
+    if (!this.writable.size) return; // Lesemodus folgt mit der Seitenleiste
+    this.edit(row, this.columns());
   }
 
   // ---------- Bearbeiten ----------
@@ -510,6 +572,13 @@ function parseSheet(XLSX, sheet) {
   });
   if (!rows.length) return { error: 'Die Datei enthält unter der Kopfzeile keine Daten.' };
   return { rows, excelRows };
+}
+
+/** Name und Vorname bleiben beim waagerechten Scrollen stehen. */
+function stickClass(key) {
+  if (key === 'last_name') return 'stick';
+  if (key === 'first_name') return 'stick stick2';
+  return '';
 }
 
 function display(key, v) {

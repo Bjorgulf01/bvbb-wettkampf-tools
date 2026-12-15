@@ -30,12 +30,12 @@ Jeder Punkt in Firefox und Safari. Für „Netzwerk“ die Entwicklerwerkzeuge �
 
 | # | Schritt | Erwartet | Firefox | Safari |
 |---|---|---|---|---|
-| K1 | admin oder `kaderpflege` | alle Spalten (auch Kontakt, Schule, SpoMed, Anti Doping), AK und Ampel; Schaltflächen Neu, Bearbeiten, Import, Datenprüfung, Export | | |
-| K2 | `trainer` (coach) | in Tabelle **und** Netzwerk-Antwort kein Kontaktfeld (keine E-Mail, kein Telefon, keine Schule, kein SpoMed-/Anti-Doping-Text), nur Ampel; keine Schaltflächen Bearbeiten, Neu, Import, Datenprüfung | | |
-| K3 | `basis` | nur Name, Vorname, Verein, Vereinskürzel; keine AK, keine Ampel | | |
+| K1 | admin oder `kaderpflege` | unter „Alle Spalten“ alle Spalten (auch Kontakt, Schule, SpoMed, Anti Doping), AK und Ampel; Schaltflächen Import, Datenprüfung, Export, Neuer Spieler; Klick auf eine Zeile öffnet den Spieler | | |
+| K2 | `trainer` (coach) | in Tabelle **und** Netzwerk-Antwort kein Kontaktfeld (keine E-Mail, kein Telefon, keine Schule, kein SpoMed-/Anti-Doping-Text), nur Ampel; keine Schaltflächen Neuer Spieler, Import, Datenprüfung; Reiter Übersicht, Schule & Training, Gesundheit, Alle Spalten | | |
+| K3 | `basis` | nur Name, Vorname, Verein, Vereinskürzel; keine AK, keine Ampel; keine Reiterleiste | | |
 | K4 | `trainer-kaderpflege` (zwei Rollen) | wie Kaderpflege | | |
-| K5 | Spalten | Reihenfolge wie in der Kaderliste; Spalten entstehen aus der Antwort, nicht aus einer festen Liste | | |
-| K6 | Filterleiste: Suche (Name oder Vorname, Teiltext), AK, Jahrgang, Kaderstatus, Verein, m/w, Status | Liste filtert ohne neue Anfrage; Filter wirken zusammen; Zählung „{n} von {m} Spielern“ stimmt; Standard für Status ist „aktiv“; jede Auswahl zeigt nur vorkommende Werte, dazu „alle“ und, falls vorhanden, „(leer)“ | | |
+| K5 | Spalten | Name und Vorname vorn, dann die Spalten der Ansicht; unter „Alle Spalten“ die übrigen in der Reihenfolge der Kaderliste; Spalten entstehen aus der Antwort, nicht aus einer festen Liste | | |
+| K6 | Filterleiste: Suche (Name oder Vorname, Teiltext), AK und Kaderstatus (Schaltflächen), Jahrgang, Verein, m/w (Auswahl), Status (aktiv, passiv, alle) | Liste filtert ohne neue Anfrage; Filter wirken zusammen; Zählung „{n} von {m} Spielern“ stimmt; Standard für Status ist „aktiv“; Schaltflächen und Auswahl zeigen nur vorkommende Werte, dazu, falls vorhanden, „(leer)“ | | |
 | K7 | Jahr ändern (zum Beispiel 2028) | AK wird neu berechnet (Jahrgang 2015: 2026 U13, 2028 U15) | | |
 | K8 | Bearbeiten: Feld ändern, speichern | Wert bleibt nach dem Neuladen; im Protokoll steht nur der Feldname | | |
 | K9 | Bearbeiten: SpoMed oder Anti Doping | deutlicher Hinweis „Nur Datum und Status eintragen, keine Befunde oder medizinischen Angaben.“ | | |
@@ -47,11 +47,13 @@ Jeder Punkt in Firefox und Safari. Für „Netzwerk“ die Entwicklerwerkzeuge �
 | K15 | Bearbeiten: Kaderstatus | Auswahl leer, NK1, NK2, LK, SK in dieser Reihenfolge; ein anderer gespeicherter Wert bleibt als zusätzliche Option erhalten | | |
 | K16 | Bearbeiten: Geburtstag eintragen, dann leeren | mit Geburtstag ist der Jahrgang gesperrt, zeigt dessen Jahr und den Hinweis „wird aus dem Geburtstag übernommen“; geleert sofort wieder bearbeitbar; Speichern schickt den gesperrten Jahrgang nicht mit | | |
 | K17 | Klick auf eine Spaltenüberschrift, zweiter Klick | sortiert aufsteigend (▲), dann absteigend (▼); Standard Name, dann Vorname; mit der Tastatur bedienbar; Umlaute richtig (Müßig vor Özdemir vor Weißkopf); AK U09 bis O19, Kaderstatus NK1, NK2, LK, SK; leere Werte in beiden Richtungen am Ende | | |
-| K18 | „(leer)“ bei Jahrgang | zeigt die Spieler ohne Jahrgang (Datenprüfung: `missing_birth_year`) | | |
+| K18 | „(leer)“ bei Jahrgang oder AK | zeigt die Spieler ohne Jahrgang (Datenprüfung: `missing_birth_year`) | | |
 | K19 | Filter gesetzt, Spieler bearbeiten und speichern (zum Beispiel bei Status „aktiv“ auf passiv setzen) | Filter und Sortierung bleiben; der Spieler verschwindet, Zählung sinkt um 1 | | |
-| K20 | „Filter zurücksetzen“ | alle Filter auf „alle“, Status auf „aktiv“, Suche leer | | |
+| K20 | „Filter zurücksetzen“ | keine Schaltfläche bei AK und Kaderstatus gedrückt, Auswahllisten auf „alle“, Status auf „aktiv“, Suche leer; die Ansicht bleibt | | |
 | K21 | `trainer` und `basis` | Filter nur für sichtbare Spalten: `trainer` alle außer privaten (es gibt keinen Filter für Geburtstag), `basis` nur Suche und Verein | | |
-| K22 | iPad | Filterleiste bricht um und bleibt bedienbar | | |
+| K22 | iPad | Filterleiste bricht um und bleibt bedienbar (kein Tablet-Ziel, nur nichts kaputt) | | |
+| K24 | Reiter Übersicht, Kontakte, Schule & Training, Gesundheit, Alle Spalten | jede Ansicht zeigt nur ihre Spalten; nur Reiter mit lesbaren Spalten; die Ansicht bleibt bei Filter, Sortierung und Speichern erhalten; Name und Vorname bleiben beim waagerechten Scrollen stehen | | |
+| K25 | AK U13 und U15 anklicken, dann Kaderstatus LK | zeigt Spieler mit U13 oder U15 und LK; erneuter Klick hebt die Auswahl auf; „(leer)“ lässt sich mit anderen Werten kombinieren | | |
 
 ## Import
 
@@ -71,7 +73,7 @@ Jeder Punkt in Firefox und Safari. Für „Netzwerk“ die Entwicklerwerkzeuge �
 |---|---|---|---|---|
 | D1 | Datenprüfung öffnen | Befunde mit deutschem Text, Name und Detail (zum Beispiel „Verein nicht in der Vereinsliste (Neuer Verein e.V.)“); kein Befund zur AK aus der Liste | | |
 | D2 | Klick auf einen Befund | springt zum Spieler und hebt die Zeile hervor | | |
-| E1 | Export (auch mit gesetztem Filter und anderer Sortierung) | `.xlsx` mit genau den angezeigten Zeilen in der angezeigten Reihenfolge und den sichtbaren Spalten mit deutschen Überschriften; coach-Export enthält keine Kontaktfelder und keinen Geburtstag | | |
+| E1 | Export (auch mit gesetztem Filter und anderer Sortierung) | `.xlsx` mit genau den angezeigten Zeilen in der angezeigten Reihenfolge und allen lesbaren Spalten in der Reihenfolge der Kaderliste mit deutschen Überschriften, unabhängig von der gewählten Ansicht; coach-Export enthält keine Kontaktfelder und keinen Geburtstag | | |
 
 ## Vereine
 

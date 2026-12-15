@@ -125,11 +125,15 @@ export const VIEWS = [
   { key: 'all', label: 'Alle Spalten', keys: null },
 ];
 
-/** Spalten einer Ansicht aus den lesbaren Spalten cols. Unbekannte Ansicht gilt als Übersicht. */
+/**
+ * Spalten einer Ansicht aus den lesbaren Spalten cols: Name und Vorname vorn, dann die Spalten der Ansicht
+ * (bei „Alle Spalten“ alle übrigen in der Reihenfolge von cols). Unbekannte Ansicht gilt als Übersicht.
+ */
 export function viewColumns(viewKey, cols) {
   const view = VIEWS.find((v) => v.key === viewKey) || VIEWS[0];
-  if (view.keys === null) return [...cols];
-  return [...NAME_KEYS.filter((k) => cols.includes(k)), ...view.keys.filter((k) => cols.includes(k))];
+  const names = NAME_KEYS.filter((k) => cols.includes(k));
+  if (view.keys === null) return [...names, ...cols.filter((k) => !NAME_KEYS.includes(k))];
+  return [...names, ...view.keys.filter((k) => cols.includes(k))];
 }
 
 /**
