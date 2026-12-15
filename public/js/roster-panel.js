@@ -71,7 +71,7 @@ export class PlayerPanel {
   /**
    * @param {HTMLElement} aside  leere Seitenleiste (hidden)
    * @param {{writable: Set<string>, order: string[], onSaved: (id: number) => Promise<void>,
-   *          onNavigate: (id: number) => void, onClose: () => void}} opts
+   *          onNavigate: (id: number, which: 'prev'|'next') => void, onClose: () => void}} opts
    */
   constructor(aside, opts) {
     this.aside = aside;
@@ -80,10 +80,26 @@ export class PlayerPanel {
     this.isNew = false;
     this.inputs = {};
     this.currentId = null;
-    // Esc schließt (über onClose, das bei Änderungen nachfragt); der Listener hängt nur an der Leiste.
-    aside.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') { e.preventDefault(); this.opts.onClose(); }
-    });
+    // Esc schließt (über onClose, das bei Änderungen nachfragt), auch wenn der Fokus in der Tabelle steht.
+    // Nicht, solange ein Dialog offen ist (zum Beispiel aus einem anderen Bereich der Seite).
+    this.onKey = (e) => {
+      if (e.key !== 'Escape' || !this.isOpen() || !this.aside.isConnected || document.querySelector('dialog[open]')) return;
+      e.preventDefault();
+      this.opts.onClose();
+    };
+    document.addEventListener('keydown', this.onKey);
+  }
+
+  /** Entfernt den Listener für Esc; danach wird die Leiste nicht mehr benutzt. */
+  destroy() {
+    document.removeEventListener('keydown', this.onKey);
+  }
+
+  /** Fokus nach dem Öffnen: 'title' (Überschrift), 'prev' oder 'next' (Schaltfläche, falls frei, sonst Überschrift). */
+  focus(which) {
+    const btn = which === 'prev' ? this.prevBtn : which === 'next' ? this.nextBtn : null;
+    if (btn && !btn.disabled && btn.isConnected) btn.focus();
+    else this.aside.querySelector('h2')?.focus();
   }
 
   isOpen() {
@@ -99,13 +115,13 @@ export class PlayerPanel {
     const { writable } = this.opts;
     const keys = this.isNew ? this.opts.order.filter((k) => writable.has(k)) : cols;
     clear(this.aside);
-    this.prevBtn = el('button', { type: 'button', disabled: true, onclick: () => this.opts.onNavigate(this.prev) }, '‹ Vorheriger');
-    this.nextBtn = el('button', { type: 'button', disabled: true, onclick: () => this.opts.onNavigate(this.next) }, 'Nächster ›');
+    this.prevBtn = el('button', { type: 'button', disabled: true, onclick: () => this.opts.onNavigate(this.prev, 'prev') }, '‹ Vorheriger');
+    this.nextBtn = el('button', { type: 'button', disabled: true, onclick: () => this.opts.onNavigate(this.next, 'next') }, 'Nächster ›');
     const sub = row ? [row.ak, row.roster_status, row.club_name ? row.club_name + (row.state ? ` (${row.state})` : '') : '']
       .filter(Boolean).join(' · ') : '';
     this.aside.append(el('div', { class: 'side-head' },
       el('div', { class: 'side-title' },
-        el('h2', {}, row ? `${row.last_name || ''}, ${row.first_name || ''}` : 'Neuer Spieler'),
+        el('h2', { tabindex: '-1' }, row ? `${row.last_name || ''}, ${row.first_name || ''}` : 'Neuer Spieler'),
         sub ? el('p', { class: 'sub' }, sub) : null),
       el('button', { type: 'button', class: 'x', 'aria-label': 'Schließen', onclick: () => this.opts.onClose() }, '✕')));
     if (row) this.aside.append(el('div', { class: 'side-nav' }, this.prevBtn, this.nextBtn));
@@ -128,7 +144,7 @@ export class PlayerPanel {
     if (Object.keys(this.inputs).length) {
       this.aside.append(el('div', { class: 'actions side-foot' }, this.savedNode,
         el('button', { type: 'button', onclick: () => this.opts.onClose() }, 'Abbrechen'),
-        el('button', { type: 'button', class: 'p', onclick: () => this.save() }, 'Speichern')));
+        this.saveBtn = el('button', { type: 'button', class: 'p', onclick: () => this.save() }, 'Speichern')));
     }
     this.aside.hidden = false;
   }
@@ -204,6 +220,18 @@ export class PlayerPanel {
   }
 
   async save() {
+    if (this.saving) return; // Doppelklick: nur eine Anfrage (ein doppelter Spieler ließe sich nicht löschen)
+    this.saving = true;
+    if (this.saveBtn) this.saveBtn.disabled = true;
+    try {
+      await this.trySave();
+    } finally {
+      this.saving = false;
+      if (this.saveBtn) this.saveBtn.disabled = false;
+    }
+  }
+
+  async trySave() {
     for (const l of this.aside.querySelectorAll('label[data-field]')) {
       l.classList.remove('bad');
       l.querySelector('.fe').textContent = '';

@@ -4,7 +4,7 @@
 import { api, setCsrf, setUnauthorizedHandler, errorText } from './api.js';
 import { el, clear, flash } from './dom.js';
 import { renderLogin, roleName } from './login.js';
-import { renderRoster } from './roster.js';
+import { confirmLeaveRoster, renderRoster } from './roster.js';
 import { renderAdmin } from './admin.js';
 import { renderTournaments } from './tournaments.js';
 import { renderTournament } from './tournament.js';
@@ -118,9 +118,22 @@ function route() {
 }
 
 setUnauthorizedHandler(showLogin);
-window.addEventListener('hashchange', route);
+// Seitenwechsel: Hat die Seitenleiste der Kaderliste ungespeicherte Änderungen, wird nachgefragt; bei „Abbrechen“
+// springt die Adresse zurück, ohne die Seite neu aufzubauen.
+let shownHash = location.hash;
+let revertingHash = false;
+window.addEventListener('hashchange', () => {
+  if (revertingHash) { revertingHash = false; return; }
+  if (!confirmLeaveRoster()) {
+    revertingHash = true;
+    location.hash = shownHash;
+    return;
+  }
+  shownHash = location.hash;
+  route();
+});
 document.getElementById('nav-home').addEventListener('click', () => {
-  if (location.hash) location.hash = ''; // löst route() aus
+  if (location.hash) location.hash = ''; // löst route() aus (mit Rückfrage bei ungespeicherten Änderungen)
   else renderHome();
 });
 

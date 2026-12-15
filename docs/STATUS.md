@@ -300,13 +300,15 @@ Plan `docs/superpowers/plans/2026-12-15-kaderliste-oberflaeche.md`, Entwurf `doc
 | 2 Ansichten und Klick-Filter | fertig | Reiter, Schaltflächen für AK und Kaderstatus, Umschalter Status, Name und Vorname bleiben beim Scrollen stehen, neues Aussehen; Rauchtest F19, F20, F10 neu; Checkliste K24, K25 |
 | 3 Seitenleiste, Version 1.5.0 | fertig | `public/js/roster-panel.js` ersetzt den Dialog (Lesen und Bearbeiten, Vorheriger und Nächster, Rückfrage „Änderungen verwerfen?“, Esc); Rauchtest F21 bis F24; Checkliste K26 |
 
-Tests: 422 PHP-Tests grün gegen `bvbb_test_mac` (PHP 8.4, keine übersprungen), Rauchtest 725 Prüfungen grün in Chromium, Firefox und WebKit (15.12.2026).
+Tests: 422 PHP-Tests grün gegen `bvbb_test_mac` (PHP 8.4, keine übersprungen), Rauchtest 744 Prüfungen grün in Chromium, Firefox und WebKit (15.12.2026, nach den Korrekturen aus dem Review).
 
 Abweichungen vom Plan:
 - „Alle Spalten“ zeigt Name und Vorname ebenfalls vorn (Entwurf: in jeder Ansicht vorn). Der Export bleibt in der bisherigen Reihenfolge (Nummer, nuLiga-ID, Name, Vorname …).
 - Der Sprung aus der Datenprüfung öffnet die Seitenleiste erst ab Task 3 (in Task 2 hätte der modale Dialog den Ablauf blockiert).
 - Das Anlegen eines Spielers prüft der Rauchtest nach allen Browsern (`create_player`), weil ein neuer Spieler die Zählung „von 59“ der folgenden Browser ändern würde.
 - Das Paket 1.5.0 wird erst nach dem Zusammenführen gebaut.
+
+Abschlussreview (frischer Reviewer, 15.12.2026): keine kritischen Befunde. Behoben: ungespeicherte Änderungen gingen beim Jahreswechsel, bei „Übernehmen“ im Import und beim Seitenwechsel still verloren (jetzt Rückfrage, beim Neuladen fragt der Browser); Fokus beim Öffnen, Weiterblättern und Schließen per Tastatur; Esc auch mit Fokus in der Tabelle; Doppelklick auf „Speichern“ legte einen neuen Spieler zweimal an. Rauchtest F25 bis F28. Bewusst offen (klein): Abbrechen nach Sprung aus der Datenprüfung lässt die Filter zurückgesetzt; gewählte Zeile verliert beim Überfahren ihre Farbe; Kontrast gedrückter Schaltflächen im dunklen Modus (wie bestehende Schaltflächen); keine Regel für schmale Fenster.
 
 ## Nächster Schritt
 

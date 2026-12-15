@@ -62,8 +62,27 @@ const SKIP_TEXT = {
   ambiguous_match: 'Name in der Datenbank mehrfach vorhanden, nicht zugeordnet',
 };
 
+/** Geöffnete Spielerliste, damit ein Seitenwechsel bei ungespeicherten Änderungen nachfragen kann. */
+let activeView = null;
+
+/** true, wenn die Kaderliste verlassen werden darf (fragt bei ungespeicherten Änderungen in der Seitenleiste). */
+export function confirmLeaveRoster() {
+  if (!activeView || !activeView.sidePanel || !activeView.root.isConnected) return true;
+  if (!activeView.sidePanel.confirmLeave()) return false;
+  activeView.sidePanel.destroy();
+  activeView = null;
+  return true;
+}
+
+// Neu laden oder Fenster schließen: der Browser fragt selbst (eigener Text ist dort nicht möglich).
+window.addEventListener('beforeunload', (e) => {
+  if (activeView?.root.isConnected && activeView.sidePanel?.isDirty()) e.preventDefault();
+});
+
 export function renderRoster(root, sess, tab) {
   clear(root);
+  activeView?.sidePanel?.destroy();
+  activeView = null;
   root.append(el('nav', { class: 'tabs', 'aria-label': 'Ansicht' },
     el('button', { type: 'button', 'aria-selected': String(tab === 'players'), onclick: () => { location.hash = '#/kader'; } }, 'Spieler'),
     sess.can('clubs') ? el('button', { type: 'button', 'aria-selected': String(tab === 'clubs'), onclick: () => { location.hash = '#/kader/vereine'; } }, 'Vereine') : null,
@@ -73,7 +92,10 @@ export function renderRoster(root, sess, tab) {
   root.append(body);
   if (tab === 'clubs' && sess.can('clubs')) renderClubs(body, sess);
   else if (tab === 'coaches' && sess.can('coaches')) renderCoaches(body, sess);
-  else new PlayersView(body, sess).load();
+  else {
+    activeView = new PlayersView(body, sess);
+    activeView.load();
+  }
 }
 
 class PlayersView {
@@ -209,7 +231,11 @@ class PlayersView {
     const canEdit = this.writable.size > 0;
     const views = availableViews(cols);
     if (!views.some((v) => v.key === this.view)) this.view = views[0]?.key ?? 'overview';
-    const yearSel = el('select', { 'aria-label': 'Jahr', onchange: (e) => { this.year = Number(e.target.value); this.load(); } },
+    const yearSel = el('select', { 'aria-label': 'Jahr', onchange: (e) => {
+      if (!this.sidePanel.confirmLeave()) { e.target.value = String(this.year); return; }
+      this.year = Number(e.target.value);
+      this.load();
+    } },
       [-1, 0, 1, 2].map((d) => {
         const y = new Date().getFullYear() + d;
         return el('option', { value: String(y), selected: y === this.year }, String(y));
@@ -230,11 +256,12 @@ class PlayersView {
     this.root.append(this.panel);
     this.tableBox = el('div', { class: 'sc' });
     this.side = el('aside', { class: 'side', hidden: true, 'aria-label': 'Spieler' });
+    this.sidePanel?.destroy();
     this.sidePanel = new PlayerPanel(this.side, {
       writable: this.writable,
       order: ORDER,
       onSaved: (id) => this.saved(id),
-      onNavigate: (id) => this.openPanel(id),
+      onNavigate: (id, which) => this.openPanel(id, which),
       onClose: () => this.closePanel(),
     });
     this.root.append(el('div', { class: 'rcard' },
@@ -301,7 +328,7 @@ class PlayersView {
   }
 
   /** Öffnet einen Spieler (id) oder „Neuer Spieler“ (null) in der Seitenleiste; fragt bei ungespeicherten Änderungen. */
-  openPanel(id) {
+  openPanel(id, focus = 'title') {
     const row = id === null ? null : this.rows.find((r) => r.id === id);
     if (id !== null && !row) return;
     if (id !== null && this.sidePanel.isOpen() && this.sidePanel.currentId === id) return;
@@ -309,13 +336,16 @@ class PlayersView {
     this.selected = id;
     this.sidePanel.show(row, this.columns());
     this.renderTable();
+    this.sidePanel.focus(focus); // nach renderTable: erst dann sind Vorheriger und Nächster freigegeben
   }
 
   closePanel() {
     if (!this.sidePanel.confirmLeave()) return;
+    const id = this.sidePanel.currentId;
     this.sidePanel.close();
     this.selected = null;
     this.renderTable();
+    if (id !== null) document.querySelector(`#p${id} button.name`)?.focus(); // Fokus zurück in die Tabelle
   }
 
   /** Nach dem Speichern: neu laden, Spieler bleibt offen und hervorgehoben, Filter und Sortierung bleiben. */
@@ -325,6 +355,7 @@ class PlayersView {
     this.scrollToId = id;
     await this.load();
     this.sidePanel.setSaved();
+    this.sidePanel.focus('title');
     flash('Gespeichert.');
   }
 
@@ -381,6 +412,7 @@ class PlayersView {
       el('div', { class: 'actions' },
         el('button', { type: 'button', onclick: () => clear(this.panel) }, applied ? 'Schließen' : 'Abbrechen'),
         applied ? null : el('button', { type: 'button', class: 'p', onclick: async (e) => {
+          if (!this.sidePanel.confirmLeave()) return; // das Neuladen verwürfe ungespeicherte Änderungen
           e.target.disabled = true;
           try {
             const done = await api('POST', '/api/players/import', { rows: parsed.rows, dry_run: false, year: this.year });

@@ -1005,6 +1005,46 @@ def side_panel(s, bname):
     side.locator('label[data-field="training_site"] input').press("Escape")
     expect(side).to_be_hidden()
     check(f"{bname} F22: Esc schließt (mit Rückfrage bei Änderung)", not puts, puts)
+    # Review: ungespeicherte Änderung bei Jahreswechsel und Seitenwechsel, Esc ohne Fokus in der Leiste
+    rows.nth(0).locator("button.name").click()
+    site = side.locator('label[data-field="training_site"] input')
+    site.fill("ungespeichert " + bname)
+    year_sel = pg.locator(".ractions select")
+    year = year_sel.input_value()
+    msgs = []
+    pg.once("dialog", lambda d: (msgs.append(d.message), d.dismiss()))
+    year_sel.select_option(str(int(year) + 1))
+    check(f"{bname} F25: Jahreswechsel mit Änderung fragt, „Abbrechen“ behält Jahr und Wert",
+          msgs == ["Änderungen verwerfen?"] and year_sel.input_value() == year and site.input_value() == "ungespeichert " + bname,
+          (msgs, year_sel.input_value(), site.input_value()))
+    msgs.clear()
+    pg.once("dialog", lambda d: (msgs.append(d.message), d.dismiss()))
+    pg.get_by_role("button", name="Vereine").click()
+    pg.wait_for_timeout(300)
+    check(f"{bname} F25: Seitenwechsel mit Änderung fragt, „Abbrechen“ bleibt in der Kaderliste",
+          msgs == ["Änderungen verwerfen?"] and pg.evaluate("location.hash") == "#/kader" and site.input_value() == "ungespeichert " + bname,
+          (msgs, pg.evaluate("location.hash")))
+    pg.locator(".rhead h1").click()
+    pg.once("dialog", lambda d: d.accept())
+    pg.keyboard.press("Escape")
+    expect(side).to_be_hidden()
+    check(f"{bname} F27: Esc schließt auch ohne Fokus in der Leiste", True)
+    # Tastatur: Fokus beim Öffnen, Weiterblättern und Schließen
+    rows.nth(0).locator("button.name").focus()
+    pg.keyboard.press("Enter")
+    expect(side).to_be_visible()
+    active = lambda: pg.evaluate("() => [document.activeElement.tagName, document.activeElement.textContent]")
+    check(f"{bname} F26: Öffnen per Tastatur setzt den Fokus auf die Überschrift der Leiste", active() == ["H2", row_name(rows.nth(0))], active())
+    side.get_by_role("button", name="Nächster").focus()
+    pg.keyboard.press("Enter")
+    pg.keyboard.press("Enter")
+    check(f"{bname} F26: Nächster zweimal per Tastatur", side.locator("h2").inner_text() == row_name(rows.nth(2))
+          and "Nächster" in active()[1], (side.locator("h2").inner_text(), active()))
+    side.get_by_role("button", name="Schließen").focus()
+    pg.keyboard.press("Enter")
+    expect(side).to_be_hidden()
+    check(f"{bname} F26: Schließen gibt den Fokus an den Namen in der Tabelle zurück",
+          active() == ["BUTTON", rows.nth(2).locator("button.name").inner_text()], active())
     before = pg.locator(".count").inner_text()
     pg.get_by_role("button", name="Neuer Spieler").click()
     expect(side.locator("h2")).to_have_text("Neuer Spieler")
@@ -1026,9 +1066,12 @@ def create_player(p, bname):
     pg.get_by_role("button", name="Neuer Spieler").click()
     side.locator('label[data-field="last_name"] input').fill("Neu")
     side.locator('label[data-field="first_name"] input').fill("Nina")
+    posts = []
+    pg.on("request", lambda r: posts.append(r.url) if r.method == "POST" and r.url.endswith("/api/players") else None)
     with pg.expect_response(lambda r: r.url.endswith("/api/players") and r.request.method == "POST") as res:
-        side.get_by_role("button", name="Speichern").click()
+        side.get_by_role("button", name="Speichern").dblclick()
     expect(side.locator("h2")).to_have_text("Neu, Nina")
+    check(f"{bname} F28: Doppelklick auf Speichern legt den Spieler nur einmal an", len(posts) == 1, len(posts))
     check(f"{bname} F24: Neuer Spieler anlegen – Zeile erscheint, Leiste zeigt den neuen Spieler",
           res.value.status == 201 and pg.locator("table.roster tbody button.name", has_text="Neu").count() >= 1
           and side.locator(".saved").inner_text() == "Gespeichert.", res.value.status)
