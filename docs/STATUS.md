@@ -7,7 +7,7 @@ Diese Datei ist das gemeinsame Gedächtnis für beide Entwicklungsrechner. Claud
 | Zuletzt bearbeitet | 15.12.2026, MacBook (Claude Code), Zweig kaderliste-oberflaeche |
 | Aktueller Zweig | kaderliste-oberflaeche (Entwurf und Plan mit Pull-Request #43 am 15.12.2026 zusammengeführt) |
 | Letzte fertige Aufgabe | Beispielturniere, Tasks 1 und 2 samt Korrekturen aus dem Abschlussreview, zusammengeführt 04.12.2026 (Pull-Requests #41, #42); davor Turnierabrechnung Stufe 2b (Pull-Requests #36, #37), Paket 1.4.0 (Commit 1d08770) |
-| In Arbeit | Kaderliste: Oberfläche überarbeiten, Tasks 1 bis 3 umgesetzt, Abschlussreview und Pull-Request folgen (Abschnitt „Kaderliste: Oberfläche“, Punkt 15 unten); beim Projektinhaber offen: Beispielturniere auf dem Test-Webspace einspielen (Punkt 14), Anmeldung als Trainerin prüfen (T1, T2, T3 sichtbar). Danach Plan 2c ins Repository holen |
+| In Arbeit | Kaderliste: Oberfläche überarbeiten, Tasks 1 bis 3 umgesetzt, Review erledigt, Pull-Request #44 wartet auf Freigabe (Abschnitt „Kaderliste: Oberfläche“, Punkt 15 unten); beim Projektinhaber offen: Beispielturniere auf dem Test-Webspace einspielen (Punkt 14), Anmeldung als Trainerin prüfen (T1, T2, T3 sichtbar). Danach Plan 2c ins Repository holen |
 
 ## Aufgabenstand (Etappe 1)
 
@@ -292,7 +292,7 @@ Entwurf `docs/superpowers/specs/2026-12-03-beispielturniere-design.md`, Plan `do
 
 ## Kaderliste: Oberfläche (1.5.0)
 
-Plan `docs/superpowers/plans/2026-12-15-kaderliste-oberflaeche.md`, Entwurf `docs/superpowers/specs/2026-12-15-kaderliste-oberflaeche-design.md`. Zweig `kaderliste-oberflaeche`, umgesetzt am 15.12.2026 auf dem MacBook.
+Plan `docs/superpowers/plans/2026-12-15-kaderliste-oberflaeche.md`, Entwurf `docs/superpowers/specs/2026-12-15-kaderliste-oberflaeche-design.md`. Zweig `kaderliste-oberflaeche`, umgesetzt am 15.12.2026 auf dem MacBook, Pull-Request #44.
 
 | Task | Stand | Bemerkung |
 |---|---|---|
