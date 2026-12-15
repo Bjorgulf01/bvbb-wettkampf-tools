@@ -22,6 +22,7 @@ Geplant und spezifiziert wird im Claude-Projekt „BVBB-Wettkampf-Tools“, geba
 | `superpowers/specs/2026-12-03-beispielturniere-design.md` | keines: entstanden im Repository, nicht im Planungsprojekt |
 | `superpowers/plans/2026-12-03-beispielturniere.md` | keines: entstanden im Repository, nicht im Planungsprojekt |
 | `superpowers/specs/2026-12-15-kaderliste-oberflaeche-design.md` | keines: entstanden im Repository, nicht im Planungsprojekt |
+| `superpowers/plans/2026-12-15-kaderliste-oberflaeche.md` | keines: entstanden im Repository, nicht im Planungsprojekt |
 
 Kommt im Projekt ein Dokument dazu, kommt hier eine Zeile dazu. Steht ein Projektdokument nicht in dieser Tabelle, fehlt es im Repository.
 
