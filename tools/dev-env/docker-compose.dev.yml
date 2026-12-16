@@ -31,6 +31,32 @@ services:
     ports:
       - "127.0.0.1:8080:8080"
     command: php -S 0.0.0.0:8080 -t public public/index.php
+  # Lokale Abnahme mit Apache (Entwurf docs/superpowers/specs/2026-12-16-lokale-apache-vorschau-design.md).
+  # Vorher: php tools/dev-env/abnahme-vorbereiten.php (kopiert ein Paket aus dist/ nach tools/dev-env/abnahme/).
+  abnahme-php:
+    build:
+      context: .
+      dockerfile: Dockerfile.abnahme-php
+    volumes:
+      - ./abnahme/webseiten:/srv/webseiten:ro
+      - ./abnahme/bvbb-app:/srv/bvbb-app
+      - ./config.abnahme.php:/srv/config/config.abnahme.php:ro
+      - ./config.abnahme-production.php:/srv/config/config.abnahme-production.php:ro
+    environment:
+      TEST_DB_DSN: ${TEST_DB_DSN}
+      TEST_DB_USER: ${TEST_DB_USER}
+      TEST_DB_PASS: ${TEST_DB_PASS}
+  abnahme:
+    image: httpd:2.4
+    depends_on:
+      - abnahme-php
+    volumes:
+      - ./abnahme/webseiten:/srv/webseiten:ro
+      - ./abnahme/bvbb-app:/srv/bvbb-app:ro
+      - ./abnahme-httpd.conf:/usr/local/apache2/conf/httpd.conf:ro
+    ports:
+      - "127.0.0.1:8090:8090"
+      - "127.0.0.1:8091:8091"
   db-local:
     profiles: ["local"]
     image: mariadb:10.11

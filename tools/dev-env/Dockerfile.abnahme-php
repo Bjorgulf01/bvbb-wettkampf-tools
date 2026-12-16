@@ -1,0 +1,5 @@
+# PHP-FPM 8.4 für die lokale Abnahme mit Apache (wie der Webspace: fpm-fcgi, .user.ini wirkt).
+FROM php:8.4-fpm
+RUN docker-php-ext-install pdo_mysql \
+    && printf '[www]\n; TEST_DB_* aus der Umgebung des Containers an PHP weitergeben (config.abnahme*.php)\nclear_env = no\n' \
+       > /usr/local/etc/php-fpm.d/zz-abnahme.conf
