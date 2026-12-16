@@ -7,7 +7,7 @@ return [
     'env' => 'development',
     'test_auth' => true,
     'session_max_age' => 8 * 3600,
-    'session_save_path' => '/srv/bvbb-app/sessions',
+    'session_save_path' => '/var/lib/bvbb-sessions', // im Container (Dockerfile.abnahme-php), nicht im eingebundenen Ordner
     'db' => [
         'dsn' => (string) getenv('TEST_DB_DSN'),
         'user' => (string) getenv('TEST_DB_USER'),

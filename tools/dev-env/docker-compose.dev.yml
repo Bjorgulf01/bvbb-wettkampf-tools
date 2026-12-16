@@ -44,7 +44,7 @@ services:
       dockerfile: Dockerfile.abnahme-php
     volumes:
       - ./abnahme/webseiten:/srv/webseiten:ro
-      - ./abnahme/bvbb-app:/srv/bvbb-app
+      - ./abnahme/bvbb-app:/srv/bvbb-app:ro
       - ./config.abnahme.php:/srv/config/config.abnahme.php:ro
       - ./config.abnahme-production.php:/srv/config/config.abnahme-production.php:ro
     environment:

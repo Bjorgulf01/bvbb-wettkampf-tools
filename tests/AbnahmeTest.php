@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../tools/dev-env/abnahme-lib.php';
+require_once __DIR__ . '/../tools/package/Packager.php';
 
 /**
  * Lokale Abnahme mit Apache: Paket auswählen, prüfen und bereitstellen (ohne Datenbank).
@@ -87,6 +88,31 @@ function ab_errors(callable $fetch): array
 }
 
 const AB_VERSION_PHP = "<?php\nnamespace App;\nfinal class Version\n{\n    public const NUMBER = '%s';\n}\n";
+
+
+/** Mini-Repository mit allen Quellen aus Packager::MAP und das passende Paket daneben. */
+function ab_repo_and_package(): array
+{
+    $repo = ab_tmp();
+    ab_files($repo, [
+        'public/index.php' => '<?php', 'public/.htaccess' => 'RewriteEngine On', 'public/js/app.js' => 'alt',
+        'src/Version.php' => sprintf(AB_VERSION_PHP, '1.5.0'), 'migrations/001_core.sql' => '--', 'bin/migrate.php' => '<?php',
+        '.htaccess' => 'Require all denied', 'config.example.php' => '<?php',
+    ]);
+    $pkg = ab_tmp();
+    foreach (Tools\Package\Packager::MAP as $src => $dst) {
+        if (is_file($repo . '/' . $src)) {
+            ab_files($pkg, [$dst => file_get_contents($repo . '/' . $src)]);
+            continue;
+        }
+        $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($repo . '/' . $src, FilesystemIterator::SKIP_DOTS));
+        foreach ($it as $f) {
+            ab_files($pkg, [$dst . '/' . substr($f->getPathname(), strlen($repo . '/' . $src) + 1) => file_get_contents($f->getPathname())]);
+        }
+    }
+    ab_files($pkg, ['HOCHLADEN.txt' => 'Anleitung']);
+    return [$repo, $pkg];
+}
 
 return [
     'nimmt die höchste Version' => function (): void {
@@ -213,16 +239,6 @@ return [
         assertSame([], ab_errors(ab_fetch(['main /config.php' => [404, [], 'Not Found']])));
     },
 
-    'Prüfungen: X-Powered-By vorhanden' => function (): void {
-        $headers = [
-            'content-security-policy' => "frame-ancestors 'none'", 'x-frame-options' => 'DENY',
-            'x-content-type-options' => 'nosniff', 'x-powered-by' => 'PHP/8.4.0',
-        ];
-        $e = ab_errors(ab_fetch(['main /' => [200, $headers, '']]));
-        assertSame(1, count($e));
-        assertTrue(str_contains((string) array_key_first($e), 'X-Powered-By'));
-    },
-
     'Prüfungen: Kopfzeilen fehlen' => function (): void {
         assertSame(3, count(ab_errors(ab_fetch(['main /' => [200, [], '']]))));
     },
@@ -249,5 +265,35 @@ return [
         $e = ab_errors($fetch);
         assertSame(count(abnahmeChecks('1.5.0')), count($e));
         assertTrue(str_contains((string) reset($e), 'Verbindung abgelehnt'));
+    },
+    'Inhalt: Paket gleich Repository' => function (): void {
+        [$repo, $pkg] = ab_repo_and_package();
+        assertSame([], packageDifferences($pkg, $repo));
+    },
+
+    'Inhalt: geänderte Datei bei gleicher Version' => function (): void {
+        [$repo, $pkg] = ab_repo_and_package();
+        file_put_contents($repo . '/public/js/app.js', 'neu');
+        assertSame(['webseiten/js/app.js'], packageDifferences($pkg, $repo));
+    },
+
+    'Inhalt: Datei fehlt im Paket oder ist zu viel' => function (): void {
+        [$repo, $pkg] = ab_repo_and_package();
+        ab_files($repo, ['src/Neu.php' => '<?php']);
+        ab_files($pkg, ['bvbb-app/migrations/alt.sql' => '--']);
+        assertSame(['bvbb-app/migrations/alt.sql', 'bvbb-app/src/Neu.php'], packageDifferences($pkg, $repo));
+    },
+
+    'Prüfungen: X-Powered-By aus PHP wird erkannt' => function (): void {
+        $e = ab_errors(ab_fetch(['main /api/health' => [200, ['x-powered-by' => 'PHP/8.4.0'], '{"ok":true,"version":"1.5.0"}']]));
+        assertSame(1, count($e));
+        assertTrue(str_contains((string) array_key_first($e), 'X-Powered-By'));
+    },
+
+    'Sitzungen der Abnahme liegen nicht im eingebundenen Ordner' => function (): void {
+        foreach (['config.abnahme.php', 'config.abnahme-production.php'] as $f) {
+            $c = require __DIR__ . '/../tools/dev-env/' . $f;
+            assertSame('/var/lib/bvbb-sessions', $c['session_save_path'], $f);
+        }
     },
 ];

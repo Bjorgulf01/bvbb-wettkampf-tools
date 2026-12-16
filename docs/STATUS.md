@@ -329,6 +329,8 @@ Abweichungen vom Plan:
 - Paket 1.5.0 ergibt 77 bereitgestellte Dateien statt 78: `HOCHLADEN.txt` wird nicht kopiert.
 - 14 Einzelprüfungen statt 7 Gruppen; zusätzlich gilt „Fatal error“ in der Gegenprobe als Fehler.
 
+Abschlussreview (frischer Reviewer, 16.12.2026): Behoben: (1) ein veraltetes Paket mit gleicher Versionsnummer wurde nicht erkannt, jetzt Vergleich Datei für Datei mit dem Repository (`packageDifferences`, Zuordnung aus `Packager::MAP`); (2) Sitzungen liegen jetzt im Container (`/var/lib/bvbb-sessions`) statt im eingebundenen Ordner, weil Rechte auf eingebundenen Ordnern unter Windows unzuverlässig sind; (3) die Prüfung „kein X-Powered-By“ lief gegen die statische Startseite und konnte nie anschlagen, jetzt gegen `/api/health`. **Auf dem PC noch nicht ausprobiert:** beim ersten Mal dort die Anleitung einmal durchspielen. Bewusst offen (klein): Gegenprobe erkennt nicht, ob die 500 aus `assertSafe` oder aus einer fehlenden Konfigurationsdatei kommt (in Zweifelsfällen `docker compose … logs abnahme-php`); Prüfung „keine Fehlertexte“ belegt nicht die Wirkung von `.user.ini`; ohne Versionsangabe wird das höchste Paket gewählt, auch wenn ein passendes älteres da ist; Rückgabewerte von `copy`/`mkdir` ungeprüft; Schutz gegen einen symbolischen Link auf `tools/dev-env/abnahme`; `.user.ini` bis 5 Minuten zwischengespeichert; `$http_response_header` (ab PHP 8.5 veraltet); README-Formulierung „Fehler auf dem Server“.
+
 ## Nächster Schritt
 
 1. **Task 12 abgeschlossen (26.11.2026, Projektinhaber):** Die restliche Webspace-Prüfung (Gegenprobe `production` mit `test_auth` und Passwortschutz für `webseiten/`) ist erledigt.

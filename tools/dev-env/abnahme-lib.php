@@ -7,6 +7,8 @@ declare(strict_types=1);
  * Entwurf: docs/superpowers/specs/2026-12-16-lokale-apache-vorschau-design.md
  */
 
+require_once __DIR__ . '/../package/Packager.php';
+
 const ABNAHME_PREFIX = 'bvbb-wettkampf-';
 
 /** Pfad zum Paketordner. Ohne Version das höchste nach Versionsnummer; ZIP-Dateien zählen nicht. */
@@ -48,6 +50,56 @@ function assertPackageMatchesRepo(string $packageDir, string $repoVersion): void
     if ($version !== $repoVersion) {
         throw new RuntimeException('Paket ' . $version . ' passt nicht zum Repository (' . $repoVersion . '). Paket neu bauen.');
     }
+}
+
+/**
+ * Vergleicht den Inhalt des Pakets mit dem Repository (Zuordnung aus Packager::MAP, HOCHLADEN.txt zählt nicht).
+ * Gibt die Paketpfade zurück, die abweichen, fehlen oder zu viel sind, sortiert. Leer = Paket passt.
+ * Erkennt ein veraltetes Paket auch bei gleicher Versionsnummer.
+ */
+function packageDifferences(string $packageDir, string $repoDir): array
+{
+    $expected = [];
+    foreach (Tools\Package\Packager::MAP as $src => $dst) {
+        $abs = $repoDir . '/' . $src;
+        if (is_file($abs)) {
+            $expected[$dst] = $abs;
+        } elseif (is_dir($abs)) {
+            foreach (abnahmeListFiles($abs) as $rel) {
+                $expected[$dst . '/' . $rel] = $abs . '/' . $rel;
+            }
+        }
+    }
+    $actual = [];
+    foreach (['webseiten', 'bvbb-app'] as $part) {
+        if (is_dir($packageDir . '/' . $part)) {
+            foreach (abnahmeListFiles($packageDir . '/' . $part) as $rel) {
+                $actual[$part . '/' . $rel] = $packageDir . '/' . $part . '/' . $rel;
+            }
+        }
+    }
+    $diff = [];
+    foreach ($expected + $actual as $path => $unused) {
+        if (!isset($expected[$path]) || !isset($actual[$path])
+            || hash_file('sha256', $expected[$path]) !== hash_file('sha256', $actual[$path])) {
+            $diff[] = $path;
+        }
+    }
+    sort($diff, SORT_STRING);
+    return $diff;
+}
+
+/** Dateien unter $dir, relativ und mit /. */
+function abnahmeListFiles(string $dir): array
+{
+    $out = [];
+    $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS));
+    foreach ($it as $f) {
+        if ($f->isFile()) {
+            $out[] = str_replace('\\', '/', substr($f->getPathname(), strlen($dir) + 1));
+        }
+    }
+    return $out;
 }
 
 /**
@@ -156,7 +208,7 @@ function abnahmeChecks(string $version): array
     $checks[] = ['label' => 'X-Frame-Options: DENY', 'base' => 'main', 'path' => '/', 'expect' => $header('x-frame-options', 'DENY')];
     $checks[] = ['label' => 'X-Content-Type-Options: nosniff', 'base' => 'main', 'path' => '/',
         'expect' => $header('x-content-type-options', 'nosniff')];
-    $checks[] = ['label' => 'kein X-Powered-By', 'base' => 'main', 'path' => '/',
+    $checks[] = ['label' => 'kein X-Powered-By (Antwort aus PHP)', 'base' => 'main', 'path' => '/api/health',
         'expect' => static fn (int $s, array $h): ?string => isset($h['x-powered-by']) ? 'X-Powered-By: ' . $h['x-powered-by'] : null];
     $checks[] = ['label' => '/api/… geht an index.php (JSON)', 'base' => 'main', 'path' => '/api/gibt-es-nicht',
         'expect' => static fn (int $s, array $h): ?string => str_starts_with((string) ($h['content-type'] ?? ''), 'application/json')
