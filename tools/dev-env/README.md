@@ -40,6 +40,7 @@ Du testest auf beiden Rechnern gegen **denselben Datenbankserver**, damit Versio
 
     docker compose -f tools/dev-env/docker-compose.dev.yml run --rm php php tests/run.php
     docker compose -f tools/dev-env/docker-compose.dev.yml up web      # Vorschau: http://localhost:8080
+    docker compose -f tools/dev-env/docker-compose.dev.yml up -d abnahme   # Abnahme mit Apache: http://localhost:8090 (README, „Version lokal abnehmen“)
 
 ## Unterwegs ohne Zugang zum NAS
 
@@ -55,4 +56,4 @@ Das NAS ist nur im Heimnetz erreichbar. Unterwegs gibt es zwei Wege:
 
 ## Grenzen
 
-Die lokale Vorschau läuft mit dem eingebauten PHP-Server. Das Verhalten von Apache und `.htaccess` wird erst auf dem Test-Webspace geprüft (Task 12).
+Die Vorschau `web` (Port 8080) läuft mit dem eingebauten PHP-Server, ohne `.htaccess`. Apache mit PHP-FPM wie auf dem Webspace gibt es in der Abnahme-Vorschau (Dienste `abnahme` und `abnahme-php`, Port 8090, Gegenprobe 8091), Ablauf in `README.md`, Abschnitt „Version lokal abnehmen“. Nur auf dem Test-Webspace prüfbar bleiben HTTPS, die Cookie-Merkmale `Secure` und `__Host-`, `Strict-Transport-Security`, der Passwortschutz und die Einstellungen des Hosters.

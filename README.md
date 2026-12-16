@@ -120,6 +120,8 @@ Drei erfundene Turniere zum Ausprobieren der Turnierabrechnung (Entwurf `docs/su
 
 ## Prüfen nach dem Hochladen
 
+Lokal prüft `tools/dev-env/check-abnahme.php` die Zeilen zu `/api/health`, zu gesperrten Dateien, die Kopfzeilen außer `Strict-Transport-Security` und die Gegenprobe (Abschnitt „Version lokal abnehmen“). Nur auf dem Webspace lassen sich prüfen: die Umleitung auf HTTPS, das Sitzungs-Cookie (`Secure`, `__Host-`), `Strict-Transport-Security`, der Passwortschutz und Anweisungen in `.htaccess`, die der Hoster nicht erlaubt („not allowed here“).
+
 | Prüfung | Erwartet |
 |---|---|
 | `https://…/api/health` | `{"ok":true,"version":"1.4.0"}`. Bei einem Datenbankfehler oder fehlendem Sitzungsordner `{"ok":false}` mit Status 503, ohne Details |
@@ -150,3 +152,19 @@ Der Health-Check liegt dann ebenfalls hinter dem Passwort.
 ## Lokale Entwicklung
 
 PHP 8.4 läuft in Docker, die Test-Datenbank auf dem NAS (`tools/dev-env/README.md`). Tests: `docker compose -f tools/dev-env/docker-compose.dev.yml run --rm php php tests/run.php`. Vorschau der Oberfläche: `tools/dev-env/seed-preview.php` (mit dem Abnahmefall Friedrichsdorf; `--ohne-spieler` ohne ihn), dann `docker compose -f tools/dev-env/docker-compose.dev.yml up web` und http://localhost:8080. Rauchtest im Browser: `tools/ui-smoke/README.md`. Die Tests und `seed-preview.php` löschen alle Tabellen der Test-Datenbank dieses Rechners.
+
+### Version lokal abnehmen
+
+Eine neue Version wird lokal in einer Apache-Vorschau abgenommen, nicht mehr nach jedem Paket auf dem Test-Webspace. Apache 2.4 mit PHP-FPM 8.4 liefert das gebaute Paket im Aufbau des Webspace aus (`webseiten/`, daneben `bvbb-app/`, `.htaccess` und `.user.ini` wirken). Entwurf: `docs/superpowers/specs/2026-12-16-lokale-apache-vorschau-design.md`. Alle Befehle im Projektordner, auf Mac und PC gleich:
+
+1. **Paket bauen** (Abschnitt „Paket bauen“): `docker compose -f tools/dev-env/docker-compose.dev.yml run --rm php php tools/package.php`
+2. **Paket bereitstellen:** `docker compose -f tools/dev-env/docker-compose.dev.yml run --rm php php tools/dev-env/abnahme-vorbereiten.php` (ohne Angabe das neueste Paket in `dist/`, sonst die Version dahinter, zum Beispiel `1.5.0`). Das Paket muss zur Version in `src/Version.php` passen, sonst kommt „Paket neu bauen“. Kopiert wird nach `tools/dev-env/abnahme/` (nicht im Repository). Das geht auch, während die Vorschau läuft.
+3. **Datenbank füllen:** `docker compose -f tools/dev-env/docker-compose.dev.yml run --rm php php tools/dev-env/seed-preview.php --migrationen=tools/dev-env/abnahme/bvbb-app/migrations`. Die Migrationen des Pakets laufen dabei als reines SQL wie beim Import in phpMyAdmin, jede muss sich selbst in `schema_migrations` eintragen. Die Beispielturniere sind dabei. **Löscht alle Tabellen der Test-Datenbank dieses Rechners**, ebenso jeder Testlauf: Danach diesen Schritt wiederholen.
+4. **Starten:** `docker compose -f tools/dev-env/docker-compose.dev.yml up -d abnahme`
+5. **Technik prüfen:** `docker compose -f tools/dev-env/docker-compose.dev.yml run --rm php php tools/dev-env/check-abnahme.php`. Erwartet: nur „OK“-Zeilen und „Alles in Ordnung.“
+6. **Durchklicken:** http://localhost:8090 öffnen, über die Testanmeldung anmelden und `tests/ui-checklist.md` durchgehen (Firefox und Safari). Wer an diesem Rechner sitzt, kann das übernehmen; von anderen Geräten ist die Vorschau nicht erreichbar.
+7. **Anhalten:** `docker compose -f tools/dev-env/docker-compose.dev.yml stop abnahme abnahme-php`
+
+Port 8091 ist die Gegenprobe: dieselbe Vorschau mit unsicherer Konfiguration (Echtbetrieb mit Testanmeldung). Sie muss mit „Fehler auf dem Server“ antworten; das prüft Schritt 5. Rauchtest gegen Apache (freiwillig): Datenbank mit `seed-preview.php --ohne-spieler --migrationen=tools/dev-env/abnahme/bvbb-app/migrations` füllen und den Rauchtest wie in `tools/ui-smoke/README.md` mit `-e BASE_URL=http://abnahme:8090` starten.
+
+**Auf den Test-Webspace** kommt eine Version nur noch bei größeren Ständen (zum Beispiel wenn Trainer testen sollen) oder wenn sich eine `.htaccess` oder `.user.ini` geändert hat. Dann gilt der Abschnitt „Prüfen nach dem Hochladen“ für die Punkte, die nur dort gehen.

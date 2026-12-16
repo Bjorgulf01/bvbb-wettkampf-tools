@@ -4,6 +4,11 @@
 #   docker compose -f tools/dev-env/docker-compose.dev.yml run --rm php php tests/run.php
 #   docker compose -f tools/dev-env/docker-compose.dev.yml run --rm php php tools/dev-env/seed-preview.php
 #   docker compose -f tools/dev-env/docker-compose.dev.yml up web      (Vorschau auf http://localhost:8080)
+#   Abnahme mit Apache (README.md, „Version lokal abnehmen“):
+#   docker compose -f tools/dev-env/docker-compose.dev.yml run --rm php php tools/dev-env/abnahme-vorbereiten.php [Version]
+#   docker compose -f tools/dev-env/docker-compose.dev.yml run --rm php php tools/dev-env/seed-preview.php --migrationen=tools/dev-env/abnahme/bvbb-app/migrations
+#   docker compose -f tools/dev-env/docker-compose.dev.yml up -d abnahme   (http://localhost:8090, Gegenprobe 8091)
+#   docker compose -f tools/dev-env/docker-compose.dev.yml run --rm php php tools/dev-env/check-abnahme.php
 # Unterwegs ohne NAS: Profil "local" startet eine lokale Datenbank (siehe README).
 # Die Tests löschen alle Tabellen der Datenbank aus TEST_DB_DSN.
 services:
