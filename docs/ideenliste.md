@@ -10,6 +10,7 @@ Stand: offen · in Prüfung · eingeplant (mit Verweis auf Plan oder Etappe) · 
 | --- | --- | --- | --- |
 | Entwicklungsumgebung: Editor statt nur Terminal | Entwicklung | in Prüfung (VS Code auf dem PC installiert) | hier |
 | Weg B: automatisch zusammenführen | Entwicklung | offen, vorgemerkt | `claude/entwicklungsablauf-design.md` |
+| Hochladen auf den Test-Webspace automatisieren | Entwicklung | offen, wenn Trainer auf dem Webspace testen | hier, `superpowers/specs/2026-12-16-lokale-apache-vorschau-design.md` |
 | Turnierabrechnung | Fachlich | eingeplant, Etappe 2, Stufe 2a in Umsetzung | `claude/design-turnierabrechnung-etappe-2.md`, `claude/umsetzungsplan-turnierabrechnung-2a.md` |
 | E-Mail an Betreuer im Turnierablauf (Benachrichtigung, Erinnerung) | Fachlich | offen, nach dem ersten Schritt von Etappe 2 | hier |
 | Vier-Augen-Prinzip bei der Prüfung | Fachlich | offen, vorerst nicht nötig | hier |
@@ -61,6 +62,18 @@ Reihenfolge laut Torsten (26.11.2026): Alle Kader-Ideen kommen erst nach der Tur
 **Warum später:** Erst mehr Erfahrung mit Weg A sammeln.
 
 **Nächster Schritt:** Nach einigen Tasks mit Weg A entscheiden. Dann die Regel „Abschluss eines Tasks“ in `CLAUDE.md` um einen Absatz erweitern.
+
+### Hochladen auf den Test-Webspace automatisieren
+
+**Stand:** offen · aufgenommen 16.12.2026 · Quelle: `superpowers/specs/2026-12-16-lokale-apache-vorschau-design.md` (Abschnitt „Ansätze“)
+
+**Worum es geht:** Ein Befehl lädt das gebaute Paket per SFTP auf den Test-Webspace: `webseiten/` und `bvbb-app/`, dabei `bvbb-app/src/` vollständig ersetzen und `config.php` sowie `sessions/` nicht anfassen. Die SFTP-Zugangsdaten liegen nur lokal auf dem jeweiligen Rechner, nie im Repository. Migrationen bleiben Handarbeit in phpMyAdmin (sie kommen selten vor). Danach ruft der Befehl `/api/health` auf und vergleicht die Version.
+
+**Warum später:** Seit 16.12.2026 wird eine Version lokal mit Apache abgenommen. Den Webspace braucht es erst wieder regelmäßig, wenn Trainer dort testen sollen.
+
+**Verworfen:** Migrationen automatisch über eine Funktion in der App einspielen. Das wäre eine neue Angriffsfläche im Echtbetrieb für wenig Gewinn.
+
+**Nächster Schritt:** Wenn Trainer mittesten sollen, Entwurf schreiben (Werkzeug für SFTP auf Mac und PC, Ablage der Zugangsdaten, Schutz gegen das Hochladen auf den Echtbetrieb).
 
 ## Fachlich
 
