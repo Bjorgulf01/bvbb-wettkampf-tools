@@ -51,7 +51,7 @@ function assertPackageMatchesRepo(string $packageDir, string $repoVersion): void
 }
 
 /**
- * Leert $targetDir vollständig und kopiert webseiten/ und bvbb-app/ des Pakets hinein (samt versteckter
+ * Leert $targetDir (die Ordner webseiten/ und bvbb-app/ selbst bleiben bestehen) und kopiert webseiten/ und bvbb-app/ des Pakets hinein (samt versteckter
  * Dateien), legt bvbb-app/sessions/ mit 0777 an (PHP-FPM läuft als www-data). Gibt die Zahl der Dateien zurück.
  * Aus Vorsicht nur für einen Ordner, dessen Pfad auf tools/dev-env/abnahme endet.
  */
@@ -61,7 +61,22 @@ function stagePackage(string $packageDir, string $targetDir): int
     if (!str_ends_with($targetDir, '/tools/dev-env/abnahme')) {
         throw new RuntimeException('Bereitstellen nur nach tools/dev-env/abnahme, nicht nach ' . $targetDir . '.');
     }
-    abnahmeRemoveTree($targetDir);
+    // Nur die Inhalte leeren, nicht die Ordner selbst: Laufende Container binden webseiten/ und bvbb-app/ ein
+    // und sähen nach einem Neuanlegen nur noch den gelöschten, leeren Ordner.
+    foreach (is_dir($targetDir) ? (scandir($targetDir) ?: []) : [] as $name) {
+        if ($name === '.' || $name === '..') {
+            continue;
+        }
+        if (in_array($name, ['webseiten', 'bvbb-app'], true) && is_dir($targetDir . '/' . $name) && !is_link($targetDir . '/' . $name)) {
+            foreach (scandir($targetDir . '/' . $name) ?: [] as $inner) {
+                if ($inner !== '.' && $inner !== '..') {
+                    abnahmeRemoveTree($targetDir . '/' . $name . '/' . $inner);
+                }
+            }
+        } else {
+            abnahmeRemoveTree($targetDir . '/' . $name);
+        }
+    }
     $count = 0;
     foreach (['webseiten', 'bvbb-app'] as $part) {
         if (is_dir($packageDir . '/' . $part)) {
@@ -111,4 +126,72 @@ function abnahmeCopyTree(string $from, string $to): int
         }
     }
     return $count;
+}
+
+/**
+ * Prüfungen der lokalen Abnahme (Entwurf, Abschnitt „Automatische Prüfung“). Je Prüfung: label, base ('main' = 8090,
+ * 'prod' = 8091 mit unsicherer Konfiguration), path, expect(Status, Kopfzeilen kleingeschrieben, Text): null oder Fehlertext.
+ */
+function abnahmeChecks(string $version): array
+{
+    $status = static fn (array $allowed) => static fn (int $s): ?string
+        => in_array($s, $allowed, true) ? null : 'Status ' . $s . ', erwartet ' . implode(' oder ', $allowed);
+    $header = static fn (string $name, string $contains) => static fn (int $s, array $h): ?string
+        => str_contains((string) ($h[$name] ?? ''), $contains) ? null : $name . ' fehlt oder ohne „' . $contains . '“';
+    $health = '{"ok":true,"version":"' . $version . '"}';
+
+    $checks = [[
+        'label' => 'Health meldet Version ' . $version, 'base' => 'main', 'path' => '/api/health',
+        'expect' => static fn (int $s, array $h, string $b): ?string
+            => $s === 200 && trim($b) === $health ? null : 'Status ' . $s . ', Antwort ' . trim($b) . ', erwartet ' . $health,
+    ]];
+    foreach (['/.htaccess', '/.user.ini'] as $p) {
+        $checks[] = ['label' => $p . ' gesperrt', 'base' => 'main', 'path' => $p, 'expect' => $status([403])];
+    }
+    foreach (['/src/Config.php', '/migrations/001_core.sql', '/config.php', '/bvbb-app/config.php'] as $p) {
+        $checks[] = ['label' => $p . ' nicht erreichbar', 'base' => 'main', 'path' => $p, 'expect' => $status([403, 404])];
+    }
+    $checks[] = ['label' => "Content-Security-Policy mit frame-ancestors 'none'", 'base' => 'main', 'path' => '/',
+        'expect' => $header('content-security-policy', "frame-ancestors 'none'")];
+    $checks[] = ['label' => 'X-Frame-Options: DENY', 'base' => 'main', 'path' => '/', 'expect' => $header('x-frame-options', 'DENY')];
+    $checks[] = ['label' => 'X-Content-Type-Options: nosniff', 'base' => 'main', 'path' => '/',
+        'expect' => $header('x-content-type-options', 'nosniff')];
+    $checks[] = ['label' => 'kein X-Powered-By', 'base' => 'main', 'path' => '/',
+        'expect' => static fn (int $s, array $h): ?string => isset($h['x-powered-by']) ? 'X-Powered-By: ' . $h['x-powered-by'] : null];
+    $checks[] = ['label' => '/api/… geht an index.php (JSON)', 'base' => 'main', 'path' => '/api/gibt-es-nicht',
+        'expect' => static fn (int $s, array $h): ?string => str_starts_with((string) ($h['content-type'] ?? ''), 'application/json')
+            ? null : 'Content-Type ' . ($h['content-type'] ?? 'fehlt') . ' (Umschreibung in .htaccess wirkt nicht?)'];
+    $checks[] = ['label' => 'Gegenprobe Echtbetrieb mit Testanmeldung: 500', 'base' => 'prod', 'path' => '/api/health',
+        'expect' => $status([500])];
+    $checks[] = ['label' => 'Gegenprobe: keine Fehlertexte im Browser', 'base' => 'prod', 'path' => '/api/health',
+        'expect' => static function (int $s, array $h, string $b): ?string {
+            foreach (['Exception', 'Stack', '/srv/', 'Fatal error'] as $needle) {
+                if (str_contains($b, $needle)) {
+                    return 'Antwort enthält „' . $needle . '“';
+                }
+            }
+            return null;
+        }];
+    return $checks;
+}
+
+/** Führt die Prüfungen aus. $fetch(base, path) liefert [Status, Kopfzeilen, Text]; jede Adresse wird einmal abgerufen. */
+function runChecks(array $checks, callable $fetch): array
+{
+    $cache = [];
+    $results = [];
+    foreach ($checks as $c) {
+        $key = $c['base'] . ' ' . $c['path'];
+        if (!array_key_exists($key, $cache)) {
+            try {
+                $cache[$key] = $fetch($c['base'], $c['path']);
+            } catch (Throwable $e) {
+                $cache[$key] = $e;
+            }
+        }
+        $r = $cache[$key];
+        $error = $r instanceof Throwable ? 'Abruf gescheitert: ' . $r->getMessage() : ($c['expect'])($r[0], $r[1], $r[2]);
+        $results[] = ['label' => $c['label'], 'error' => $error];
+    }
+    return $results;
 }

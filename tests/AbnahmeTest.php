@@ -48,6 +48,44 @@ function ab_dist(): string
     return $dist;
 }
 
+/** Antworten einer korrekt eingerichteten Abnahme; $override ersetzt einzelne ("main /pfad" => [Status, Kopfzeilen, Text]). */
+function ab_fetch(array $override = []): callable
+{
+    $good = [
+        'main /api/health' => [200, ['content-type' => 'application/json; charset=utf-8'], '{"ok":true,"version":"1.5.0"}'],
+        'main /' => [200, [
+            'content-security-policy' => "default-src 'none'; frame-ancestors 'none'",
+            'x-frame-options' => 'DENY',
+            'x-content-type-options' => 'nosniff',
+        ], '<!DOCTYPE html>'],
+        'main /api/gibt-es-nicht' => [404, ['content-type' => 'application/json; charset=utf-8'], '{"error":"not_found"}'],
+        'prod /api/health' => [500, ['content-type' => 'application/json; charset=utf-8'], '{"error":"server"}'],
+    ];
+    foreach (['/.htaccess', '/.user.ini', '/src/Config.php', '/migrations/001_core.sql', '/config.php', '/bvbb-app/config.php'] as $p) {
+        $good['main ' . $p] = [403, [], 'Forbidden'];
+    }
+    $all = array_merge($good, $override);
+    return static function (string $base, string $path) use ($all): array {
+        $key = $base . ' ' . $path;
+        if (!isset($all[$key])) {
+            throw new RuntimeException('unerwarteter Abruf: ' . $key);
+        }
+        return $all[$key];
+    };
+}
+
+/** Fehlerhafte Ergebnisse als label => Fehlertext. */
+function ab_errors(callable $fetch): array
+{
+    $out = [];
+    foreach (runChecks(abnahmeChecks('1.5.0'), $fetch) as $r) {
+        if ($r['error'] !== null) {
+            $out[$r['label']] = $r['error'];
+        }
+    }
+    return $out;
+}
+
 const AB_VERSION_PHP = "<?php\nnamespace App;\nfinal class Version\n{\n    public const NUMBER = '%s';\n}\n";
 
 return [
@@ -130,6 +168,22 @@ return [
         assertTrue(is_file($target . '/webseiten/index.php'));
     },
 
+    'behält die eingebundenen Ordner (laufende Container sehen das neue Paket)' => function (): void {
+        $pkg = ab_tmp();
+        ab_files($pkg, ['webseiten/index.php' => '<?php', 'bvbb-app/src/Version.php' => sprintf(AB_VERSION_PHP, '1.5.0')]);
+        $target = ab_tmp() . '/x/tools/dev-env/abnahme';
+        stagePackage($pkg, $target);
+        // Merkmal, das ein neu angelegter Ordner nicht hätte (Inode-Nummern werden sofort wiederverwendet).
+        chmod($target . '/webseiten', 0700);
+        chmod($target . '/bvbb-app', 0700);
+        file_put_contents($target . '/webseiten/alt.js', 'alt');
+        stagePackage($pkg, $target);
+        clearstatcache();
+        assertSame([0700, 0700], [fileperms($target . '/webseiten') & 0777, fileperms($target . '/bvbb-app') & 0777]);
+        assertTrue(!file_exists($target . '/webseiten/alt.js'));
+        assertTrue(is_file($target . '/webseiten/index.php'));
+    },
+
     'schützt fremde Ordner' => function (): void {
         $pkg = ab_tmp();
         ab_files($pkg, ['webseiten/index.php' => '<?php']);
@@ -137,5 +191,63 @@ return [
         ab_files($other, ['wichtig.txt' => 'bleibt']);
         ab_throws(fn () => stagePackage($pkg, $other), 'tools/dev-env/abnahme');
         assertSame('bleibt', file_get_contents($other . '/wichtig.txt'));
+    },
+    'Prüfungen: alles erfüllt' => function (): void {
+        assertSame([], ab_errors(ab_fetch()));
+        assertTrue(count(abnahmeChecks('1.5.0')) >= 14, 'zu wenige Prüfungen');
+    },
+
+    'Prüfungen: Version falsch' => function (): void {
+        $e = ab_errors(ab_fetch(['main /api/health' => [200, [], '{"ok":true,"version":"1.4.0"}']]));
+        assertSame(1, count($e));
+        assertTrue(str_contains((string) reset($e), '1.5.0'), (string) reset($e));
+    },
+
+    'Prüfungen: .htaccess ausgeliefert' => function (): void {
+        $e = ab_errors(ab_fetch(['main /.htaccess' => [200, [], 'RewriteEngine On']]));
+        assertSame(1, count($e));
+        assertTrue(str_contains((string) array_key_first($e), '.htaccess'));
+    },
+
+    'Prüfungen: Programmdatei mit 404 ist in Ordnung' => function (): void {
+        assertSame([], ab_errors(ab_fetch(['main /config.php' => [404, [], 'Not Found']])));
+    },
+
+    'Prüfungen: X-Powered-By vorhanden' => function (): void {
+        $headers = [
+            'content-security-policy' => "frame-ancestors 'none'", 'x-frame-options' => 'DENY',
+            'x-content-type-options' => 'nosniff', 'x-powered-by' => 'PHP/8.4.0',
+        ];
+        $e = ab_errors(ab_fetch(['main /' => [200, $headers, '']]));
+        assertSame(1, count($e));
+        assertTrue(str_contains((string) array_key_first($e), 'X-Powered-By'));
+    },
+
+    'Prüfungen: Kopfzeilen fehlen' => function (): void {
+        assertSame(3, count(ab_errors(ab_fetch(['main /' => [200, [], '']]))));
+    },
+
+    'Prüfungen: API landet nicht bei index.php' => function (): void {
+        $e = ab_errors(ab_fetch(['main /api/gibt-es-nicht' => [404, ['content-type' => 'text/html'], '<html>Not Found']]));
+        assertSame(1, count($e));
+    },
+
+    'Prüfungen: Gegenprobe läuft durch' => function (): void {
+        $e = ab_errors(ab_fetch(['prod /api/health' => [200, [], '{"ok":true,"version":"1.5.0"}']]));
+        assertSame(1, count($e));
+    },
+
+    'Prüfungen: Fehlertext sichtbar' => function (): void {
+        $e = ab_errors(ab_fetch(['prod /api/health' => [500, [], 'Fatal error in /srv/bvbb-app/src/Config.php']]));
+        assertSame(1, count($e));
+    },
+
+    'Prüfungen: Abruf scheitert' => function (): void {
+        $fetch = static function (string $base, string $path): array {
+            throw new RuntimeException('Verbindung abgelehnt');
+        };
+        $e = ab_errors($fetch);
+        assertSame(count(abnahmeChecks('1.5.0')), count($e));
+        assertTrue(str_contains((string) reset($e), 'Verbindung abgelehnt'));
     },
 ];
