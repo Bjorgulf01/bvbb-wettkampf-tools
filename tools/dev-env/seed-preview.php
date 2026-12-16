@@ -9,6 +9,8 @@ declare(strict_types=1);
  * Ohne --ohne-spieler kommen danach die drei Beispielturniere aus testdata/beispielturniere.sql dazu (5 Turniere insgesamt).
  * Aufruf: docker compose -f tools/dev-env/docker-compose.dev.yml run --rm php php tools/dev-env/seed-preview.php [--ohne-spieler]
  * --ohne-spieler: ohne den Abnahmefall, ohne Beispielturniere und ohne Spieler (für den Rauchtest, der den Import mit 59 neuen Spielern prüft).
+ * --migrationen=<Ordner>: Schema aus den SQL-Dateien dieses Ordners als reines SQL (wie phpMyAdmin) statt über den Migrator,
+ *   für die Apache-Vorschau: --migrationen=tools/dev-env/abnahme/bvbb-app/migrations
  * Nur für Datenbanken, deren Name mit bvbb_test beginnt.
  */
 
@@ -20,8 +22,19 @@ use App\Auth\TestAuthProvider;
 use App\Migrator;
 
 $withPlayers = !in_array('--ohne-spieler', array_slice($argv, 1), true);
+$sqlDir = null;
+foreach (array_slice($argv, 1) as $arg) {
+    if (str_starts_with($arg, '--migrationen=')) {
+        $sqlDir = substr($arg, strlen('--migrationen='));
+    }
+}
 $pdo = testPdo(); // prüft den Namen der Datenbank und löscht alle Tabellen
-(new Migrator($pdo, __DIR__ . '/../../migrations'))->migrate();
+if ($sqlDir !== null) {
+    require_once __DIR__ . '/sql-file.php';
+    echo 'Migrationen als SQL eingespielt: ', count(applySqlMigrations($pdo, $sqlDir)), "\n";
+} else {
+    (new Migrator($pdo, __DIR__ . '/../../migrations'))->migrate();
+}
 
 $clubs = [
     ['SV Berliner Brauereien', 'BER', ['SVBB']],

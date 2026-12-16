@@ -26,3 +26,6 @@ node_modules/
 # Sitzungsdateien und Passwortdatei auf dem Webspace
 /sessions/
 .htpasswd
+
+# Lokale Abnahme mit Apache (tools/dev-env/abnahme-vorbereiten.php)
+/tools/dev-env/abnahme/

@@ -1,0 +1,7 @@
+# PHP-FPM 8.4 für die lokale Abnahme mit Apache (wie der Webspace: fpm-fcgi, .user.ini wirkt).
+# Sitzungen im Container (/var/lib/bvbb-sessions): Rechte auf eingebundenen Ordnern sind unter Windows unzuverlässig.
+FROM php:8.4-fpm
+RUN docker-php-ext-install pdo_mysql \
+    && mkdir -p /var/lib/bvbb-sessions && chown www-data:www-data /var/lib/bvbb-sessions \
+    && printf '[www]\n; TEST_DB_* aus der Umgebung des Containers an PHP weitergeben (config.abnahme*.php)\nclear_env = no\n' \
+       > /usr/local/etc/php-fpm.d/zz-abnahme.conf
