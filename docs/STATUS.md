@@ -322,7 +322,7 @@ Entwurf `docs/superpowers/specs/2026-12-16-lokale-apache-vorschau-design.md`, Pl
 | 4 Prüfskript | fertig | `tools/dev-env/check-abnahme.php`, 14 Prüfungen; `tests/AbnahmeTest.php` jetzt 23 Tests |
 | 5 Anleitung und Status | fertig | README, `tools/dev-env/README.md`, Kopf von `docker-compose.dev.yml`, Punkte 14 und 16 unten |
 
-Tests (16.12.2026, MacBook, PHP 8.4, `bvbb_test_mac`): PHP-Gesamtlauf 426 Tests grün nach Task 1 (0 übersprungen), danach `AbnahmeTest` 23 grün (ohne Datenbank). `check-abnahme.php` gegen Paket 1.5.0: 14 × OK, „Alles in Ordnung.“; Gegenprobe ohne `mod_headers`-Block: 3 Fehler, Exit-Code 1. Anleitung durchgespielt: Migrationen des Pakets als SQL (6), als `trainer` sind T1, T2 und T3 sichtbar. Rauchtest gegen Apache (`BASE_URL=http://abnahme:8090`): 744 Prüfungen grün in Chromium, Firefox und WebKit.
+Tests (16.12.2026, MacBook, PHP 8.4, `bvbb_test_mac`): PHP-Gesamtlauf nach den Korrekturen aus dem Review 453 Tests grün (0 fehlgeschlagen, 0 übersprungen), davon 4 `SqlMigrations` und 27 `Abnahme`. `check-abnahme.php` gegen Paket 1.5.0: 14 × OK, „Alles in Ordnung.“; Gegenprobe ohne `mod_headers`-Block: 3 Fehler, Exit-Code 1. Anleitung durchgespielt: Migrationen des Pakets als SQL (6), als `trainer` sind T1, T2 und T3 sichtbar. Rauchtest gegen Apache (`BASE_URL=http://abnahme:8090`): 744 Prüfungen grün in Chromium, Firefox und WebKit.
 
 Abweichungen vom Plan:
 - Beim Neubereitstellen werden nur die Inhalte von `webseiten/` und `bvbb-app/` geleert, nicht die Ordner selbst: Laufende Container sahen sonst leere Ordner (beim Live-Test gefunden, Test ergänzt).
