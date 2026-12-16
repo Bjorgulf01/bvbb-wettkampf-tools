@@ -7,7 +7,7 @@ Diese Datei ist das gemeinsame Gedächtnis für beide Entwicklungsrechner. Claud
 | Zuletzt bearbeitet | 16.12.2026, MacBook (Claude Code), Zweig lokale-apache-vorschau |
 | Aktueller Zweig | main (Kaderliste Oberfläche mit Pull-Request #44 am 15.12.2026 zusammengeführt) |
 | Letzte fertige Aufgabe | Kaderliste: Oberfläche (Ansichten, Klick-Filter, Seitenleiste), zusammengeführt 15.12.2026 (Pull-Requests #43, #44), Paket 1.5.0 gebaut (Commit ced2bea); davor Beispielturniere (Pull-Requests #41, #42) |
-| In Arbeit | Lokale Abnahme mit Apache umgesetzt (Zweig `lokale-apache-vorschau`, Abschnitt unten), Pull-Request folgt. Beim Projektinhaber danach: 1.5.0 lokal abnehmen (Punkt 16) und die Beispielturniere lokal prüfen (Punkt 14). Danach Plan 2c ins Repository holen |
+| In Arbeit | Lokale Abnahme mit Apache umgesetzt (Zweig `lokale-apache-vorschau`, Abschnitt unten), Pull-Request #47, wartet auf Freigabe. Beim Projektinhaber danach: 1.5.0 lokal abnehmen (Punkt 16) und die Beispielturniere lokal prüfen (Punkt 14). Danach Plan 2c ins Repository holen |
 
 ## Aufgabenstand (Etappe 1)
 
@@ -312,7 +312,7 @@ Abschlussreview (frischer Reviewer, 15.12.2026): keine kritischen Befunde. Behob
 
 ## Lokale Abnahme mit Apache
 
-Entwurf `docs/superpowers/specs/2026-12-16-lokale-apache-vorschau-design.md`, Plan `docs/superpowers/plans/2026-12-16-lokale-apache-vorschau.md`, Zweig `lokale-apache-vorschau`, umgesetzt am 16.12.2026 auf dem MacBook. Ablauf für den Projektinhaber: `README.md`, Abschnitt „Version lokal abnehmen“.
+Entwurf `docs/superpowers/specs/2026-12-16-lokale-apache-vorschau-design.md`, Plan `docs/superpowers/plans/2026-12-16-lokale-apache-vorschau.md`, Zweig `lokale-apache-vorschau`, umgesetzt am 16.12.2026 auf dem MacBook, Pull-Request #47. Ablauf für den Projektinhaber: `README.md`, Abschnitt „Version lokal abnehmen“.
 
 | Task | Stand | Bemerkung |
 |---|---|---|
