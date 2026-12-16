@@ -34,3 +34,32 @@ function runSqlFile(PDO $pdo, string $path): int
     }
     return count($statements);
 }
+
+/**
+ * Spielt alle *.sql aus $dir in Namensreihenfolge als reines SQL ein, wie ein Import in phpMyAdmin
+ * (lokale Abnahme mit Apache). Nach jeder Datei muss ihr Name in schema_migrations stehen: Jede
+ * Migrationsdatei trägt sich selbst ein. Gibt die Dateinamen in Reihenfolge zurück.
+ */
+function applySqlMigrations(PDO $pdo, string $dir): array
+{
+    $files = glob(rtrim($dir, '/') . '/*.sql') ?: [];
+    if ($files === []) {
+        throw new RuntimeException('Keine Migrationen in ' . $dir . '.');
+    }
+    $names = array_map('basename', $files);
+    sort($names, SORT_STRING);
+    foreach ($names as $name) {
+        runSqlFile($pdo, rtrim($dir, '/') . '/' . $name);
+        try {
+            $registered = $pdo->prepare('SELECT COUNT(*) FROM schema_migrations WHERE filename = ?');
+            $registered->execute([$name]);
+            $ok = (int) $registered->fetchColumn() === 1;
+        } catch (PDOException) {
+            $ok = false; // Tabelle fehlt: dann hat sich auch nichts eingetragen
+        }
+        if (!$ok) {
+            throw new RuntimeException('Migration ' . $name . ' trägt sich nicht in schema_migrations ein.');
+        }
+    }
+    return $names;
+}
