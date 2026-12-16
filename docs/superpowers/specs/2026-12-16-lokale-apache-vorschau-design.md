@@ -54,7 +54,7 @@ Entscheidung des Projektinhabers am 16.12.2026: Ansatz 1, Hochladen später auto
   Ergebnis wie beim Umgebungstest: eine Zeile je Prüfung und am Ende „Alles in Ordnung.“ oder die Zahl der Fehler.
 - **Rauchtest gegen Apache:** `tools/ui-smoke/smoke.py` liest schon `BASE_URL`. Die Anleitung zeigt, wie er gegen die Apache-Vorschau läuft. Eine Pflicht ist das nicht.
 - **Anleitung:** `README.md`, Abschnitt „Lokale Entwicklung“, und `tools/dev-env/README.md`: Abnahme einer Version lokal (Paket bauen, Apache-Vorschau starten, Daten einspielen, Prüfskript, Checklisten). Der Abschnitt „Prüfen nach dem Hochladen“ sagt, welche Zeilen nur noch auf dem Webspace geprüft werden (HTTPS, Cookie-Merkmale, `Strict-Transport-Security`, Passwortschutz).
-- **Ablauf ab jetzt:** In `docs/STATUS.md` lautet der Punkt nach dem Bauen eines Pakets künftig „lokal abnehmen“. Hochladen auf den Webspace nur, wenn der Projektinhaber es will. Die offenen Punkte 14 und 16 im Status (Beispielturniere auf dem Webspace, 1.5.0 hochladen) werden zu lokalen Abnahmen umgeschrieben, wenn der Projektinhaber zustimmt.
+- **Ablauf ab jetzt:** In `docs/STATUS.md` lautet der Punkt nach dem Bauen eines Pakets künftig „lokal abnehmen“. Hochladen auf den Webspace nur, wenn der Projektinhaber es will. Die offenen Punkte 14 und 16 im Status (Beispielturniere auf dem Webspace, 1.5.0 hochladen) werden mit der Umsetzung zu lokalen Abnahmen umgeschrieben: Beispielturniere und Checkliste K1 bis K26, D2, E1 in der Apache-Vorschau statt auf dem Webspace (Zustimmung des Projektinhabers am 16.12.2026). Das Hochladen von 1.5.0 auf den Webspace entfällt als offene Aufgabe.
 
 ## Dem Umsetzer überlassen
 
