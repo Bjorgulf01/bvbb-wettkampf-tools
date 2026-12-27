@@ -194,10 +194,14 @@ return [
         $pdo = $migrated();
         $now = [1000];
         $expect = [
-            'trainer' => [['clubs' => 'read', 'coaches' => 'read', 'player.basic' => 'read', 'player.health_light' => 'read',
+            'trainer' => [['calendar' => 'read', 'calendar.nominations' => 'write', 'calendar.priority' => 'read', 'clubs' => 'read', 'coaches' => 'read', 'player.basic' => 'read', 'player.health_light' => 'read',
                 'player.roster' => 'read', 'tournaments' => 'write'], []],
+            'trainer-leitung' => [['calendar' => 'read', 'calendar.import' => 'write', 'calendar.nominations' => 'write',
+                'calendar.priority' => 'write', 'clubs' => 'read', 'coaches' => 'read', 'player.basic' => 'read',
+                'player.health_light' => 'read', 'player.roster' => 'read', 'tournaments' => 'write'], []],
             'basis' => [['clubs' => 'read', 'coaches' => 'read', 'player.basic' => 'read'], []],
-            'admin' => [['audit' => 'read', 'clubs' => 'write', 'coaches' => 'write', 'player.basic' => 'write', 'player.health_light' => 'read',
+            'admin' => [['audit' => 'read', 'calendar' => 'read', 'calendar.import' => 'write', 'calendar.nominations' => 'write',
+                'calendar.priority' => 'write', 'clubs' => 'write', 'coaches' => 'write', 'player.basic' => 'write', 'player.health_light' => 'read',
                 'player.private' => 'write', 'player.roster' => 'write', 'settings.fees' => 'write', 'tournaments' => 'write',
                 'tournaments.all' => 'write', 'users' => 'write'], null],
         ];
@@ -371,11 +375,12 @@ return [
     },
     'Testpersonen sind erfunden und haben eindeutige Kennungen' => function (): void {
         $personas = TestAuthProvider::defaultPersonas();
-        foreach (['admin', 'kaderpflege', 'nada', 'pruefer', 'trainer', 'basis', 'trainer-kaderpflege', 'ohne-rolle'] as $key) {
+        foreach (['admin', 'kaderpflege', 'nada', 'pruefer', 'trainer', 'trainer-leitung', 'basis', 'trainer-kaderpflege', 'ohne-rolle'] as $key) {
             assertTrue(isset($personas[$key]), $key);
             assertTrue(str_ends_with($personas[$key][1], '@example.org'), $key . ': E-Mail-Adresse aus example.org');
         }
         $p = new TestAuthProvider($personas);
+        assertSame(['lead_coach'], $personas['trainer-leitung'][2], 'nur die neue Rolle, sonst beweisen Tests mit ihr nichts');
         $id = $p->identify(new Request('POST', '/x', [], [], ['person' => 'nada']));
         assertSame('test:nada', $id->subject);
         assertSame(['health_staff'], $p->rolesOf($id));

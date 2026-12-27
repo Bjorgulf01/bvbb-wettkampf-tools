@@ -26,6 +26,7 @@ final class TestAuthProvider implements AuthProvider
             'nada' => ['Nora Nada', 'nada@example.org', ['health_staff']],
             'pruefer' => ['Paul Prüfer', 'pruefer@example.org', ['reviewer']],
             'trainer' => ['Tina Training', 'trainer@example.org', ['coach']],
+            'trainer-leitung' => ['Lena Leitung', 'trainer-leitung@example.org', ['lead_coach']],
             'basis' => ['Bert Basis', 'basis@example.org', ['basic']],
             'trainer-kaderpflege' => ['Theo Doppelrolle', 'doppelrolle@example.org', ['coach', 'roster_editor']],
             'ohne-rolle' => ['Olga Ohnerolle', 'ohne-rolle@example.org', []],

@@ -1,6 +1,6 @@
 # Turnierplanung: Kalenderimport und Turnierplan – Umsetzungsplan
 
-Stand 27.12.2026, überarbeitet nach Torstens Antworten vom selben Tag · **Wartet auf Freigabe.** Antworten und Folgen stehen am Ende. Beim Ablegen im Repository angepasst, siehe „Geändert beim Ablegen im Repository“ am Ende.
+Stand 27.12.2026, überarbeitet nach Torstens Antworten vom selben Tag · **Freigegeben am 27.12.2026** (Pull-Request #49). Antworten und Folgen stehen am Ende. Beim Ablegen im Repository angepasst, siehe „Geändert beim Ablegen im Repository“ am Ende.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

@@ -5,7 +5,7 @@ import { el, clear } from './dom.js';
 
 const ROLE_NAMES = {
   admin: 'Administrator', roster_editor: 'Kaderpflege', health_staff: 'NADA/Sportmedizin',
-  reviewer: 'Prüfer', coach: 'Trainer', basic: 'Basis',
+  reviewer: 'Prüfer', coach: 'Trainer', lead_coach: 'Verantwortlicher Trainer', basic: 'Basis',
 };
 
 export function roleName(key) {

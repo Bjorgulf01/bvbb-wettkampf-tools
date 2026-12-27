@@ -14,6 +14,7 @@ $grants = static function (): array {
         'health_staff'  => ['player.basic' => 'read', 'player.roster' => 'read', 'player.health_light' => 'read', 'clubs' => 'read'],
         'reviewer'      => ['player.basic' => 'read', 'player.roster' => 'read', 'player.health_light' => 'read', 'clubs' => 'read', 'audit' => 'read'],
         'coach'         => ['player.basic' => 'read', 'player.roster' => 'read', 'player.health_light' => 'read', 'clubs' => 'read'],
+        'lead_coach'    => ['player.basic' => 'read', 'player.roster' => 'read', 'player.health_light' => 'read', 'clubs' => 'read'],
         'basic'         => ['player.basic' => 'read', 'clubs' => 'read'],
     ];
     $out = [];
@@ -35,7 +36,7 @@ $private = ['birth_date', 'trainer_info', 'school', 'school_contact', 'sportmed_
 
 return [
     'list_ak ist für keine Rolle lesbar oder schreibbar' => function () use ($p): void {
-        foreach (['admin', 'roster_editor', 'health_staff', 'reviewer', 'coach', 'basic'] as $role) {
+        foreach (['admin', 'roster_editor', 'health_staff', 'reviewer', 'coach', 'lead_coach', 'basic'] as $role) {
             assertTrue(!in_array('list_ak', $p()->fieldsFor([$role], 'read'), true), $role . ' liest list_ak');
             assertTrue(!in_array('list_ak', $p()->fieldsFor([$role], 'write'), true), $role . ' schreibt list_ak');
         }
@@ -147,7 +148,7 @@ return [
         $pdo = testPdo();
         (new Migrator($pdo, __DIR__ . '/../migrations'))->migrate();
         $db = Permissions::fromDb($pdo);
-        foreach (['admin', 'roster_editor', 'health_staff', 'reviewer', 'coach', 'basic'] as $role) {
+        foreach (['admin', 'roster_editor', 'health_staff', 'reviewer', 'coach', 'lead_coach', 'basic'] as $role) {
             foreach (['read', 'write'] as $mode) {
                 assertSame($p()->fieldsFor([$role], $mode), $db->fieldsFor([$role], $mode), $role . ' ' . $mode);
             }
