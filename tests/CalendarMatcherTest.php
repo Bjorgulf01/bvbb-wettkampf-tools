@@ -88,18 +88,27 @@ return [
         assertSame(['match 5', 'new'], $match('dbv', [$c, $b], [$event(5, 'dbv')]));
         assertSame(['new', 'match 5'], $match('dbv', [$b, $c], [$event(5, 'dbv')]));
         // Verschiedene Kennungen sind nie doppelt, egal wo die Zeile ohne Kennung steht.
-        assertSame(['new', 'new', 'duplicate_in_file'], $match('dbv', [$a, $b, $n], []));
-        assertSame(['duplicate_in_file', 'new', 'new'], $match('dbv', [$n, $a, $b], []));
+        assertSame(['new', 'new', 'duplicate_in_file'], $match('dbv', [$c, $b, $n], []));
+        assertSame(['duplicate_in_file', 'new', 'new'], $match('dbv', [$n, $c, $b], []));
     },
-    'weggelassene Zeile mit anderem Termin: gespeichertes Turnier wird nicht still verschoben' => function () use ($row, $event, $match): void {
+    'gleicher Name, anderer Termin, ohne Kennung: eigenes Turnier' => function () use ($row, $event, $match): void {
         $spring = $row();
+        $summer = $row(['start_date' => '2027-06-01', 'end_date' => '2027-06-02']);
         foreach ([null, 'B'] as $id) {
             $autumn = $row(['external_id' => $id, 'start_date' => '2027-09-03', 'end_date' => '2027-09-05']);
-            assertSame(['suspect 5', 'duplicate_in_file'], $match('dbv', [$autumn, $spring], [$event(5, 'dbv')]));
+            assertSame(['new', 'new'], $match('dbv', [$spring, $autumn], []));
+            assertSame(['match 5', 'new'], $match('dbv', [$spring, $autumn], [$event(5, 'dbv')]));
+            assertSame(['new', 'match 5'], $match('dbv', [$autumn, $spring], [$event(5, 'dbv')]), 'nicht still verschoben');
+            assertSame(['suspect 5', 'suspect 5'], $match('dbv', [$summer, $autumn], [$event(5, 'dbv')]), 'beide verschoben');
         }
-        assertSame(['duplicate_in_file', 'suspect 5'], $match('dbv', [$spring, $autumn], [$event(5, 'dbv')]));
-        // Wiederholt sich nur dieselbe Zeile, bleibt das verschobene Turnier eindeutig.
-        assertSame(['match 5', 'duplicate_in_file'], $match('dbv', [$autumn, $autumn], [$event(5, 'dbv')]));
+        $both = [$event(5, 'dbv'), $event(6, 'dbv', ['start_date' => '2027-09-03', 'end_date' => '2027-09-05'])];
+        assertSame(['match 5', 'match 6'], $match('dbv', [$spring, $row(['start_date' => '2027-09-03', 'end_date' => '2027-09-05'])], $both));
+        assertSame(['match 5', 'match 6'], $match('dbv', [$spring, $summer], $both), 'eines verschoben');
+        assertSame(['match 5', 'duplicate_in_file'], $match('dbv', [$summer, $summer], [$event(5, 'dbv')]));
+        // Die weggelassene Zeile passte genau zu 5. Dann darf 5 nicht automatisch an die Zeile vom Sommer gehen.
+        $renamed = $event(6, 'dbv', ['title' => 'Alter Name', 'external_id' => 'A']);
+        assertSame(['match 6', 'suspect 5', 'duplicate_in_file'],
+            $match('dbv', [$row(['external_id' => 'A']), $summer, $spring], [$event(5, 'dbv'), $renamed]));
     },
     'zwei Zeilen treffen nie dasselbe gespeicherte Turnier' => function () use ($row, $event, $match): void {
         $stored = $event(5, 'dbv', ['external_id' => 'A']);

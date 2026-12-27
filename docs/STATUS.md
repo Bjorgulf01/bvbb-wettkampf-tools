@@ -4,10 +4,10 @@ Diese Datei ist das gemeinsame Gedächtnis für beide Entwicklungsrechner. Claud
 
 | Feld | Wert |
 |---|---|
-| Zuletzt bearbeitet | 27.12.2026, Windows-PC (Claude Code), Zweig turnierplanung-1-schema |
-| Aktueller Zweig | turnierplanung-1-schema (Turnierplanung Task 1: Tabellen und Rechte) |
-| Letzte fertige Aufgabe | Turnierplanung Task 1 (27.12.2026, Abschnitt „Turnierplanung“); davor Version 1.5.0 lokal abgenommen (16.12.2026, Projektinhaber, Apache-Vorschau, alles in Ordnung); davor lokale Abnahme mit Apache (Pull-Requests #46, #47) und Kaderliste: Oberfläche (Pull-Requests #43, #44) |
-| In Arbeit | Turnierplanung, Teil A. Nächster Schritt: Task 2 (Dateien lesen und abgleichen, ohne Datenbank). Stufe 2c der Turnierabrechnung ist zurückgestellt |
+| Zuletzt bearbeitet | 27.12.2026, Windows-PC (Claude Code), Zweig turnierplanung-2-formate |
+| Aktueller Zweig | turnierplanung-2-formate (Turnierplanung Task 2: Dateien lesen und abgleichen) |
+| Letzte fertige Aufgabe | Turnierplanung Task 1 und 2 (27.12.2026, Abschnitt „Turnierplanung“); davor Version 1.5.0 lokal abgenommen (16.12.2026, Projektinhaber, Apache-Vorschau, alles in Ordnung); davor lokale Abnahme mit Apache (Pull-Requests #46, #47) und Kaderliste: Oberfläche (Pull-Requests #43, #44) |
+| In Arbeit | Turnierplanung, Teil A. Nächster Schritt: Task 3 (Importschnittstelle). Stufe 2c der Turnierabrechnung ist zurückgestellt |
 
 ## Aufgabenstand (Etappe 1)
 
@@ -339,13 +339,18 @@ Plan: `docs/superpowers/plans/2026-12-27-turnierplanung.md` (freigegeben am 27.1
 |---|---|---|
 | 0 Ausgangslage, Dokumente | fertig (Pull-Request #49) | Punkt 19 unten |
 | 1 Migrationen und Rechte | fertig, Zweig `turnierplanung-1-schema`, Pull-Request #50 | `007_calendar.sql` (fünf Tabellen `calendar_…`), `008_seed_calendar.sql` (Rolle `lead_coach`, Rechte nach S10), Testperson `trainer-leitung` |
-| 2 Dateien lesen und abgleichen | offen | ohne Datenbank; Ausnahme im pre-commit für zwei erfundene CSV-Dateien nötig |
+| 2 Dateien lesen und abgleichen | fertig, Zweig `turnierplanung-2-formate` | `src/Calendar/`, ohne Datenbank. Ausnahme im pre-commit nur für `tests/fixtures/calendar/dbv.csv` und `turnierliste.csv` (erfunden) |
 | 3 Importschnittstelle | offen | |
 | 4 Oberfläche Import, Auslieferung Teil A | offen | README „Von 1.5.0 auf …“ mit 007 und 008 |
 | 6 bis 11 Teil B | offen | |
 
 - **Tests (27.12.2026, Windows-PC, PHP 8.4, `bvbb_test_pc`):** alle 479 Tests grün, 0 übersprungen, davon 268 mit Datenbank. Im Gesamtlauf waren zwei Tests rot, weil sie die alten Rechte und genau sechs Migrationen erwarteten (`AuthTest`, `SqlMigrationsTest`). Erwartungen angepasst, beide Dateien danach vollständig grün. Kein Rauchtest: In der Oberfläche ändert sich nur der Anzeigename der neuen Rolle.
 - **Review:** ein unabhängiger Reviewer, Spezifikation und Qualität in Ordnung. Behoben: Der Test sichert ab, dass `trainer-leitung` nur `lead_coach` hat; der Kommentar in 008 nennt, was nach einem abgebrochenen Import in phpMyAdmin zu löschen ist. Bewusst offen: 008 lässt sich nach einem solchen Abbruch nicht einfach wiederholen (wie 002 und 005).
+- **Tests Task 2 (27.12.2026):** @@T2@@
+- **Review Task 2:** zwei wichtige Fehler im Abgleich, beide behoben und mit Tests abgesichert: Bei gleichnamigen Turnieren hing das Ergebnis von der Zeilenreihenfolge ab. Jetzt wird nur zugeordnet, was eindeutig ist, sonst fragt die Vorschau. Die Nachprüfung fand eine dritte Lücke (gespeichertes Turnier rutscht still auf einen falschen Termin), ebenfalls behoben, mit Tests und 40.000 Zufallsfällen geprüft, danach nicht noch einmal vom Reviewer gelesen. Gegenprobe mit den 144 öffentlichen Turnieren des Prototyps: keine falschen Dubletten, beim zweiten Import alle wiedererkannt.
+- **Ergänzungen zum Plan, Task 2:** `CsvReader` liefert zusätzlich `broken` (nicht lesbare Zeilen), Schlüssel von `rows` ist die Zeile in Excel. Hilfsklasse `RowBuilder`. Weitere Befunde: `missing_name`, `missing_organizer`, `bad_deadline`, `bad_area`, `bad_cancelled`, `bad_id`, `bad_list_date`, `too_long`.
+- **Für Task 3 beachten:** `broken` in die Befunde übernehmen. Zeilen mit `in_scope` false **vor** `CalendarMatcher::match` herausnehmen. Zwei Zeilen können dieselbe mögliche Dublette haben, zweimal „ist dasselbe Turnier“ für ein Turnier ablehnen. `duplicate_in_file` in der Vorschau mit Zeile nennen.
+- **Entscheidung (Projektinhaber, 27.12.2026):** Zwei Turniere mit gleichem Namen, aber verschiedenen Terminen sind eigene Turniere, auch ohne Kennung. Doppelt ist nur derselbe Name am selben Termin. Der Plan ist angepasst, die Projektfassung ist nachzuziehen.
 - **Rollen:** Die Verwaltung erlaubt `coach` und `lead_coach` gleichzeitig. Das schadet nicht (Vereinigung der Rechte); „genau eine Stufe“ ist nur eine Absprache.
 - **Dauer:** Datenbanktests auf dem NAS brauchen etwa 8 Sekunden je Test, ein ganzer Lauf rund 55 Minuten. Der Projektinhaber möchte dafür kein weiteres Docker-Image laden (`mariadb:10.11`, Profil `local`). Tests ohne Datenbank laufen in Sekunden und dürfen parallel dazu laufen.
 

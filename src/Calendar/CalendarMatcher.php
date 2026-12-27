@@ -38,15 +38,6 @@ final class CalendarMatcher
         $rows = array_values($rows);
         $events = array_column($existing, null, 'id');
         $results = self::duplicates($rows);
-        // Fiel eine Zeile mit anderem Termin weg, ist offen, welcher Termin zum gespeicherten Turnier gehört.
-        $unsure = [];
-        foreach (array_keys($results) as $i) {
-            foreach ($rows as $other) {
-                if ($other['source_key'] === $rows[$i]['source_key'] && !self::sameDate($other, $rows[$i])) {
-                    $unsure[$rows[$i]['source_key']] = true;
-                }
-            }
-        }
         $free = $events;
 
         $assign = static function (int $i, int $id) use (&$results, &$free): void {
@@ -70,6 +61,14 @@ final class CalendarMatcher
             }
         }
 
+        // Turniere, zu denen eine weggelassene doppelte Zeile genau passt: nicht als verschoben behandeln.
+        $held = [];
+        foreach ($rows as $i => $row) {
+            if (($results[$i][0] ?? '') === 'duplicate_in_file') {
+                $held += array_flip(self::byKey($source, $row, $free, true));
+            }
+        }
+
         // 2. Gleiche Quelle, gleicher Schlüssel. Zuerst mit gleichem Termin, danach verschobene Turniere.
         foreach ([true, false] as $sameDate) {
             // Nur zuordnen, wenn Zeile und Turnier eindeutig zueinander passen, sonst entschiede die Zeilenreihenfolge.
@@ -82,8 +81,7 @@ final class CalendarMatcher
                 }
             }
             foreach ($candidates as $i => $ids) {
-                $sure = $sameDate || !isset($unsure[$rows[$i]['source_key']]);
-                if ($sure && count($ids) === 1 && $claims[$ids[0]] === 1) {
+                if (count($ids) === 1 && $claims[$ids[0]] === 1 && ($sameDate || !isset($held[$ids[0]]))) {
                     $assign($i, $ids[0]);
                 } elseif (!$sameDate && $ids !== []) {
                     $results[$i] = ['suspect', null, $ids];
@@ -108,7 +106,8 @@ final class CalendarMatcher
     }
 
     /**
-     * Zeilen, die ein Turnier derselben Datei wiederholen: gleiche Kennung, oder gleicher Schlüssel ohne verschiedene Kennungen.
+     * Zeilen, die ein Turnier derselben Datei wiederholen: gleiche Kennung, oder gleicher Schlüssel
+     * und gleicher Termin ohne verschiedene Kennungen. Gleicher Name an einem anderen Termin ist ein eigenes Turnier.
      *
      * @return array<int, array{0: string, 1: null, 2: array{}}>
      */
@@ -121,17 +120,18 @@ final class CalendarMatcher
         foreach ([true, false] as $withId) {
             foreach ($rows as $i => $row) {
                 $id = $row['external_id'];
+                $key = $row['start_date'] . '|' . $row['end_date'] . '|' . $row['source_key'];
                 if (($id !== null) !== $withId) {
                     continue;
                 }
-                if ($withId ? isset($ids[$id]) : isset($keys[$row['source_key']])) {
+                if ($withId ? isset($ids[$id]) : isset($keys[$key])) {
                     $found[$i] = ['duplicate_in_file', null, []];
                     continue;
                 }
                 if ($withId) {
                     $ids[$id] = true;
                 }
-                $keys[$row['source_key']] = true;
+                $keys[$key] = true;
             }
         }
         return $found;
