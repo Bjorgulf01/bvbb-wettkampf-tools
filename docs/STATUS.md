@@ -338,7 +338,7 @@ Plan: `docs/superpowers/plans/2026-12-27-turnierplanung.md` (freigegeben am 27.1
 | Task | Stand | Notizen |
 |---|---|---|
 | 0 Ausgangslage, Dokumente | fertig (Pull-Request #49) | Punkt 19 unten |
-| 1 Migrationen und Rechte | fertig, Zweig `turnierplanung-1-schema` | `007_calendar.sql` (fünf Tabellen `calendar_…`), `008_seed_calendar.sql` (Rolle `lead_coach`, Rechte nach S10), Testperson `trainer-leitung` |
+| 1 Migrationen und Rechte | fertig, Zweig `turnierplanung-1-schema`, Pull-Request #50 | `007_calendar.sql` (fünf Tabellen `calendar_…`), `008_seed_calendar.sql` (Rolle `lead_coach`, Rechte nach S10), Testperson `trainer-leitung` |
 | 2 Dateien lesen und abgleichen | offen | ohne Datenbank; Ausnahme im pre-commit für zwei erfundene CSV-Dateien nötig |
 | 3 Importschnittstelle | offen | |
 | 4 Oberfläche Import, Auslieferung Teil A | offen | README „Von 1.5.0 auf …“ mit 007 und 008 |
