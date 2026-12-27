@@ -76,6 +76,8 @@ Betreuerliste, Sätze und Listen in der Verwaltung, Feld nuLiga-ID in der Kaderl
 Erster Task: der Rechenkern (reine PHP-Klasse mit Tests, Abschnitt 9). Danach Ausgaben mit Zahler, Vorschuss, Einnahmen aus Eigenanteilen und sonstige Einnahmen, Aufteilung, Erstattung, Druckansicht.
 
 ### 2c Ablauf
+**Zurückgestellt am 27.12.2026 [Du]:** Es sind noch fachliche Punkte offen. Die Turnierplanung kommt davor.
+
 Automatischer Wechsel auf „In Abrechnung“, Bestätigen je Betreuer, automatischer Wechsel „Zur Prüfung“, Prüfen und Zurückgeben, Einfrieren, Export für netXP mit Änderungshinweis und Liste der Gastspieler, PDF ohne Entwurfsvermerk erst nach „Geprüft“.
 
 ## 8. Festlegungen
@@ -157,7 +159,7 @@ Automatischer Wechsel auf „In Abrechnung“, Bestätigen je Betreuer, automati
   | Spalte | Inhalt |
   |---|---|
   | `Name` | „Nachname, Vorname“ |
-  | `SpielerID` | nuLiga-ID des Spielers (Format `08-018892`), leer, wenn nicht gepflegt **[Du: nuLiga-ID]** |
+  | `SpielerID` | nuLiga-ID des Spielers (Format `08-000000`), leer, wenn nicht gepflegt **[Du: nuLiga-ID]** |
   | `Verein` | Vereinsname in der App |
   | `Konkurrenzen` | das abgerechnete Turnier **[Du]**: „Maßnahme Ort Termin“, zum Beispiel `A-RLT U11/U13 Friedrichsdorf 27.02.–01.03.2026`. Ist der Fall nicht „Normal“, folgt der Fall in Klammern, zum Beispiel `(Absage)`. **[meine Festlegung]** |
   | `Total` | Eigenanteil des Athleten **[Du]** |

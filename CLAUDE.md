@@ -148,7 +148,7 @@ AK-Beispiele: Jahrgang 2008 ist 2026 `U19` und 2027 `O19`. Jahrgang 2015 ist 202
 ## Inhalt dieses Ordners
 
 - `docs/`: Entwurf, Umsetzungspläne, Ideenliste und STATUS (Zuordnung zu den Projektdokumenten in `docs/README.md`). Weitere Entwürfe und Pläne liegen in `docs/superpowers/specs/` und `docs/superpowers/plans/`, zum Beispiel „Kaderliste rund machen“ (`2026-11-24-kaderliste-anpassungen`).
-- `prototype/`: Prototyp mit erfundenen Beispieldaten.
+- `prototype/`: Prototypen als Anschauung, kein Produktivcode: `turnierabrechnung.html` (erfundene Beispieldaten) und `turnierplanung.html` (erfundene Athleten, echte öffentliche Turnierdaten ohne Personen).
 - `testdata/Testkaderliste_fiktiv.xlsx`: erfundene Kaderliste im Format der echten Liste, mit absichtlichen Fehlern. Das Blatt „Hinweise“ nennt die erwarteten Befunde der Datenprüfung.
 - `tools/dev-env/`: Docker-Dateien, Anleitung und Umgebungstest für die Entwicklung (Portainer-Stack für die NAS-Datenbank, Compose-Datei, Umgebungstest).
 - `tools/hosting-check/`: `phpcheck.php` und `rewrite-test/`, einmalig auf dem Webspace benutzt. Nicht ausliefern.

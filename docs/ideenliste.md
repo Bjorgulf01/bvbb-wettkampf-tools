@@ -10,8 +10,8 @@ Stand: offen · in Prüfung · eingeplant (mit Verweis auf Plan oder Etappe) · 
 | --- | --- | --- | --- |
 | Entwicklungsumgebung: Editor statt nur Terminal | Entwicklung | in Prüfung (VS Code auf dem PC installiert) | hier |
 | Weg B: automatisch zusammenführen | Entwicklung | offen, vorgemerkt | `claude/entwicklungsablauf-design.md` |
-| Hochladen auf den Test-Webspace automatisieren | Entwicklung | offen, wenn Trainer auf dem Webspace testen | hier, `superpowers/specs/2026-12-16-lokale-apache-vorschau-design.md` |
-| Turnierabrechnung | Fachlich | eingeplant, Etappe 2, Stufe 2a in Umsetzung | `claude/design-turnierabrechnung-etappe-2.md`, `claude/umsetzungsplan-turnierabrechnung-2a.md` |
+| Auslieferung per SSH samt Datenbank automatisieren | Entwicklung | wartet auf den SSH-Zugang (etwa Anfang Januar 2027) | hier, später `claude/design-auslieferung-ssh.md` |
+| Turnierabrechnung | Fachlich | Etappe 2: Stufen 2a und 2b fertig, 2c zurückgestellt | `claude/design-turnierabrechnung-etappe-2.md`, `claude/umsetzungsplan-turnierabrechnung-2a.md` |
 | E-Mail an Betreuer im Turnierablauf (Benachrichtigung, Erinnerung) | Fachlich | offen, nach dem ersten Schritt von Etappe 2 | hier |
 | Vier-Augen-Prinzip bei der Prüfung | Fachlich | offen, vorerst nicht nötig | hier |
 | NADA und Sportmedizin | Fachlich | offen, später | `entwurf.md` Abschnitt 7.5 |
@@ -20,13 +20,15 @@ Stand: offen · in Prüfung · eingeplant (mit Verweis auf Plan oder Etappe) · 
 | Kaderjahr und Nominierungsrunde | Kader | offen, Favorit, nach Etappe 2 | hier |
 | Kaderakte mit Pflichten-Checkliste | Kader | offen, Favorit, nach Etappe 2 | hier |
 | Saisonplanung je Athlet | Kader | offen, Favorit, nach Etappe 2 | hier |
+| Turnierplanung mit Import aus dem DBV-Turnierkalender | Kader, Schnittstelle | Umsetzungsplan vom 27.12.2026, wartet auf Freigabe, kommt vor Stufe 2c | hier, `claude/umsetzungsplan-turnierplanung.md` |
+| Trainingsplanung mit Hallen | Kader | offen, nach Etappe 2 | hier |
 | Import aus Spond (Turniere, Lehrgänge, Anmeldungen) | Schnittstelle | offen, nach Etappe 2 | hier |
 | Abgleich Kaderliste mit nuLiga-Spielerkader | Schnittstelle | offen, nach Task 9b | hier, `beispieldaten/README.md` |
 | Spieler-ID aus nuLiga | Schnittstelle | teilweise eingeplant (Feld von Hand in Etappe 2) | hier, `claude/design-turnierabrechnung-etappe-2.md` 8.14 |
 | Schulbefreiungen automatisch | Kader | offen, niedrige Priorität | hier |
 | Bereiche für Verwaltung und Trainer/Athleten trennen (Kacheln nach Freigabe) | Oberfläche | offen, später | hier |
 
-Reihenfolge laut Torsten (26.11.2026): Alle Kader-Ideen kommen erst nach der Turnierabrechnung (Etappe 2). Die Oberfläche wird neu geordnet, wenn es mehr Funktionen gibt.
+Reihenfolge laut Torsten (26.11.2026): Alle Kader-Ideen kommen erst nach der Turnierabrechnung (Etappe 2). Die Oberfläche wird neu geordnet, wenn es mehr Funktionen gibt. **Geändert am 27.12.2026 (Torsten):** Stufe 2c der Turnierabrechnung ist zurückgestellt, die Turnierplanung kommt davor.
 
 ---
 
@@ -63,17 +65,17 @@ Reihenfolge laut Torsten (26.11.2026): Alle Kader-Ideen kommen erst nach der Tur
 
 **Nächster Schritt:** Nach einigen Tasks mit Weg A entscheiden. Dann die Regel „Abschluss eines Tasks“ in `CLAUDE.md` um einen Absatz erweitern.
 
-### Hochladen auf den Test-Webspace automatisieren
+### Auslieferung per SSH samt Datenbank automatisieren
 
-**Stand:** offen · aufgenommen 16.12.2026 · Quelle: `superpowers/specs/2026-12-16-lokale-apache-vorschau-design.md` (Abschnitt „Ansätze“)
+**Stand:** wartet auf den SSH-Zugang · aufgenommen 16.12.2026 als „Hochladen auf den Test-Webspace automatisieren“ (Quelle: `superpowers/specs/2026-12-16-lokale-apache-vorschau-design.md`, Abschnitt „Ansätze“) · geändert 27.12.2026
 
-**Worum es geht:** Ein Befehl lädt das gebaute Paket per SFTP auf den Test-Webspace: `webseiten/` und `bvbb-app/`, dabei `bvbb-app/src/` vollständig ersetzen und `config.php` sowie `sessions/` nicht anfassen. Die SFTP-Zugangsdaten liegen nur lokal auf dem jeweiligen Rechner, nie im Repository. Migrationen bleiben Handarbeit in phpMyAdmin (sie kommen selten vor). Danach ruft der Befehl `/api/health` auf und vergleicht die Version.
+**Worum es geht (Torsten, 27.12.2026):** Der SSH-Zugang zum Webspace kommt voraussichtlich Anfang Januar 2027. Danach soll die Auslieferung insgesamt anders und automatisch laufen, auch für die Datenbank. Das ersetzt die frühere Idee, nur die Dateien per SFTP hochzuladen und Migrationen von Hand einzuspielen.
 
-**Warum später:** Seit 16.12.2026 wird eine Version lokal mit Apache abgenommen. Den Webspace braucht es erst wieder regelmäßig, wenn Trainer dort testen sollen.
+**Was aus der früheren Idee weiter gilt:** `bvbb-app/src/` vollständig ersetzen, `config.php` und `sessions/` nicht anfassen. Zugangsdaten liegen nur lokal auf dem jeweiligen Rechner, nie im Repository. Danach `/api/health` aufrufen und die Version vergleichen. Schutz gegen das Hochladen auf den Echtbetrieb. Migrationen laufen nicht über eine Funktion in der App, das wäre eine neue Angriffsfläche.
 
-**Verworfen:** Migrationen automatisch über eine Funktion in der App einspielen. Das wäre eine neue Angriffsfläche im Echtbetrieb für wenig Gewinn.
+**Bis dahin:** Abnahme lokal in der Apache-Vorschau, wie seit 16.12.2026.
 
-**Nächster Schritt:** Wenn Trainer mittesten sollen, Entwurf schreiben (Werkzeug für SFTP auf Mac und PC, Ablage der Zugangsdaten, Schutz gegen das Hochladen auf den Echtbetrieb).
+**Nächster Schritt:** Wenn der Zugang da ist, den Entwurf `claude/design-auslieferung-ssh.md` fertigstellen und ins Repository holen. Erst dann die Angaben „kein SSH“ in `CLAUDE.md` und `README.md` ändern.
 
 ## Fachlich
 
@@ -85,7 +87,7 @@ Reihenfolge laut Torsten (26.11.2026): Alle Kader-Ideen kommen erst nach der Tur
 
 **Hinweis 26.11.2026:** Lehrgänge sind rechnerisch fast wie Turniere. Das Datenmodell sieht deshalb eine Veranstaltungsart (Turnier, Lehrgang, Sichtung) vor, damit Lehrgänge später ohne Umbau dazukommen.
 
-**Nächster Schritt:** Stufe 2a in Claude Code umsetzen (am Stück, Entscheidung Torsten 29.11.2026). Danach die Pläne für 2b und 2c schreiben.
+**Nächster Schritt:** 2a und 2b sind umgesetzt. Stufe 2c ist zurückgestellt (Torsten, 27.12.2026), weil fachlich noch Punkte offen sind. Zuerst die offenen Punkte sammeln, dann den Plan schreiben.
 
 ### E-Mail an Betreuer im Turnierablauf
 
@@ -173,6 +175,132 @@ Aufgenommen am 26.11.2026 nach einer Recherche zu Kaderverwaltung in Landesverb�
 
 **Nächster Schritt:** Hängt an Etappe 2 und am Import aus Spond.
 
+### Turnierplanung mit Import aus dem DBV-Turnierkalender
+
+**Stand:** Plan wartet auf Freigabe, kommt vor Stufe 2c · aufgenommen 27.12.2026
+
+**Worum es geht (Torsten):** Turniere planen, ohne sie von Hand einzutragen. Die Turniere sollen automatisch aus einer Liste oder Webseite kommen, sonst ist der Aufwand zu hoch.
+
+**Recherche (27.12.2026):**
+- Der DBV-Turnierkalender (https://turniere.badminton.de/) hat Filter für Jahr, Landesverband (auch Berlin-Brandenburg), Altersklasse und Kategorie, dazu BWF und Badminton Europe als Ausrichter.
+- Laut Anleitung des DBV (Stand 01.12.2024) lassen sich Suchergebnisse als CSV und als Kalenderdatei (`Turniere.ics`) exportieren. Die Schaltflächen dafür sind auf der Seite vorhanden.
+- **CSV geprüft am 27.12.2026** (Export 2027 von Torsten, 41 Turniere von DBV und Gruppen, 29 Spalten, UTF-8, Trennzeichen `;`, Datum `TT.MM.JJJJ`):
+  - Mehr als auf der Webseite: Turnierart, Ordnungsnummer, Land, Postleitzahl, Link zu turnier.de, Link zur Ausschreibung, je Altersklasse eine Spalte mit den Disziplinen.
+  - Immer gefüllt: Start, Ende, Name, Turnierart, Land, Veranstalter (Kürzel `DBV`, `GRN`, `GRW`, `GRM`, `GRSO`), Kategorie.
+  - Lückenhaft: Ort 35 von 41 (einmal davon „N. N.“), Meldeschluss 34, Postleitzahl 29, Ausschreibung-Link 17, turnier.de-Link 16.
+  - **Keine eindeutige Turniernummer.** Die turnier.de-Kennung im Link ist eindeutig, fehlt aber bei 25 Turnieren und kommt oft erst später dazu. Sie steht in zwei Schreibweisen im Link (`/tournament/…` und `tournament.aspx?id=…`).
+  - Name am Anfang teils mit Leerzeichen (13 Zeilen), beim Import entfernen. `Ausschreibung-PDF` sagt nur ja oder nein. `Erstell-Datum` reicht bis 2019 zurück und taugt nicht, um neue Turniere zu erkennen.
+- Eine offene Schnittstelle (API) ist nicht beschrieben.
+- Die Seite „Turnierkalender und Ausschreibungen“ auf badminton.de enthält selbst keine Termine, sie bindet nur diesen Kalender ein.
+- **Probe am 27.12.2026 (im Browser gelesen):** Für 2027 zeigt der JWS-Kalender 43 Turniere (DBV, Gruppen, Badminton Europe) mit Datum, Name, Ort, Veranstalter, Kategorie, AK/Disziplin und Meldeschluss. Ort und Meldeschluss fehlen bei einigen noch.
+- **Falle:** Der JWS-Kalender zeigt die Turniere des BVBB nicht, auch wenn Berlin-Brandenburg angehakt ist. Sie erscheinen mit abgeschalteter JWS-Ansicht (`jws=0` in der Adresse, vermutlich „großer Turnierkalender“): 23 Turniere für 2026, für 2027 bisher nur eines (Landesmeisterschaften O35, 27./28.02.2027).
+- Die Filter stehen vollständig in der Adresse. Ein automatischer Abruf wäre technisch möglich, die Erlaubnis des DBV ist zu klären.
+
+**Vorschlag (noch nicht entschieden):**
+- Stufe 1: CSV aus dem DBV-Kalender hochladen, mit Vorschau wie beim Kaderimport. Die Turniere landen in einer eigenen Kalenderliste, getrennt von den Turnieren der Abrechnung. Ein neuer Import ergänzt und meldet Änderungen (Termin, Ort), ohne die eigene Planung zu überschreiben.
+- Stufe 2: Trainer merken Turniere vor und ordnen Athleten zu. Mit „Turnier übernehmen“ entsteht daraus ein Turnier in Planung (Etappe 2), Maßnahme, Ort und Termin sind schon ausgefüllt.
+- Stufe 3: automatischer Abruf, nach Rücksprache mit dem DBV.
+
+**Zweite Quelle Badminton Europe (geprüft am 27.12.2026):**
+- Vollständig ist nur der Kalender im Bereich „Corporate“ (https://badmintoneurope.com/web/corporate/calendar). Der normale Kalender (`/calendar`) zeigt keine Jugendturniere außer den U17-Europameisterschaften.
+- Für 2027 stehen dort 131 Turniere, davon 64 für die Jugend (30 U19, 22 U17, 2 U15, 2 U11 bis U15, 8 „Youth“ ohne genaue AK).
+- Je Turnier: Termin, Name, meist Ort und Land, Stufe und eine eindeutige Kennung (`tournament_code`). Altersklassen stehen nur im Namen oder in der Stufe, Meldeschluss gibt es in der Übersicht nicht.
+- Kein Export gefunden. Die Seite lädt Daten erst im Browser nach. Die gefilterte Liste lässt beim Blättern Turniere aus (3 von 30 bei U19), die Monatsansicht war vollständig.
+- Doppelte Turniere: German Junior und Refrath Cup U15 stehen 2027 in beiden Kalendern, mit gleichem Termin, aber anderem Namen. Der Import muss sie über Termin, AK und Ort als mögliche Dublette anzeigen und zusammenführen lassen, nicht über den Namen. Der Meldeschluss kommt dann vom DBV, die Kennung von Badminton Europe.
+- Folge: Für einen regelmäßigen Import nicht so geeignet wie das CSV des DBV. Möglich ist eine CSV, die ein- bis zweimal im Jahr außerhalb der App erstellt und dann hochgeladen wird. Nutzungsbedingungen vorher klären.
+
+**Prototyp (27.12.2026):** „Turnierplanung Prototyp“, https://claude.ai/artifact/1f9rZirp3L1EFPsBGRmdeg (nur für Torsten sichtbar). 144 echte Turniere 2027 (DBV und Badminton Europe, U11 bis O19), erfundene Athleten. Dient als Anschauung, nicht als Produktivcode.
+
+**Turnierauswahl mit Prioritäten (Torsten, 27.12.2026):**
+- Eine Ansicht, in der man die interessanten Turniere auswählt und mit einer Priorität versieht: 1 sehr interessant, 2 interessant, 3 möglich für einzelne, 4 uninteressant, 5 ausgeblendet. Standardmäßig sind alle Turniere außer Prio 5 sichtbar, damit der Überblick über das ganze Jahr bleibt.
+- Man wählt die AK der Turniere aus und sieht je Turnier, wie viele Kaderathleten des BVBB es betrifft.
+
+**Festgelegt mit Torsten (27.12.2026):**
+- Trainer merken in der Turnierplanung schon Athleten für ein Turnier vor.
+- Prioritäten gelten zentral. Der Landestrainer schlägt vor, die Funktionäre ergänzen.
+- Trainer und Funktionäre sehen dasselbe. Ein abgespeckter Plan für Athleten und Eltern ist zurückgestellt.
+- Höher spielen: Wer im letzten Jahr seiner AK ist, zählt auch zur nächsthöheren AK (letztes Jahr U13 kann U15 spielen). Wer im ersten Jahr ist, in der Regel nicht. Beispiel 2027: Jahrgang 2015 ist letztes Jahr U13 und zählt auch für U15, Jahrgang 2016 nicht.
+- Ausnahmen: Ein Trainer kann jeden Kaderathleten zusätzlich vormerken, auch zwei Jahre jüngere. Solche Athleten zählen nicht in der Zahl der passenden Athleten.
+- Spond: Die App erzeugt aus dem Turnier einen kurzen Einladungstext zum Kopieren. Die Veranstaltung wird in Spond angelegt, Zu- und Absagen laufen dort.
+- Die vorgemerkten Athleten gehen mit in die Turnierabrechnung über.
+- Athleten und Eltern bekommen keinen Zugang, sondern regelmäßig die Turnierplanung als PDF, möglichst per Knopf an die hinterlegten E-Mail-Adressen der Kaderathleten.
+- Noch offen: Was gilt, wenn Landestrainer und Funktionäre bei einer Priorität verschiedener Meinung sind?
+
+**Zum PDF-Versand (Vorschläge, noch nicht entschieden):**
+- Zwei Fassungen: allgemeiner Plan ohne Namen und persönlicher Plan je Athlet, in dem nur die eigenen Turniere stehen. Keine Liste mit Namen anderer Kinder verschicken.
+- Je Empfänger eine eigene E-Mail, nie ein offener Verteiler. Vor dem Senden eine Vorschau mit Zahl der Empfänger und Liste der Athleten ohne Adresse.
+- Die Adressen gibt es schon (`email1`, `email2`), sie sind für Trainer nicht sichtbar. Der Server verschickt, der Trainer sieht nur, ob eine Adresse vorhanden ist. Wer senden darf, ist zu klären.
+- Stufe 1: PDF über den Browser speichern und selbst verschicken. Stufe 2: Versand aus der App. Dafür fehlen noch ein E-Mail-Weg und die Erzeugung von PDFs auf dem Server (heute nur über den Browser).
+- Datenschutz: Zweck der E-Mail-Adressen und Einwilligung klären. Auf jedem Plan stehen Stand und „vorläufig“.
+
+**Ergänzungen dazu (Vorschläge, noch nicht entschieden):**
+- Neue Turniere stehen auf „noch nicht bewertet“, damit sie nach einem Import auffallen. Turniere mit Priorität 5 sind ausgeblendet, bleiben aber gespeichert und tauchen beim nächsten Import nicht wieder als neu auf.
+- Priorität je Turnier, bei Bedarf je AK abweichend (ein U13/U15-Turnier kann für U13 Priorität 1 und für U15 Priorität 3 haben).
+- Vorbelegung nach Regeln, zum Beispiel Deutsche Meisterschaften 1, B-Turniere anderer Gruppen 4. Jede Vorbelegung lässt sich ändern.
+- Betroffene Kaderathleten: nur aktive, AK im Jahr des Turniers berechnet, aufgeteilt nach AK, Kaderstatus und m/w. Klick auf die Zahl zeigt die Namen. Die Zahl heißt „passende AK“, nicht „startberechtigt“ oder „nominiert“.
+- Athleten, die höher spielen können, getrennt ausweisen, zum Beispiel „8 +5“.
+- Hinweis, wenn ein Athlet für zwei Turniere am selben Wochenende vorgemerkt ist. Beim Übernehmen in die Abrechnung kommen die vorgemerkten Athleten mit.
+- Hinweis auf Turniere am selben Wochenende mit gleicher AK, und auf Kaderathleten, für die kein Turnier mit Priorität 1 oder 2 vorgesehen ist.
+- Meldeschluss sichtbar machen, solange noch keine Entscheidung getroffen ist.
+- Kostenschätzung für den Jahresplan aus abgerechneten Turnieren (Etappe 2), im Vergleich mit der Fördersumme.
+- Zu klären: U22 und O35 gibt es im DBV-Kalender, die App kennt nur U09 bis U19 und O19.
+
+**Zu bedenken:**
+- Kein Auslesen der Webseite selbst: Es bricht bei jeder Änderung der Seite, und die Erlaubnis ist ungeklärt. Der Export ist der vorgesehene Weg.
+- Wiedererkennen beim zweiten Import: zuerst über die turnier.de-Kennung, sonst über Jahr, Veranstalter und Name (in der Probe eindeutig). Das Datum gehört nicht in den Schlüssel, sonst wird ein verschobenes Turnier doppelt angelegt. Unsichere Treffer zeigt die Vorschau, die App rät nicht.
+- Ausländische Turniere, die nicht im Kalender stehen, werden weiter von Hand angelegt.
+- Liefert die Turniere für „Saisonplanung je Athlet“. Die Anmeldungen kämen weiter aus Spond.
+
+**Geklärt am 27.12.2026 (Torsten):** Turnierplanung für alle aktiven Kaderathleten (auch SK und wer schon O19 ist), mit Turnieren bis U19 und O19. Zwei Stufen für Trainer: „Trainer“ sieht den Plan und merkt vor, „Verantwortlicher Trainer“ importiert zusätzlich und setzt Prioritäten. Prioritäten ändern auch die Vizepräsidenten. Veranstalter sind mehrfach auswählbar. BVBB-Turniere kommen über den DBV-Export. Listen anderer Webseiten erstellt Claude im Chat nach `claude/turnierliste-format.md`, höchstens einmal im Quartal. Beginn vor Stufe 2c, sobald der Plan freigegeben ist. Ohne Jahrgang bleibt die AK leer. Abnahme lokal.
+
+**Nächster Schritt:** `claude/umsetzungsplan-turnierplanung.md` freigeben. Bei Widerspruch gilt der Plan. Einmal die BVBB-Turniere (großer Turnierkalender) exportieren und das Kürzel des Veranstalters nachtragen. Später: Erlaubnis und Hilfsprogramm zum Auslesen.
+
+### Trainingsplanung mit Hallen
+
+**Stand:** offen, nach Etappe 2 · aufgenommen 27.12.2026
+
+**Worum es geht (Torsten):** Trainer erstellen die Trainingsplanung, Athleten können sie einsehen, Funktionäre haben lesende Rechte. Geplant werden kann über verschiedene Hallen.
+
+**Prototyp (27.12.2026):** „Trainingsplanung Prototyp“, https://claude.ai/artifact/EhLAjqQ61qGDFAhK5j5y9n (nur für Torsten sichtbar). Alles erfunden, dient als Anschauung, nicht als Produktivcode. Zeigt:
+- Wochenplan mit vier Hallen (Schule vormittags), sieben Gruppen, fünf Trainern, sortiert nach Halle, Trainer oder Gruppe, dazu Tagesplan und Auslastung.
+- Wöchentliche Einheiten mit Schwerpunkt, Änderung oder Absage nur für eine Woche, ganze Woche absagen (Ferien).
+- Hinweise: Trainer oder Gruppe doppelt eingeplant, zu wenig Felder, Halle nicht frei, weniger als 30 Minuten für den Hallenwechsel, kein Trainer.
+- Turniere am Wochenende aus der Turnierplanung. Ansicht für Trainer (bearbeiten), Funktionär (lesen) und Athlet (nur eigene Gruppe).
+
+**Papershift (Torsten, 27.12.2026):** Die Dienstpläne der Trainer werden heute in Papershift geplant. Die Trainingsplanung muss damit verbunden werden, damit nichts doppelt gepflegt wird.
+
+Recherche (27.12.2026, Dokumentation der API v1.0 auf developers.papershift.com, nicht mit echtem Konto getestet):
+- Schichten lassen sich je Standort und Zeitraum lesen, anlegen, ändern und löschen. Felder: Beginn, Ende, Arbeitsbereich, benötigte Personen, Notiz, Tags, sichtbar. 25 Schichten je Seite.
+- Wer eingeteilt ist, muss je Schicht einzeln abgefragt werden. Zuweisen und Entfernen geht ebenfalls.
+- Standorte, Arbeitsbereiche, Benutzer und Abwesenheiten sind ebenfalls abrufbar.
+- Voraussetzung ist ein kostenpflichtiges API-Add-on. Schlüssel haben standardmäßig Lese- und Schreibrecht, das lässt sich bearbeiten. Webhooks und Abfragegrenzen sind auf den gelesenen Seiten nicht beschrieben.
+
+Vorschlag (noch nicht entschieden):
+- Papershift führt bei Trainer, Zeit und Ort. Die App liest nur und ergänzt Gruppe, Schwerpunkt, Felder und den Bezug zu Turnieren. In der App lassen sich übernommene Zeiten und Trainer nicht ändern.
+- Abruf regelmäßig (zum Beispiel stündlich oder nachts) und per Knopf, die App zeigt „Stand“. Änderungen und gelöschte Schichten werden angezeigt, die Inhalte dazu gehen nicht verloren.
+- Zuordnung einmalig einrichten: Arbeitsbereich oder Tag zu Halle und Gruppe, Papershift-Benutzer zu Betreuerliste.
+- Der Schlüssel liegt nur in `config.php` auf dem Server, möglichst mit reinem Leserecht, nie im Chat oder im Repository.
+- Abwesenheiten nur als „nicht verfügbar“ zeigen, nie Art, Titel oder Notiz. Mitarbeiterdaten: mit dem Verband klären.
+- Erst wenn das läuft: Schreiben nach Papershift prüfen.
+
+Zu klären: Ist das API-Add-on im Vertrag? Wie ist Papershift aufgebaut (Standort = Halle? Arbeitsbereich = Gruppe?)? Steht jedes Training als Schicht darin?
+
+**Anforderung (Torsten, 27.12.2026):** mindestens drei Trainingsorte, darunter die Schule am Vormittag, 5 bis 8 Trainingsgruppen, etwa 5 Trainer.
+
+**Vorschlag für den Zuschnitt (noch nicht entschieden):**
+- Stufe 1: Hallenliste und Trainingstermine (Halle, Zeit, Gruppe, Trainer), auch als Serie mit Ausfällen. Trainer schreiben, Funktionäre lesen. Hinweis, wenn Halle oder Trainer doppelt belegt sind.
+- Stufe 2: Zugang für Athleten, nur lesend. Setzt die echte Anmeldung und eine Rolle für Athleten voraus.
+- Stufe 3: Trainingsinhalte (Schwerpunkte, Übungen), falls gewünscht.
+
+**Zu bedenken:**
+- Athleten haben heute keinen Zugang zur App. Ausgelegt ist sie auf 5 bis 7 Nutzer, mit den Athleten wären es etwa 60 mehr, viele davon minderjährig. Siehe „Bereiche für Verwaltung und Trainer/Athleten trennen“.
+- Überschneidung mit Spond: Dort stehen heute Turniere und Lehrgänge. Termine sollen nicht doppelt gepflegt werden.
+- Individuelle Pläne je Athlet sind persönliche Daten. Verletzungen oder Belastungswerte gehören nicht hinein.
+- „Funktionär“ ist noch keine Rolle der App. Zu klären, wer gemeint ist (zum Beispiel der Prüfer).
+- Verwandt mit „Saisonplanung je Athlet“: Beide könnten denselben Kalender nutzen.
+
+**Nächster Schritt:** Mit Torsten klären, was „Planung“ umfasst (Termine und Hallen, Trainingsinhalte oder beides) und wie das Training heute geplant wird.
+
 ### Import aus Spond (Turniere, Lehrgänge, Anmeldungen)
 
 **Stand:** offen, nach Etappe 2 · aufgenommen 26.11.2026
@@ -182,7 +310,7 @@ Aufgenommen am 26.11.2026 nach einer Recherche zu Kaderverwaltung in Landesverb�
 **Recherche (26.11.2026):**
 - Spond bietet keine offene Schnittstelle für Dritte an. Direkte Anbindungen gibt es nur mit ausgewählten Partnerorganisationen.
 - Offiziell möglich ist ein **Excel-Export**: je Event die Teilnehmerliste (Web: „…“ → „Export participant list“) und je Gruppe die Anwesenheitshistorie aller Events (Web: „…“ → „Download attendance history“). Die Historie enthält Name, Datum und Name des Events sowie Teilnahme, Warteliste, Einladung, Verspätung und entschuldigtes Fehlen. Veranstalter sind nicht enthalten. Für Kalenderdaten gibt es eine Synchronisation mit dem Kalender.
-- Es gibt eine inoffizielle Python-Bibliothek (`spond` auf PyPI), die sich mit Benutzername und Passwort eines Spond-Kontos anmeldet. **Nicht empfohlen:** Zugangsdaten müssten auf dem Server liegen, die Schnittstelle kann sich ohne Ankündigung ändern, und unser Server läuft mit PHP ohne SSH.
+- Es gibt eine inoffizielle Python-Bibliothek (`spond` auf PyPI), die sich mit Benutzername und Passwort eines Spond-Kontos anmeldet. **Nicht empfohlen:** Zugangsdaten müssten auf dem Server liegen, und die Schnittstelle kann sich ohne Ankündigung ändern. (Das frühere Argument „kein SSH“ entfällt demnächst, die Empfehlung bleibt.)
 
 **Vorschlag:** Stufe 1: Excel-Export aus Spond hochladen, mit Vorschau wie beim Kaderimport. Die Namen werden den Spielern der Kaderliste zugeordnet (Abweichungen per Alias, wie bei den Vereinen). Stufe 2: Bei Spond nachfragen, ob eine offizielle Anbindung für Verbände möglich ist.
 
