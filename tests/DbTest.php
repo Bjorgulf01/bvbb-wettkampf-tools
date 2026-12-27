@@ -7,25 +7,30 @@ require_once __DIR__ . '/support/db.php';
 
 const MIGRATIONS_DIR = __DIR__ . '/../migrations';
 
-/** Rechte-Matrix aus dem Plan (Task 2 und Task 4b), sortiert nach Rolle und Gruppe. */
+/** Rechte-Matrix aus den Plänen (Etappe 1, Turnierabrechnung, Turnierplanung S10), sortiert nach Rolle und Gruppe. */
 function expectedGrants(): array
 {
     $matrix = [
-        //                       admin    roster   health   review   coach    basic
-        'player.basic'        => ['write', 'write', 'read',  'read',  'read',  'read'],
-        'player.roster'       => ['write', 'write', 'read',  'read',  'read',  null],
-        'player.private'      => ['write', 'write', null,    null,    null,    null],
-        'player.health_light' => ['read',  'read',  'read',  'read',  'read',  null],
-        'clubs'               => ['write', 'write', 'read',  'read',  'read',  'read'],
-        'users'               => ['write', null,    null,    null,    null,    null],
-        'audit'               => ['read',  null,    null,    'read',  null,    null],
+        //                          admin    roster   health   review   coach    lead     basic
+        'player.basic'           => ['write', 'write', 'read',  'read',  'read',  'read',  'read'],
+        'player.roster'          => ['write', 'write', 'read',  'read',  'read',  'read',  null],
+        'player.private'         => ['write', 'write', null,    null,    null,    null,    null],
+        'player.health_light'    => ['read',  'read',  'read',  'read',  'read',  'read',  null],
+        'clubs'                  => ['write', 'write', 'read',  'read',  'read',  'read',  'read'],
+        'users'                  => ['write', null,    null,    null,    null,    null,    null],
+        'audit'                  => ['read',  null,    null,    'read',  null,    null,    null],
         // Turnierabrechnung Stufe 2a (Migration 005)
-        'tournaments'         => ['write', null,    null,    null,    'write', null],
-        'tournaments.all'     => ['write', null,    null,    'read',  null,    null],
-        'coaches'             => ['write', 'write', 'read',  'read',  'read',  'read'],
-        'settings.fees'       => ['write', null,    null,    null,    null,    null],
+        'tournaments'            => ['write', null,    null,    null,    'write', 'write', null],
+        'tournaments.all'        => ['write', null,    null,    'read',  null,    null,    null],
+        'coaches'                => ['write', 'write', 'read',  'read',  'read',  'read',  'read'],
+        'settings.fees'          => ['write', null,    null,    null,    null,    null,    null],
+        // Turnierplanung (Migration 008)
+        'calendar'               => ['read',  'read',  null,    'read',  'read',  'read',  null],
+        'calendar.import'        => ['write', null,    null,    null,    null,    'write', null],
+        'calendar.priority'      => ['write', null,    null,    'write', 'read',  'write', null],
+        'calendar.nominations'   => ['write', null,    null,    'read',  'write', 'write', null],
     ];
-    $roles = ['admin', 'roster_editor', 'health_staff', 'reviewer', 'coach', 'basic'];
+    $roles = ['admin', 'roster_editor', 'health_staff', 'reviewer', 'coach', 'lead_coach', 'basic'];
     $out = [];
     foreach ($matrix as $group => $modes) {
         foreach ($modes as $i => $mode) {
@@ -37,6 +42,13 @@ function expectedGrants(): array
     sort($out);
     return $out;
 }
+
+/** Legt ein erfundenes Kalenderturnier an und liefert seine ID. */
+$calendarEvent = static function (PDO $pdo): int {
+    $pdo->exec("INSERT INTO calendar_events (title, start_date, end_date, organizer)
+        VALUES ('Muster-Cup', '2027-01-09', '2027-01-10', 'DBV')");
+    return (int) $pdo->lastInsertId();
+};
 
 return [
     'splitStatements beachtet Strings und Kommentare' => function (): void {
@@ -182,7 +194,7 @@ return [
         $pdo = testPdo();
         (new Migrator($pdo, MIGRATIONS_DIR))->migrate();
         $keys = $pdo->query('SELECT role_key FROM roles ORDER BY role_key')->fetchAll(PDO::FETCH_COLUMN);
-        assertSame(['admin', 'basic', 'coach', 'health_staff', 'reviewer', 'roster_editor'], $keys);
+        assertSame(['admin', 'basic', 'coach', 'health_staff', 'lead_coach', 'reviewer', 'roster_editor'], $keys);
 
         $coachPrivate = $pdo->query(
             "SELECT COUNT(*) FROM role_permissions p JOIN roles r ON r.id = p.role_id
@@ -230,7 +242,8 @@ return [
         $tables = array_column($rows, 'TABLE_NAME');
         sort($tables, SORT_STRING);
         assertSame([
-            'audit_log', 'club_aliases', 'clubs', 'coaches', 'fee_settings', 'player_private', 'players',
+            'audit_log', 'calendar_event_classes', 'calendar_event_sources', 'calendar_events', 'calendar_imports',
+            'calendar_nominations', 'club_aliases', 'clubs', 'coaches', 'fee_settings', 'player_private', 'players',
             'role_permissions', 'roles', 'schema_migrations', 'setting_lists',
             'tournament_coaches', 'tournament_expenses', 'tournament_incomes', 'tournament_participants', 'tournaments',
             'user_roles', 'users',
@@ -316,5 +329,92 @@ return [
         $cols = $pdo->query("SELECT COLUMN_NAME FROM information_schema.COLUMNS
             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'players' ORDER BY ORDINAL_POSITION")->fetchAll(PDO::FETCH_COLUMN);
         assertSame('nuliga_id', $cols[array_search('list_no', $cols, true) + 1], 'nuliga_id steht nach list_no');
+    },
+    'lead_coach hat jedes Recht von coach, mindestens in derselben Stufe' => function (): void {
+        $pdo = testPdo();
+        (new Migrator($pdo, MIGRATIONS_DIR))->migrate();
+        $of = static function (string $role) use ($pdo): array {
+            $st = $pdo->prepare('SELECT p.perm_group, p.mode FROM role_permissions p JOIN roles r ON r.id = p.role_id WHERE r.role_key = ?');
+            $st->execute([$role]);
+            return $st->fetchAll(PDO::FETCH_KEY_PAIR);
+        };
+        $lead = $of('lead_coach');
+        $coach = $of('coach');
+        assertTrue(count($coach) > 0, 'coach hat Rechte');
+        foreach ($coach as $group => $mode) {
+            assertTrue(($lead[$group] ?? null) === 'write' || ($lead[$group] ?? null) === $mode, $group . ' fehlt oder ist schwächer');
+        }
+    },
+    'Kalender: Priorität 1 bis 5 oder offen, am Turnier und je AK' => function () use ($calendarEvent): void {
+        $pdo = testPdo();
+        (new Migrator($pdo, MIGRATIONS_DIR))->migrate();
+        $id = $calendarEvent($pdo);
+        $pdo->exec("INSERT INTO calendar_event_classes (event_id, ak) VALUES ($id, 'U13')");
+        foreach (['calendar_events' => 'id', 'calendar_event_classes' => 'event_id'] as $table => $key) {
+            foreach (['1', '5', 'NULL'] as $ok) {
+                $pdo->exec("UPDATE $table SET priority = $ok WHERE $key = $id");
+            }
+            foreach (['0', '6'] as $bad) {
+                assertThrows(fn() => $pdo->exec("UPDATE $table SET priority = $bad WHERE $key = $id"), PDOException::class);
+            }
+        }
+    },
+    'Kalender: Ende vor dem Anfang und unbekannte AK werden abgelehnt' => function () use ($calendarEvent): void {
+        $pdo = testPdo();
+        (new Migrator($pdo, MIGRATIONS_DIR))->migrate();
+        $id = $calendarEvent($pdo);
+        assertThrows(fn() => $pdo->exec("UPDATE calendar_events SET end_date = '2027-01-08' WHERE id = $id"), PDOException::class);
+        foreach (['U22', 'U9', ''] as $bad) {
+            assertThrows(fn() => $pdo->exec("INSERT INTO calendar_event_classes (event_id, ak) VALUES ($id, '$bad')"), PDOException::class);
+        }
+        $pdo->exec("INSERT INTO calendar_event_classes (event_id, ak) VALUES ($id, 'O19')");
+    },
+    'Löschen eines Kalenderturniers löscht AK, Quellen und Vormerkungen' => function () use ($calendarEvent): void {
+        $pdo = testPdo();
+        (new Migrator($pdo, MIGRATIONS_DIR))->migrate();
+        $id = $calendarEvent($pdo);
+        $pdo->exec("INSERT INTO users (subject, name) VALUES ('test:x', 'Xaver Muster')");
+        $user = (int) $pdo->lastInsertId();
+        $pdo->exec("INSERT INTO calendar_imports (source, format, imported_by) VALUES ('dbv', 'DBV-Export', $user)");
+        $import = (int) $pdo->lastInsertId();
+        $pdo->exec("INSERT INTO players (last_name, first_name) VALUES ('Muster', 'Mia')");
+        $player = (int) $pdo->lastInsertId();
+        $pdo->exec("INSERT INTO calendar_event_classes (event_id, ak, disciplines) VALUES ($id, 'U13', 'Einzel/Doppel/Mixed')");
+        $pdo->exec("INSERT INTO calendar_event_sources (event_id, source, external_id, source_key, values_json, last_import_id)
+            VALUES ($id, 'dbv', NULL, '2027|dbv|muster-cup', '{}', $import)");
+        $pdo->exec("INSERT INTO calendar_nominations (event_id, player_id, created_by) VALUES ($id, $player, $user)");
+        assertThrows(fn() => $pdo->exec("INSERT INTO calendar_nominations (event_id, player_id, created_by) VALUES ($id, $player, $user)"), PDOException::class);
+        $pdo->exec("DELETE FROM calendar_events WHERE id = $id");
+        foreach (['calendar_event_classes', 'calendar_event_sources', 'calendar_nominations'] as $table) {
+            assertSame(0, (int) $pdo->query("SELECT COUNT(*) FROM $table")->fetchColumn(), $table);
+        }
+        assertSame(1, (int) $pdo->query('SELECT COUNT(*) FROM players')->fetchColumn(), 'Spieler bleibt');
+        assertSame(1, (int) $pdo->query('SELECT COUNT(*) FROM calendar_imports')->fetchColumn(), 'Import bleibt');
+    },
+    'Löschen des Turniers der Abrechnung löst nur die Verknüpfung im Kalender' => function () use ($calendarEvent): void {
+        $pdo = testPdo();
+        (new Migrator($pdo, MIGRATIONS_DIR))->migrate();
+        $a = $calendarEvent($pdo);
+        $b = $calendarEvent($pdo);
+        $pdo->exec("INSERT INTO tournaments (title, place, start_date, end_date, base_fee_cents, sibling_pct, cancel_pct)
+            VALUES ('Muster-Cup', 'Musterstadt', '2027-01-09', '2027-01-10', 15000, 75, 50)");
+        $t = (int) $pdo->lastInsertId();
+        $pdo->exec("UPDATE calendar_events SET tournament_id = $t WHERE id = $a");
+        assertThrows(fn() => $pdo->exec("UPDATE calendar_events SET tournament_id = $t WHERE id = $b"), PDOException::class);
+        $pdo->exec("DELETE FROM tournaments WHERE id = $t");
+        $row = $pdo->query("SELECT title, tournament_id FROM calendar_events WHERE id = $a")->fetch(PDO::FETCH_ASSOC);
+        assertSame(['title' => 'Muster-Cup', 'tournament_id' => null], $row);
+    },
+    'Kalender: Kennung je Quelle eindeutig, ohne Kennung mehrfach erlaubt' => function () use ($calendarEvent): void {
+        $pdo = testPdo();
+        (new Migrator($pdo, MIGRATIONS_DIR))->migrate();
+        $a = $calendarEvent($pdo);
+        $b = $calendarEvent($pdo);
+        $ins = $pdo->prepare("INSERT INTO calendar_event_sources (event_id, source, external_id, source_key, values_json) VALUES (?, ?, ?, '2027|x|muster-cup', '{}')");
+        $ins->execute([$a, 'bec', 'ABC-1']);
+        $ins->execute([$b, 'dbv', 'ABC-1']);
+        $ins->execute([$a, 'dbv', null]);
+        $ins->execute([$b, 'dbv', null]);
+        assertThrows(fn() => $ins->execute([$b, 'bec', 'ABC-1']), PDOException::class);
     },
 ];

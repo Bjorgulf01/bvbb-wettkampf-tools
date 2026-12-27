@@ -152,6 +152,21 @@ return [
         assertTrue(!array_key_exists('options', $get($p, '/api/tournaments')->body), 'ohne Anlegen keine Auswahl');
         assertSame(1, $env->count("SELECT COUNT(*) FROM audit_log WHERE action = 'create' AND object_type = 'tournament'"));
     },
+    'verantwortlicher Trainer legt an und sieht nur eigene Turniere, wie ein Trainer' => function () use ($setup, $create, $send, $get, $friedrichsdorf): void {
+        $env = $setup();
+        [$foreign, $trainer] = $create($env);
+        [$router, $token] = $env->as('trainer-leitung');
+        $res = $send($router, $token, 'POST', '/api/tournaments', $friedrichsdorf);
+        assertSame([403, 'no_coach_link'], [$res->status, $res->body['error']], 'ohne Eintrag in der Betreuerliste wie beim Trainer');
+        $user = $env->userId('trainer-leitung');
+        $env->pdo->exec("INSERT INTO coaches (id, last_name, first_name, user_id) VALUES (14, 'Leitung', 'Lena', $user)");
+        $res = $send($router, $token, 'POST', '/api/tournaments', $friedrichsdorf);
+        assertSame(201, $res->status);
+        $own = $res->body['id'];
+        assertSame([$own], array_column($get($router, '/api/tournaments')->body['tournaments'], 'id'));
+        assertSame(404, $get($router, '/api/tournaments/' . $foreign)->status);
+        assertSame([$foreign], array_column($get($trainer, '/api/tournaments')->body['tournaments'], 'id'), 'der Trainer sieht es nicht');
+    },
     'Sätze werden beim Anlegen kopiert, spätere Änderungen in der Verwaltung wirken nicht (Review Focus 4)' => function () use ($setup, $create, $get): void {
         $env = $setup();
         $env->pdo->exec('UPDATE fee_settings SET sibling_pct = 80, guest_pct = 120');

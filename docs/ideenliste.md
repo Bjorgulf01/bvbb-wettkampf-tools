@@ -20,7 +20,7 @@ Stand: offen · in Prüfung · eingeplant (mit Verweis auf Plan oder Etappe) · 
 | Kaderjahr und Nominierungsrunde | Kader | offen, Favorit, nach Etappe 2 | hier |
 | Kaderakte mit Pflichten-Checkliste | Kader | offen, Favorit, nach Etappe 2 | hier |
 | Saisonplanung je Athlet | Kader | offen, Favorit, nach Etappe 2 | hier |
-| Turnierplanung mit Import aus dem DBV-Turnierkalender | Kader, Schnittstelle | Umsetzungsplan vom 27.12.2026, wartet auf Freigabe, kommt vor Stufe 2c | hier, `claude/umsetzungsplan-turnierplanung.md` |
+| Turnierplanung mit Import aus dem DBV-Turnierkalender | Kader, Schnittstelle | Umsetzungsplan vom 27.12.2026 freigegeben, in Umsetzung | hier, `claude/umsetzungsplan-turnierplanung.md` |
 | Trainingsplanung mit Hallen | Kader | offen, nach Etappe 2 | hier |
 | Import aus Spond (Turniere, Lehrgänge, Anmeldungen) | Schnittstelle | offen, nach Etappe 2 | hier |
 | Abgleich Kaderliste mit nuLiga-Spielerkader | Schnittstelle | offen, nach Task 9b | hier, `beispieldaten/README.md` |
@@ -177,7 +177,7 @@ Aufgenommen am 26.11.2026 nach einer Recherche zu Kaderverwaltung in Landesverb�
 
 ### Turnierplanung mit Import aus dem DBV-Turnierkalender
 
-**Stand:** Plan wartet auf Freigabe, kommt vor Stufe 2c · aufgenommen 27.12.2026
+**Stand:** Plan freigegeben am 27.12.2026, in Umsetzung vor Stufe 2c · aufgenommen 27.12.2026
 
 **Worum es geht (Torsten):** Turniere planen, ohne sie von Hand einzutragen. Die Turniere sollen automatisch aus einer Liste oder Webseite kommen, sonst ist der Aufwand zu hoch.
 

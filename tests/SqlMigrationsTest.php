@@ -29,12 +29,12 @@ return [
         $applied = applySqlMigrations($pdo, __DIR__ . '/../migrations');
         $expected = array_map('basename', glob(__DIR__ . '/../migrations/*.sql') ?: []);
         sort($expected);
-        assertSame(6, count($expected));
+        assertTrue(count($expected) >= 8, 'Migrationen 001 bis 008 gefunden');
         assertSame($expected, $applied);
         $rows = $pdo->query('SELECT filename FROM schema_migrations ORDER BY filename')->fetchAll(PDO::FETCH_COLUMN);
         assertSame($expected, $rows);
-        assertSame(1, (int) $pdo->query("SELECT COUNT(*) FROM information_schema.tables
-            WHERE table_schema = DATABASE() AND table_name = 'tournament_incomes'")->fetchColumn());
+        assertSame(2, (int) $pdo->query("SELECT COUNT(*) FROM information_schema.tables
+            WHERE table_schema = DATABASE() AND table_name IN ('tournament_incomes', 'calendar_nominations')")->fetchColumn());
     },
 
     'bricht ab, wenn sich eine Migration nicht einträgt' => function (): void {

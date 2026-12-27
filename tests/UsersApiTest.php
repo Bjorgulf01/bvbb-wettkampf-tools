@@ -123,7 +123,7 @@ return [
         assertSame(['id', 'name', 'email', 'active', 'roles'], array_keys($me));
         assertSame(true, $me['active']);
         assertSame(['admin'], $me['roles']);
-        assertSame(['admin', 'basic', 'coach', 'health_staff', 'reviewer', 'roster_editor'], $res->body['role_keys']);
+        assertSame(['admin', 'basic', 'coach', 'health_staff', 'lead_coach', 'reviewer', 'roster_editor'], $res->body['role_keys']);
         assertTrue(!str_contains(json_encode($res->body), 'test:'), 'subject wird nicht ausgeliefert');
     },
     'unbekannter Rollenschlüssel: 422, nichts geändert' => function () use ($setup, $send): void {
@@ -268,13 +268,13 @@ return [
     'Rechte: nur admin verwaltet Benutzer, Protokoll lesen admin und reviewer' => function () use ($setup, $send, $get): void {
         $env = $setup();
         $adminId = $env->idOf('admin');
-        foreach (['trainer', 'kaderpflege', 'pruefer', 'nada', 'basis', 'ohne-rolle', 'trainer-kaderpflege'] as $person) {
+        foreach (['trainer', 'trainer-leitung', 'kaderpflege', 'pruefer', 'nada', 'basis', 'ohne-rolle', 'trainer-kaderpflege'] as $person) {
             [$router, $token] = $env->as($person);
             assertSame(403, $get($router, '/api/users')->status, $person . ' GET users');
             assertSame(403, $send($router, $token, 'PUT', '/api/users/' . $adminId . '/roles', ['roles' => []])->status, $person . ' PUT roles');
             assertSame(403, $send($router, $token, 'PUT', '/api/users/' . $adminId, ['active' => false])->status, $person . ' PUT active');
         }
-        foreach (['trainer' => 403, 'kaderpflege' => 403, 'nada' => 403, 'basis' => 403, 'ohne-rolle' => 403, 'pruefer' => 200, 'admin' => 200] as $person => $status) {
+        foreach (['trainer' => 403, 'trainer-leitung' => 403, 'kaderpflege' => 403, 'nada' => 403, 'basis' => 403, 'ohne-rolle' => 403, 'pruefer' => 200, 'admin' => 200] as $person => $status) {
             [$router] = $env->as($person);
             assertSame($status, $get($router, '/api/audit')->status, $person . ' GET audit');
         }
