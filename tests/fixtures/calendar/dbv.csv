@@ -1,0 +1,11 @@
+Start-Datum;End-Datum;Name;Turnierart;Ordnungsnummer;Land;Ort;Postleitzahl;Region;Offener-Turniername;Veranstalter;Kategorie;Meldeschluss;Turnier-Link;Ausschreibung-Link;Ausschreibung-PDF;Erstell-Datum;Sichtbarkeits-Datum;Ausschreibung-Erstell-Datum;Turnier.de-Link-Erstell-Datum;AK_U9;AK_U11;AK_U13;AK_U15;AK_U17;AK_U19;AK_U22;AK_O19;AK_O35
+30.03.2027;01.04.2027;12. Int. Muster-Cup U15;Rangliste;1;DE;Musterstadt;01234;;;DBV;A;09.03.2027;;https://muster.example/ausschreibung/12;Ja;01.11.2026;;;;;;;Einzel/Doppel/Mixed;;;;;
+01.05.2027;02.05.2027; Muster-Mannschaftsmeisterschaften U15/U19;Meisterschaft;2;DE;N. N.;;;;DBV;DM;;;;Nein;01.11.2026;;;;;;;Einzel/Doppel/Mixed;;Einzel/Doppel/Mixed;;;
+17.01.2027;17.01.2027; 1. Muster-RLT Nord U13/U15;Rangliste;3;DE;Beispielhafen;;;;GRN;B;16.12.2026;https://muster.example/tournament/aaaaaaaa-1111-4aaa-8aaa-000000000003;;Nein;01.11.2026;;;;;;Einzel/Doppel/Mixed;Einzel/Doppel/Mixed;;;;;
+16.01.2027;17.01.2027;1. Muster-RLT Mitte U13/U17;Rangliste;4;DE;Beispielheim (RHP);;;;GRM;B;19.12.2026;https://muster.example/sport/tournament.aspx?id=BBBBBBBB-2222-4BBB-8BBB-000000000004;;Nein;01.11.2026;;;;;;Einzel/Doppel/Mixed;;Einzel/Doppel/Mixed;;;;
+05.06.2027;06.06.2027;2. Muster-RLT Mitte U15/U19;Rangliste;5;DE;;;;;GRM;B;08.05.2027;;;Nein;01.11.2026;;;;;;;Einzel/Doppel/Mixed;;Einzel/Doppel/Mixed;;;
+23.01.2027;24.01.2027;Kleine Muster-Rangliste U9/U11;Rangliste;6;DE;Neubeispiel;;;;DBV;A;29.12.2026;;;Nein;01.11.2026;;;;Einzel/Doppel/Mixed;Einzel/Doppel/Mixed;;;;;;;
+13.02.2027;14.02.2027;Große Muster-Rangliste U19/U22;Rangliste;7;DE;Übungshausen;;;;DBV;A;19.01.2027;;;Nein;01.11.2026;;;;;;;;;Einzel/Doppel/Mixed;Einzel/Doppel/Mixed;;
+30.01.2027;31.01.2027;" 1. Muster-RLT Süd-Ost; U13 bis U19";Rangliste;8;DE;Probeburg;;;;GRSO;B;05.01.2027;;;Nein;01.11.2026;;;;;;Einzel/Doppel/Mixed;Einzel/Doppel/Mixed;Einzel/Doppel/Mixed;Einzel/Doppel/Mixed;;;
+08.04.2027;11.04.2027;Muster-Meisterschaften O19;Meisterschaft;9;DE;Musterstadt;;;;DBV;DM;10.03.2027;;;Nein;01.11.2026;;;;;;;;;;;Einzel/Doppel/Mixed;
+27.02.2027;28.02.2027;Muster-Meisterschaften O35;Meisterschaft;10;DE;Probeburg;;;;DBV;DM;30.01.2027;;;Nein;01.11.2026;;;;;;;;;;;;Einzel/Doppel/Mixed
