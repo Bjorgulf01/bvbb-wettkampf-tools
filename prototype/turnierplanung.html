@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Turnierplanung Prototyp</title>
+<meta name="claude:search" content="Klickbarer Prototyp einer Turnierplanung für einen Badminton-Kader. Man filtert Turniere nach Altersklasse, vergibt Prioritäten von 1 bis 5, merkt Athleten vor, erzeugt Einladungstexte und einen Plan für Eltern und sieht, wie viele Kaderathleten ein Turnier betrifft. Dunkelgrünes Kopffeld mit Jahresleiste, darunter eine Turnierliste und eine Athletenübersicht. Auch: Turnierkalender, Saisonplaner, Wettkampfplanung.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0a1516);--ink:light-dark(#10201f,#e9f1f0);--mut:light-dark(#51615f,#a3b5b3);--line:light-dark(#d5dddc,#25393a);--soft:light-dark(#eef3f2,#12262a);--link:light-dark(#0b5d63,#8fd3cf);--warn:light-dark(#a92a12,#ff9a7f);--band:#08454a;--p1:#ffd43b;--p2:#8fd3cf;--p3:#559fa2;--p4:#8b9697;--p5:#4a5859;--dark:#10201f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;overflow-x:clip}
+.w{max-width:1160px;margin:auto;padding-inline:max(16px,3vw)}
+h1,h2,.d,.n{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:700;line-height:1.05}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer}a{color:var(--link)}
+:focus-visible{outline:3px solid #e8940a;outline-offset:2px}
+.p1{background:var(--p1)}.p2{background:var(--p2)}.p3{background:var(--p3)}.p4{background:var(--p4)}
+.p5{background:var(--p5)}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+header{background:var(--band);color:#fff;padding-block:24px 20px}
+h1{font-size:clamp(32px,5vw,48px);margin:0}header p{margin:6px 0 18px;max-width:66ch;color:#d3e6e4}
+#yr{position:relative;height:134px;border-top:2px solid #fff;border-bottom:2px solid #fff}
+#yr span{position:absolute;top:0;bottom:0;border-left:1px solid #ffffff55;padding-left:4px;font-size:13px;color:#d3e6e4}
+#yr button{position:absolute;height:18px;padding:0;border:0;border-radius:2px;width:max(5px,calc(100%/53 - 2px))}
+#yr .p0{background:none;border:1.5px solid #fff}#yr .off{opacity:.18}
+#key{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:10px;font-size:14px}#key i{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:6px;vertical-align:-1px}#key .p0{border:1.5px solid #fff}
+</style>
+<header><div class="w"><h1>Turnierplanung 2027</h1>
+<p>Prototyp zum Ausprobieren. Turniere aus den Kalendern von DBV und Badminton Europe (Stand 27.12.2026), alle Athleten und Vereine sind erfunden, die Prioritäten sind Beispiele.</p>
+<div id="yr" aria-hidden="true"></div>
+<div id="key"><span><i class="p1"></i>1 sehr interessant</span><span><i class="p2"></i>2 interessant</span><span><i class="p3"></i>3 möglich für einzelne</span><span><i class="p4"></i>4 uninteressant</span><span><i class="p5"></i>5 ausgeblendet</span><span><i class="p0"></i>offen</span></div>
+</div></header>
+<style>
+#f{padding-block:18px 4px;display:grid;gap:14px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.row>b{width:100%;font-weight:600;margin-bottom:-4px}
+.chip{min-height:44px;padding:4px 14px;border:1.5px solid var(--line);border-radius:6px;background:none}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}.chip small{font-size:14px;opacity:.8}
+.fld{min-height:44px;padding:4px 10px;border:1.5px solid var(--line);border-radius:6px;background:var(--bg);font-size:16px}
+#q{flex:1 1 180px}
+.ock{display:inline-flex;align-items:center;gap:8px;cursor:pointer}.ock input{width:20px;height:20px;accent-color:#0b5d63}.ock:has(:checked){border-color:var(--link);background:var(--soft)}
+label.ck{display:inline-flex;align-items:center;gap:8px;min-height:44px}label.ck input{width:20px;height:20px;accent-color:#0b5d63}
+nav{display:flex;gap:24px;border-bottom:1.5px solid var(--line);margin-top:8px}
+nav button{background:none;border:0;border-bottom:4px solid transparent;padding:10px 0;min-height:44px;font-weight:600;color:var(--mut)}
+nav button[aria-pressed=true]{border-color:var(--link);color:var(--ink)}
+</style>
+<main class="w">
+<div id="f">
+<div class="row" id="aks"></div>
+<div class="row" id="prs"></div>
+<div class="row" id="orgs" role="group" aria-label="Veranstalter"></div>
+<div class="row"><input class="fld" id="q" type="search" placeholder="Turnier oder Ort suchen" aria-label="Turnier oder Ort suchen">
+<select class="fld" id="sort" aria-label="Sortierung"><option value="t">Nach Termin</option><option value="m">Nach Meldeschluss</option><option value="k">Nach Zahl der Kaderathleten</option></select>
+<label class="ck"><input type="checkbox" id="yng">Letztes Jahr zählt auch zur höheren AK</label></div>
+</div>
+<nav><button id="tabT" data-tab="T">Turniere</button><button id="tabA" data-tab="A">Athleten</button><button id="tabP" data-tab="P">Plan für Eltern</button></nav>
+<style>
+#sum{margin:14px 0 4px;color:var(--mut)}
+#list h2{font-size:26px;margin:24px 0 4px}
+.t{display:grid;grid-template-columns:104px minmax(0,1fr) 92px auto;gap:4px 16px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.d{font-size:20px}.t h3{margin:0;font-size:17px;font-weight:600;line-height:1.25}.t .s{font-size:15px;color:var(--mut)}
+.warn{color:var(--warn);font-weight:600}
+.k{background:none;border:0;padding:4px;min-height:44px;text-align:right;line-height:1.1;border-radius:6px}.k:hover{background:var(--soft)}.n{font-size:30px}.k small{display:block;font-size:13px;color:var(--mut);text-decoration:underline}
+.pr{display:flex;gap:4px}.pr button{width:44px;height:44px;border:1.5px solid var(--line);border-radius:6px;background:none;font-weight:600}
+.pr button[aria-pressed=true]{color:var(--dark);border-color:transparent}
+.pr [aria-pressed=true].p1{background:var(--p1)}.pr [aria-pressed=true].p2{background:var(--p2)}.pr [aria-pressed=true].p3{background:var(--p3)}.pr [aria-pressed=true].p4{background:var(--p4)}.pr [aria-pressed=true].p5{background:var(--p5);color:#fff}
+.x{grid-column:1/-1;background:var(--soft);border-radius:8px;padding:14px 16px;margin-top:8px}
+.x .ak{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:8px 0;border-bottom:1px solid var(--line);align-items:center}
+.x ul{grid-column:1/-1;margin:0;padding:0;list-style:none;columns:250px;font-size:15px}.x li{break-inside:avoid;padding:2px 0}.x li label{display:flex;gap:10px;padding:7px 0;cursor:pointer}.x li input{flex:none;width:20px;height:20px;margin:1px 0;accent-color:#0b5d63}.x li span{color:var(--mut)}.x li b{color:var(--ink);font-weight:500}.x li em{font-style:normal;display:block}.pk{color:var(--ink);font-weight:600}
+.x p{margin:10px 0 0;font-size:15px}
+@media(max-width:760px){.t{grid-template-columns:minmax(0,1fr) auto}.t .d{grid-column:1/-1}.t .pr{grid-column:1/-1}.pr button{flex:1}.k{align-self:start}}
+.a{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,2fr);gap:4px 16px;padding:10px 0;border-top:1px solid var(--line);align-items:center}
+.a small{color:var(--mut);font-size:14px;display:block}.bar{display:flex;align-items:center;gap:3px;flex-wrap:wrap}.bar i{width:16px;height:18px;border-radius:2px}.bar b{margin-left:6px}
+.sp{margin-top:12px}.sp textarea{width:100%;min-height:330px;padding:12px;border:1.5px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;resize:vertical;margin:8px 0}
+.sheet{background:#fff;color:#10201f;border:1px solid var(--line);box-shadow:0 6px 24px #0002;max-width:760px;margin:16px auto;padding:clamp(18px,5vw,48px)}
+.sheet h2{font-size:32px!important;margin:0 0 2px!important}.sheet p{margin:4px 0 16px;color:#51615f}
+.pl{display:grid;grid-template-columns:110px minmax(0,1fr);gap:2px 14px;padding:10px 0;border-top:1px solid #d5dddc}.pl b{font-weight:600}.pl span{color:#51615f;grid-column:2;font-size:15px}
+@media(max-width:480px){.pl{grid-template-columns:minmax(0,1fr)}.pl span{grid-column:1}}
+#toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:var(--dark);color:#fff;border:1px solid #ffffff44;border-radius:8px;padding:6px 8px 6px 16px;display:flex;gap:12px;align-items:center;width:max-content;max-width:calc(100% - 24px)}
+#toast button{background:none;border:0;color:var(--p1);font-weight:600;min-height:44px}
+footer{padding-block:24px 90px;color:var(--mut);font-size:15px}
+</style>
+<p id="sum" aria-live="polite"></p>
+<div id="list"></div>
+<footer>Der Plan umfasst alle aktiven Kaderathleten und Turniere bis O19. Die O19-Turniere von Badminton Europe stehen zu Beginn auf 5 (ausgeblendet). Gezählt wird die Altersklasse im Turnierjahr. Mit + stehen Athleten im letzten Jahr der AK darunter. Das sagt nichts über Startberechtigung oder Nominierung. Deine Eingaben bleiben nur in diesem Browser.
+<p><button class="chip" id="reset">Beispielwerte wiederherstellen</button></p></footer>
+</main>
+<div id="toast" role="status" hidden><span></span><button id="undo">Rückgängig</button></div>
+<script>
+{
+const T=[{"s":"2027-01-06","e":"2027-01-10","n":"2027 European Mixed Team Championships","c":"Tallinn, Estland","o":"BE","m":"","a":["O19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=9856F02B-63F1-4756-B64A-851AC8269B5F","u":"","id":"be9856F02B"},
+{"s":"2027-01-09","e":"2027-01-10","n":"Südostdeutsche Meisterschaften O19 (2027)","c":"Herrenberg [05-0020]","o":"GRSO","m":"2026-12-12","a":["O19"],"l":"https://dbv.turnier.de/tournament/63669602-737F-4F54-AD91-2602B1582496","u":"","id":"t20270109GRSOO19"},
+{"s":"2027-01-09","e":"2027-01-10","n":"Südwestdeutsche Meisterschaften O19","c":"Plaidt (RHL)","o":"GRM","m":"2026-12-12","a":["O19"],"l":"https://dbv.turnier.de/tournament/643F3511-0970-47A6-B4BF-2F7165F8017D","u":"https://www.dbv-mitte.de/wp-content/uploads/2026/11/20270109_Ausschreibung_SWD-M_O19_2027_Plaidt.pdf","id":"t20270109GRMO19"},
+{"s":"2027-01-16","e":"2027-01-17","n":"1. B-RLT Mitte U13/U17","c":"Alzey (RHP)","o":"GRM","m":"2026-12-19","a":["U13","U17"],"l":"https://dbv.turnier.de/tournament/79415F4D-1505-4FF8-849D-177AA2F34D33","u":"https://www.dbv-mitte.de/wp-content/uploads/2026/11/20270116_Ausschreibung_GM_1B-RLT_U13_U17.pdf","id":"t20270116GRMU13U17"},
+{"s":"2027-01-17","e":"2027-01-17","n":"1. B-RLT Nord U13/U15","c":"Hamburg","o":"GRN","m":"2026-12-16","a":["U13","U15"],"l":"","u":"","id":"t20270117GRNU13U15"},
+{"s":"2027-01-21","e":"2027-01-24","n":"VICTOR Swedish Open 2027 hosted by PONG","c":"Uppsala, Schweden","o":"BE","m":"","a":["O19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=AA3EF582-A606-4D8F-A43B-E3CFD00E560B","u":"","id":"beAA3EF582"},
+{"s":"2027-01-23","e":"2027-01-24","n":"1. A-RLT U11/U13","c":"Beuel","o":"DBV","m":"2026-12-29","a":["U11","U13"],"l":"https://dbv.turnier.de/tournament/7D9978B6-3372-4830-AF64-B6EA38A69A79","u":"https://cloud.badminton.de/index.php/s/ejocJb7QmrE2NTd","id":"t20270123DBVU11U13"},
+{"s":"2027-01-28","e":"2027-01-31","n":"RSL Iceland International 2027","c":"Reykjavik, Island","o":"BE","m":"","a":["O19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=A0DC1359-0E52-4F21-94CD-1DE6901E04DF","u":"","id":"beA0DC1359"},
+{"s":"2027-01-28","e":"2027-01-31","n":"Spanish U17 Open 2027","c":"Benalmádena (Málaga), Spanien","o":"BE","m":"","a":["U17"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=9CF10741-DB7A-47DF-9FF4-233A269382CA","u":"","id":"be9CF10741"},
+{"s":"2027-01-29","e":"2027-01-31","n":"Spanish U15 Open 2027","c":"","o":"BE","m":"","a":["U15"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=473F6D32-0129-4F3A-91F2-AB67DA955CE5","u":"","id":"be473F6D32"},
+{"s":"2027-01-30","e":"2027-01-31","n":"1. B-RLT Mitte U15/U19","c":"Heiligenwald (SAA)","o":"GRM","m":"2027-01-02","a":["U15","U19"],"l":"https://dbv.turnier.de/tournament/CE551371-D6E1-4FBB-8F42-B4DF66726C2B","u":"https://www.dbv-mitte.de/wp-content/uploads/2026/11/20270130_Ausschreibung_GM_1B-RLT_U15_U19.pdf","id":"t20270130GRMU15U19"},
+{"s":"2027-01-30","e":"2027-01-31","n":"1. B-RLT Süd-Ost U13-U19","c":"Augsburg","o":"GRSO","m":"2027-01-05","a":["U13","U15","U17","U19"],"l":"https://dbv.turnier.de/tournament/413E54ED-F254-4C4E-BFF7-8CCEC00FF21C","u":"","id":"t20270130GRSOU13U15U17U19"},
+{"s":"2027-02-10","e":"2027-02-14","n":"Azerbaijan International Challenge 2027 (CANCELLED)","c":"Baku, Aserbaidschan","o":"BE","m":"","a":["O19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=C9B3BA91-EE96-4EEB-B03B-FFE2D7EE8B13","u":"","id":"beC9B3BA91"},
+{"s":"2027-02-11","e":"2027-02-14","n":"17th Multi Alarm Hungarian Junior Championships 2027 presented by VICTOR","c":"Pécs, Ungarn","o":"BE","m":"","a":["U19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=C744EC6F-F6CE-4056-BC76-F38DBF4307D4","u":"","id":"beC744EC6F"},
+{"s":"2027-02-13","e":"2027-02-14","n":"A-RLT U15/U19 (1. DBV A-RLT U15 und U19 Bergedorf 2027)","c":"Bergedorf","o":"DBV","m":"2027-01-19","a":["U15","U19"],"l":"https://dbv.turnier.de/tournament/6f111118-6607-479b-a44e-6a9c1a55fe36","u":"","id":"t20270213DBVU15U19"},
+{"s":"2027-02-20","e":"2027-02-21","n":"2. A-RLT U11/U13","c":"Lörrach-Brombach","o":"DBV","m":"2027-01-19","a":["U11","U13"],"l":"","u":"https://cloud.badminton.de/index.php/s/A5oRbHxSjxrzfac","id":"t20270220DBVU11U13"},
+{"s":"2027-02-21","e":"2027-02-21","n":"B-RLT Nord U17/U19","c":"Schwarzenbek","o":"GRN","m":"2027-02-02","a":["U17","U19"],"l":"https://dbv.turnier.de/tournament/06711784-A19C-47AD-9C4F-03420A7FA7C3","u":"","id":"t20270221GRNU17U19"},
+{"s":"2027-02-23","e":"2027-02-28","n":"YONEX German Open 2027","c":"Mulheim, Deutschland","o":"BE","m":"","a":["O19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=FC5BED01-A050-4E24-9A3E-376E811B79A2","u":"","id":"beFC5BED01"},
+{"s":"2027-02-25","e":"2027-02-27","n":"YONEX France U17 Open 2027","c":"Aire sur la Lys, Frankreich","o":"BE","m":"","a":["U17"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=8E0F6F11-A2A8-4B8C-850B-440F58FF12F4","u":"","id":"be8E0F6F11"},
+{"s":"2027-03-03","e":"2027-03-07","n":"YONEX Dutch Junior International 2027","c":"Haarlem, Niederlande","o":"BE","m":"","a":["U19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=935C9821-34C6-4F59-8613-12CE592FBBC6","u":"","id":"be935C9821"},
+{"s":"2027-03-04","e":"2027-03-14","n":"All England Open Badminton Championships 2027","c":"Birmingham, England","o":"BE","m":"","a":["O19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=22904B01-5250-466B-83C5-1FEF5666D1E4","u":"","id":"be22904B01"},
+{"s":"2027-03-05","e":"2027-03-07","n":"3. Living Sport Hungarian International U17 2027 powered by VICTOR","c":"Cegléd, Ungarn","o":"BE","m":"","a":["U17"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=41E1EC54-690C-4B44-B481-C8EFDB212053","u":"","id":"be41E1EC54"},
+{"s":"2027-03-10","e":"2027-03-14","n":"62nd Portugal International Championships 2027","c":"Caldas da Rainha, Portugal","o":"BE","m":"","a":["O19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=A25CF57C-4D18-4BDE-949F-AD9C2B8BA589","u":"","id":"beA25CF57C"},
+{"s":"2027-03-10","e":"2027-03-14","n":"Yonex German Junior Open","c":"Lüdinghausen","o":"BE","m":"","a":["U19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=93196F4D-E957-4210-B639-3CC3508C951D","u":"","id":"t20270310BEU19"},
+{"s":"2027-03-12","e":"2027-03-14","n":"A-RLT O19 (1. DBV-Ranglistenturnier 2027)","c":"Hildesheim","o":"DBV","m":"2027-02-16","a":["O19"],"l":"","u":"","id":"t20270312DBVO19"},
+{"s":"2027-03-12","e":"2027-03-14","n":"Malow YONEX Polish U17 International 2027","c":"Suwałki, Polen","o":"BE","m":"","a":["U17"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=8AEA6C30-A4C4-4BC2-9B1A-9D92CFB903D5","u":"","id":"be8AEA6C30"},
+{"s":"2027-03-12","e":"2027-03-14","n":"Malow YONEX Youth U15 U13 U11 Festival 2027","c":"","o":"BE","m":"","a":["U11","U13","U15"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=F31665EB-CC0E-4B9E-BCA5-2120CB6845AF","u":"","id":"beF31665EB"},
+{"s":"2027-03-13","e":"2027-03-14","n":"3. A-RLT U11/U13","c":"Bemerode","o":"DBV","m":"2027-02-09","a":["U11","U13"],"l":"","u":"","id":"t20270313DBVU11U13"},
+{"s":"2027-03-13","e":"2027-03-14","n":"Südostdeutsche Meisterschaften U15/U19 (MM U15 und U19)","c":"Lörrach","o":"GRSO","m":"","a":["U15","U19"],"l":"","u":"","id":"t20270313GRSOU15U19"},
+{"s":"2027-03-13","e":"2027-03-14","n":"Südwestdeutsche Meisterschaften U15/U19 (Südwestdeutsche Mannschaftsmeisterschaften U15/U19)","c":"","o":"GRM","m":"","a":["U15","U19"],"l":"","u":"","id":"t20270313GRMU15U19"},
+{"s":"2027-03-16","e":"2027-03-21","n":"YONEX Swiss Open 2027","c":"Basel, Schweiz","o":"BE","m":"","a":["O19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=C6354F40-C14B-4737-910E-0402073E7C93","u":"","id":"beC6354F40"},
+{"s":"2027-03-17","e":"2027-03-21","n":"Polish Open 2027","c":"Lodz, Polen","o":"BE","m":"","a":["O19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=A2EC52DB-6B9F-443A-875E-96BFE09ED6EC","u":"","id":"beA2EC52DB"},
+{"s":"2027-03-19","e":"2027-03-21","n":"Iberdrola Spanish Junior Open 2027","c":"Oviedo, Spanien","o":"BE","m":"","a":["U19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=7A38E874-291A-47A2-8B33-71AE4B389A67","u":"","id":"be7A38E874"},
+{"s":"2027-03-20","e":"2027-03-21","n":"2. A-RLT U15/U17","c":"Altenmarkt","o":"DBV","m":"2027-02-23","a":["U15","U17"],"l":"https://dbv.turnier.de/tournament/B6FCFD2B-3CD0-4251-BEDB-C12DE8EE28DC","u":"","id":"t20270320DBVU15U17"},
+{"s":"2027-03-23","e":"2027-03-28","n":"Orleans Masters 2027","c":"Orleans, Frankreich","o":"BE","m":"","a":["O19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=0CE70F33-7B9B-4A47-813B-F277F80D53B8","u":"","id":"be0CE70F33"},
+{"s":"2027-03-26","e":"2027-03-28","n":"VICTOR JOT U17 2027","c":"Edegem, Belgien","o":"BE","m":"","a":["U17"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=2A46D7F1-525C-4EC7-B7FF-D608DA1EC957","u":"","id":"be2A46D7F1"},
+{"s":"2027-03-27","e":"2027-03-29","n":"VICTOR JOT U11-U15 2027","c":"","o":"BE","m":"","a":["U11","U13","U15"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=000ABE73-6970-4C64-8534-AB1D3097A28A","u":"","id":"be000ABE73"},
+{"s":"2027-03-30","e":"2027-04-01","n":"15. Int. Refrath Cup U15","c":"Bergisch Gladbach","o":"BE","m":"2027-03-09","a":["U15"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=AB135386-A859-4A6A-BEE4-3B6099C53F8A","u":"","id":"t20270330BEU15"},
+{"s":"2027-04-01","e":"2027-04-04","n":"Dutch International 2027","c":"Almelo, Niederlande","o":"BE","m":"","a":["O19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=1BD443BF-860C-4D01-9C3B-6D57A26DF0A7","u":"","id":"be1BD443BF"},
+{"s":"2027-04-01","e":"2027-04-04","n":"FZ Forza Alpes International U19 2027","c":"Voiron, Frankreich","o":"BE","m":"","a":["U19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=7730DF5C-5BC8-4522-9079-A5E764378B73","u":"","id":"be7730DF5C"},
+{"s":"2027-04-03","e":"2027-04-04","n":"3. A-RLT U17/U19","c":"Maintal","o":"DBV","m":"2027-03-02","a":["U17","U19"],"l":"","u":"","id":"t20270403DBVU17U19"},
+{"s":"2027-04-07","e":"2027-04-10","n":"2nd Hungarian Future Series 2027 presented by VICTOR","c":"Pécs, Ungarn","o":"BE","m":"","a":["O19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=AE7C0786-F725-4BDE-B541-B563C0A0D911","u":"","id":"beAE7C0786"},
+{"s":"2027-04-08","e":"2027-04-10","n":"Czech U17 International 2027","c":"Český Krumlov, Tschechien","o":"BE","m":"","a":["U17"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=8398544B-1DB8-4DE7-AD11-D5BC9E526C19","u":"","id":"be8398544B"},
+{"s":"2027-04-08","e":"2027-04-11","n":"Deutsche Meisterschaften O19 (75. Deutsche Meisterschaften O19 2027)","c":"Gera","o":"DBV","m":"2027-03-10","a":["O19"],"l":"","u":"","id":"t20270408DBVO19"},
+{"s":"2027-04-09","e":"2027-04-11","n":"VICTOR Cyprus Junior 2027","c":"Nicosia, Zypern","o":"BE","m":"","a":["U19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=7100E086-9937-42B7-AE02-C7A3061671BD","u":"","id":"be7100E086"},
+{"s":"2027-04-10","e":"2027-04-11","n":"A-RLT U13/U15 (3. Allianz-Victor-Open)","c":"Waghäusel","o":"DBV","m":"2027-03-17","a":["U13","U15"],"l":"https://dbv.turnier.de/tournament/BD35AE45-FB06-4729-B0B7-ABEAD645339B","u":"https://cloud.badminton.de/index.php/s/PWSKKpc7cAJbBxS","id":"t20270410DBVU13U15"},
+{"s":"2027-04-16","e":"2027-04-18","n":"Swedish Junior 2027","c":"Uppsala, Schweden","o":"BE","m":"","a":["U19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=60D414A0-53C2-4125-917E-C7DFD8D91ACF","u":"","id":"be60D414A0"},
+{"s":"2027-04-16","e":"2027-04-18","n":"Swedish U17 International 2027","c":"Uppsala, Schweden","o":"BE","m":"","a":["U17"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=E13CD961-D7FF-4C11-9A1D-D220D3B59303","u":"","id":"beE13CD961"},
+{"s":"2027-04-17","e":"2027-04-18","n":"2. B-RLT Süd-Ost U13-U19","c":"Zittau","o":"GRSO","m":"2027-03-23","a":["U13","U15","U17","U19"],"l":"","u":"","id":"t20270417GRSOU13U15U17U19"},
+{"s":"2027-04-22","e":"2027-04-25","n":"Bulgaria U17 International 2027","c":"Svilengrad, Bulgarien","o":"BE","m":"","a":["U17"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=536F42E1-0560-48D8-AC86-692CEC8AD95D","u":"","id":"be536F42E1"},
+{"s":"2027-04-23","e":"2027-04-25","n":"FZ Forza 3 Borders 2027","c":"Saint-Louis, Frankreich","o":"BE","m":"","a":["U19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=F9AABE4B-260F-43C9-BF92-31138A37D09C","u":"","id":"beF9AABE4B"},
+{"s":"2027-04-24","e":"2027-04-25","n":"1. B-RLT West U13/U15","c":"Hövelhof","o":"GRW","m":"2027-03-26","a":["U13","U15"],"l":"https://dbv.turnier.de/tournament/AB429A65-2A31-40EA-B05E-A82DA767E78C","u":"https://www.badminton.nrw/fileadmin/Dateien/Spielbetrieb/U19/RLT/2027/01_NRW/2027_B-RLT1_U11-U15.pdf","id":"t20270424GRWU13U15"},
+{"s":"2027-04-24","e":"2027-04-25","n":"1. B-RLT West U17/U19","c":"","o":"GRW","m":"2027-03-26","a":["U17","U19"],"l":"https://dbv.turnier.de/tournament/3215C383-DFEA-4C6E-9290-6CAC55584DFF","u":"https://www.badminton.nrw/fileadmin/Dateien/Spielbetrieb/U19/RLT/2027/01_NRW/2027_B-RLT1_U17-U19.pdf","id":"t20270424GRWU17U19"},
+{"s":"2027-04-24","e":"2027-04-25","n":"4. A-RLT U11/U13","c":"Eggenstein-Leopoldshafen","o":"DBV","m":"2027-03-23","a":["U11","U13"],"l":"","u":"https://cloud.badminton.de/index.php/s/dnLAJqEy54bZzPS","id":"t20270424DBVU11U13"},
+{"s":"2027-04-26","e":"2027-04-29","n":"Bulgaria U19 International 2027","c":"Svilengrad, Bulgarien","o":"BE","m":"","a":["U19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=D1E14DBA-AE08-45D9-B8B2-7EE3F877798B","u":"","id":"beD1E14DBA"},
+{"s":"2027-04-29","e":"2027-05-02","n":"YONEX Bozner Cup U17 2027","c":"Bolzano, Italien","o":"BE","m":"","a":["U17"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=CBF78965-BEB9-46B7-8A2E-EB809A48F045","u":"","id":"beCBF78965"},
+{"s":"2027-04-29","e":"2027-05-02","n":"YONEX Luxembourg Open 2027","c":"Luxembourg, Luxemburg","o":"BE","m":"","a":["O19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=11D4D579-56CF-46F2-9666-C59F5F4690E4","u":"","id":"be11D4D579"},
+{"s":"2027-05-01","e":"2027-05-02","n":"Deutsche Meisterschaften U15/U19 (Deutsche Mannschaftsmeisterschaften U15/U19)","c":"Hofheim","o":"DBV","m":"","a":["U15","U19"],"l":"","u":"https://cloud.badminton.de/index.php/s/A73gSxH5zaWkqGJ","id":"t20270501DBVU15U19"},
+{"s":"2027-05-07","e":"2027-05-09","n":"Austrian U17 Open 2027","c":"Dornbirn, Österreich","o":"BE","m":"","a":["U17"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=799716CF-7DD9-4EC7-959E-9D9C955F54F7","u":"","id":"be799716CF"},
+{"s":"2027-05-07","e":"2027-05-09","n":"RSL Liepaja Beach U17 2027","c":"Liepaja, Lettland","o":"BE","m":"","a":["U17"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=3CC48D32-023C-4FD2-9EC9-159BD60B20A2","u":"","id":"be3CC48D32"},
+{"s":"2027-05-08","e":"2027-05-09","n":"4. A-RLT U15/U17","c":"Jena","o":"DBV","m":"2027-04-06","a":["U15","U17"],"l":"","u":"","id":"t20270508DBVU15U17"},
+{"s":"2027-05-12","e":"2027-05-15","n":"Slovak Open 2027","c":"Bratislava, Slowakei","o":"BE","m":"","a":["O19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=2B56BC54-D669-4961-BCAC-95ADB296426B","u":"","id":"be2B56BC54"},
+{"s":"2027-05-14","e":"2027-05-16","n":"Adria U17 International 2027","c":"Opatija, Kroatien","o":"BE","m":"","a":["U17"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=92B8B3A8-4AF9-4A78-A932-87376303F63D","u":"","id":"be92B8B3A8"},
+{"s":"2027-05-14","e":"2027-05-16","n":"Hellas International U19 2027","c":"Serres, Griechenland","o":"BE","m":"","a":["U19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=B5DAC16B-B2DB-4D06-9EBA-4DD37C76E906","u":"","id":"beB5DAC16B"},
+{"s":"2027-05-14","e":"2027-05-16","n":"RSL Lithuanian Junior 2027","c":"Vilnius, Litauen","o":"BE","m":"","a":["U19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=1A931570-7B2D-4638-9C3D-664BA514E0D3","u":"","id":"be1A931570"},
+{"s":"2027-05-14","e":"2027-05-16","n":"RSL Lithuanian U17 International 2027","c":"Vilnius, Litauen","o":"BE","m":"","a":["U17"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=F61A53E1-C80A-4D48-B397-36FF49D1C994","u":"","id":"beF61A53E1"},
+{"s":"2027-05-19","e":"2027-05-23","n":"I Feel Slovenia Li-Ning Open 2027","c":"Maribor, Slowenien","o":"BE","m":"","a":["O19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=979D9318-0439-443D-8254-CC562953EF4E","u":"","id":"be979D9318"},
+{"s":"2027-05-21","e":"2027-05-23","n":"A-RLT O19 (2. DBV-RAnglistenturnier 2027)","c":"","o":"DBV","m":"2027-04-20","a":["O19"],"l":"","u":"","id":"t20270521DBVO19"},
+{"s":"2027-05-27","e":"2027-05-30","n":"Austrian Open 2027","c":"Graz, Österreich","o":"BE","m":"","a":["O19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=78F99332-7026-45D9-9407-853F95AD3509","u":"","id":"be78F99332"},
+{"s":"2027-05-27","e":"2027-05-30","n":"Bulgaria Junior Master 2027","c":"Pazardzhik, Bulgarien","o":"BE","m":"","a":["U19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=BD8F7681-CECF-44E7-9806-B0C54EDC3C96","u":"","id":"beBD8F7681"},
+{"s":"2027-06-02","e":"2027-06-06","n":"Denmark Challenge 2027","c":"Brøndby, Dänemark","o":"BE","m":"","a":["O19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=E803C568-91B9-483F-9490-A57A20AEA201","u":"","id":"beE803C568"},
+{"s":"2027-06-02","e":"2027-06-05","n":"YONEX Bonn International 2027","c":"Bonn, Deutschland","o":"BE","m":"","a":["O19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=3D24F362-B8AF-445C-ACB7-AC9DF98B0E98","u":"","id":"be3D24F362"},
+{"s":"2027-06-03","e":"2027-06-06","n":"Dubrovnik Valamar Junior Open 2027","c":"Dubrovnik, Kroatien","o":"BE","m":"","a":["U19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=BD4694A8-83D2-425D-91D3-3E62F9AC8991","u":"","id":"beBD4694A8"},
+{"s":"2027-06-05","e":"2027-06-06","n":"2. B-RLT Mitte U15/U19","c":"Ilmenau (THÜ)","o":"GRM","m":"2027-05-08","a":["U15","U19"],"l":"https://dbv.turnier.de/tournament/669B9E9F-C4D9-4630-B4E0-6253141CB886","u":"","id":"t20270605GRMU15U19"},
+{"s":"2027-06-05","e":"2027-06-06","n":"2. B-RLT West U13/U15","c":"Gütersloh","o":"GRW","m":"2027-05-07","a":["U13","U15"],"l":"https://dbv.turnier.de/sport/tournament.aspx?id=E40B7F90-14AC-4C25-B828-3F3C2A6F6218","u":"https://www.badminton.nrw/fileadmin/Dateien/Spielbetrieb/U19/RLT/2027/01_NRW/2027_B-RLT2_U11-U15.pdf","id":"t20270605GRWU13U15"},
+{"s":"2027-06-05","e":"2027-06-06","n":"2. B-RLT West U17/U19","c":"Olpe","o":"GRW","m":"2027-05-07","a":["U17","U19"],"l":"https://dbv.turnier.de/sport/tournament.aspx?id=94BBDDE2-9B4A-47A2-9D0C-048A06E36FB9","u":"https://www.badminton.nrw/fileadmin/Dateien/Spielbetrieb/U19/RLT/2027/01_NRW/2027_B-RLT2_U17-U19.pdf","id":"t20270605GRWU17U19"},
+{"s":"2027-06-05","e":"2027-06-06","n":"5. A-RLT U11/U13","c":"Diedorf","o":"DBV","m":"2027-05-04","a":["U11","U13"],"l":"","u":"https://cloud.badminton.de/index.php/s/dnLAJqEy54bZzPS","id":"t20270605DBVU11U13"},
+{"s":"2027-06-09","e":"2027-06-13","n":"RSL Latvia International 2027","c":"Riga, Lettland","o":"BE","m":"","a":["O19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=B2BE7557-B6AE-4BC7-B0E3-15154FA94552","u":"","id":"beB2BE7557"},
+{"s":"2027-06-10","e":"2027-06-13","n":"Valence Alpes International 2027 presented by FZ Forza","c":"Valence, Frankreich","o":"BE","m":"","a":["O19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=2569026F-3E5F-405E-8586-6FC0E6D5F9FD","u":"","id":"be2569026F"},
+{"s":"2027-06-10","e":"2027-06-13","n":"YONEX German U17 2027","c":"Bergisch Gladbach, Deutschland","o":"BE","m":"","a":["U17"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=9A2AA1B7-49C5-44DE-8291-FB380A5FA00D","u":"","id":"be9A2AA1B7"},
+{"s":"2027-06-11","e":"2027-06-13","n":"Spanish Junior International 2027","c":"Valencia, Spanien","o":"BE","m":"","a":["U19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=DF48A7A6-8A43-4F9F-9B2B-8D5FCCF9F595","u":"","id":"beDF48A7A6"},
+{"s":"2027-06-17","e":"2027-06-20","n":"BYD Czech International Future Series 2027","c":"České Budějovice, Tschechien","o":"BE","m":"","a":["O19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=7F94FAD6-5DC3-4FBA-8D80-CEC4849BE9A9","u":"","id":"be7F94FAD6"},
+{"s":"2027-06-18","e":"2027-06-20","n":"Serbian U17 International - Novi Sad 2027","c":"Novi Sad, Serbien","o":"BE","m":"","a":["U17"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=367D92E7-CB71-45F9-835E-0663F2DD79BA","u":"","id":"be367D92E7"},
+{"s":"2027-06-19","e":"2027-06-20","n":"2. B-RLT Mitte U13/U17","c":"","o":"GRM","m":"","a":["U13","U17"],"l":"","u":"","id":"t20270619GRMU13U17"},
+{"s":"2027-06-19","e":"2027-06-20","n":"3. B-RLT Süd-Ost U13-U19","c":"Waghäusel","o":"GRSO","m":"2027-05-25","a":["U13","U15","U17","U19"],"l":"","u":"","id":"t20270619GRSOU13U15U17U19"},
+{"s":"2027-06-20","e":"2027-06-26","n":"2027 European Games","c":"Başakşehir / İstanbul, Türkei","o":"BE","m":"","a":["O19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=0A7B37AA-2B32-4220-B6A2-404530321AE9","u":"","id":"be0A7B37AA"},
+{"s":"2027-06-24","e":"2027-06-27","n":"Italian Junior Open 2027","c":"Bolzano, Italien","o":"BE","m":"","a":["U19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=988FB6D8-DE66-4A11-B328-466D40DA0E44","u":"","id":"be988FB6D8"},
+{"s":"2027-06-26","e":"2027-06-27","n":"5. A-RLT U17/U19","c":"Hövelhof","o":"DBV","m":"2027-05-25","a":["U17","U19"],"l":"","u":"https://cloud.badminton.de/index.php/s/dnLAJqEy54bZzPS","id":"t20270626DBVU17U19"},
+{"s":"2027-06-26","e":"2027-06-27","n":"A-RLT U13/U15 (24. Int. Hexen-Cup)","c":"Konstanz","o":"DBV","m":"2027-06-06","a":["U13","U15"],"l":"","u":"","id":"t20270626DBVU13U15"},
+{"s":"2027-06-29","e":"2027-07-03","n":"YONEX Italian Open 2027","c":"Bozen, Italien","o":"BE","m":"","a":["O19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=FE7376EE-13A8-4F94-886D-35048FD8D30D","u":"","id":"beFE7376EE"},
+{"s":"2027-07-01","e":"2027-07-04","n":"Hebar U17 Bulgaria Open 2027","c":"Pazardzhik, Bulgarien","o":"BE","m":"","a":["U17"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=6DFA7883-CC2B-4F97-B88C-EB3B35B7FBA6","u":"","id":"be6DFA7883"},
+{"s":"2027-07-03","e":"2027-07-04","n":"3. B-RLT West U13-U19","c":"Mülheim an der Ruhr","o":"GRW","m":"2027-06-04","a":["U13","U15","U17","U19"],"l":"https://dbv.turnier.de/sport/tournament.aspx?id=F6BDA0A7-659C-4A4C-B57A-5303D5558A59","u":"https://www.badminton.nrw/fileadmin/Dateien/Spielbetrieb/U19/RLT/2027/01_NRW/2027_B-RLT3_U11-U19.pdf","id":"t20270703GRWU13U15U17U19"},
+{"s":"2027-07-08","e":"2027-07-11","n":"FZ Forza Future Series Nouvelle-Aquitaine 2027","c":"Pessac, Frankreich","o":"BE","m":"","a":["O19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=52A8901D-337C-46AE-8F23-36BFC5256D0E","u":"","id":"be52A8901D"},
+{"s":"2027-07-26","e":"2027-07-30","n":"Spanish Open 2027","c":"Huesca, Spanien","o":"BE","m":"","a":["O19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=5F967539-FDFC-4B36-B2FC-7D5BDE957824","u":"","id":"be5F967539"},
+{"s":"2027-07-27","e":"2027-07-30","n":"Türkiye Junior International 2027","c":"İstanbul, Türkei","o":"BE","m":"","a":["U19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=4518C0A3-280E-4931-9095-95B545605BAB","u":"","id":"be4518C0A3"},
+{"s":"2027-08-06","e":"2027-08-08","n":"YONEX All England Junior Badminton Championships 2027","c":"Birmingham, England","o":"BE","m":"","a":["U19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=F6B9FBC9-7AC5-4674-B938-1E10DDEA6948","u":"","id":"beF6B9FBC9"},
+{"s":"2027-08-21","e":"2027-08-22","n":"3. B-RLT Mitte U13/U19","c":"","o":"GRM","m":"","a":["U13","U19"],"l":"","u":"","id":"t20270821GRMU13U19"},
+{"s":"2027-08-26","e":"2027-08-29","n":"RSL Lithuanian International 2027","c":"Kaunas, Litauen","o":"BE","m":"","a":["O19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=C9137725-6227-4C17-B80C-75ACD5AB3EAE","u":"","id":"beC9137725"},
+{"s":"2027-08-27","e":"2027-08-29","n":"Danish Junior Cup 2027","c":"Gentofte, Dänemark","o":"BE","m":"","a":["U19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=90171E06-7297-4330-A6DD-06B726C1248E","u":"","id":"be90171E06"},
+{"s":"2027-08-28","e":"2027-08-29","n":"3. B-RLT Mitte U15/U17","c":"","o":"GRM","m":"","a":["U15","U17"],"l":"","u":"","id":"t20270828GRMU15U17"},
+{"s":"2027-09-01","e":"2027-09-05","n":"Polish International 2027","c":"Krakow, Polen","o":"BE","m":"","a":["O19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=68BFA730-B427-4C61-A575-97DE55E30124","u":"","id":"be68BFA730"},
+{"s":"2027-09-03","e":"2027-09-05","n":"VICTOR U19 Irish Open 2027","c":"Dublin, Irland","o":"BE","m":"","a":["U19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=736032DE-F73F-4BAE-B52F-3B5AE482C969","u":"","id":"be736032DE"},
+{"s":"2027-09-09","e":"2027-09-12","n":"FZ Forza Swiss International 2027","c":"Geneva, Schweiz","o":"BE","m":"","a":["O19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=5ACBE618-65DB-431D-9F9C-01F4B7ECDFEA","u":"","id":"be5ACBE618"},
+{"s":"2027-09-10","e":"2027-09-12","n":"Polish U19 Open 2027 presented by VICTOR","c":"Strzelce Opolskie, Polen","o":"BE","m":"","a":["U19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=6363BD98-C1FB-4142-A8AA-679153511B51","u":"","id":"be6363BD98"},
+{"s":"2027-09-11","e":"2027-09-12","n":"6. A-RLT U15/U19","c":"Schwarzenbek","o":"DBV","m":"2027-08-10","a":["U15","U19"],"l":"","u":"","id":"t20270911DBVU15U19"},
+{"s":"2027-09-15","e":"2027-09-19","n":"YONEX Belgian International 2027","c":"Nieuwpoort, Belgien","o":"BE","m":"","a":["O19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=866EFC31-5003-40B4-AE9B-86877265ACA1","u":"","id":"be866EFC31"},
+{"s":"2027-09-18","e":"2027-09-19","n":"6. A-RLT U11/U13","c":"Berlin","o":"DBV","m":"2027-08-17","a":["U11","U13"],"l":"","u":"https://cloud.badminton.de/index.php/s/dnLAJqEy54bZzPS","id":"t20270918DBVU11U13"},
+{"s":"2027-09-24","e":"2027-09-26","n":"YONEX Belgian Junior 2027","c":"Herstal, Belgien","o":"BE","m":"","a":["U19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=200EBFF1-8556-4DFB-AA9C-973F896AB1B1","u":"","id":"be200EBFF1"},
+{"s":"2027-09-28","e":"2027-10-03","n":"Arctic Open 2027","c":"Vantaa, Finnland","o":"BE","m":"","a":["O19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=366DAB73-5A15-437C-9E86-5C688ABB1173","u":"","id":"be366DAB73"},
+{"s":"2027-09-30","e":"2027-10-03","n":"VICTOR Croatian International 2027","c":"Donja Stubica, Kroatien","o":"BE","m":"","a":["O19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=73C6B148-9EDA-4300-AC53-D453F09ADB33","u":"","id":"be73C6B148"},
+{"s":"2027-10-02","e":"2027-10-06","n":"2027 European U17 Team Championships","c":"Lasko, Slowenien","o":"BE","m":"","a":["U17"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=DE7EEBE6-9A62-477C-91C1-61549119D3BE","u":"","id":"beDE7EEBE6"},
+{"s":"2027-10-05","e":"2027-10-10","n":"French Open 2027","c":"Paris, Frankreich","o":"BE","m":"","a":["O19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=97DAF595-3902-4EA1-B420-B71EF8DB048B","u":"","id":"be97DAF595"},
+{"s":"2027-10-06","e":"2027-10-10","n":"2027 European U17 Championships","c":"Lasko, Slowenien","o":"BE","m":"","a":["U17"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=4B644EB3-2E28-469D-948F-83BEF473F868","u":"","id":"be4B644EB3"},
+{"s":"2027-10-06","e":"2027-10-10","n":"YONEX Dutch Open 2027","c":"'s-Hertogenbosch, Niederlande","o":"BE","m":"","a":["O19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=443FBE00-948A-4904-A9DC-081D1D9B0F20","u":"","id":"be443FBE00"},
+{"s":"2027-10-07","e":"2027-10-10","n":"YONEX Bulgarian International Championship 2027","c":"Sofia, Bulgarien","o":"BE","m":"","a":["O19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=189EFBA7-DE8C-47C9-8746-454A26637A76","u":"","id":"be189EFBA7"},
+{"s":"2027-10-09","e":"2027-10-10","n":"7. A-RLT U11/U13","c":"Gera","o":"DBV","m":"2027-09-07","a":["U11","U13"],"l":"","u":"https://cloud.badminton.de/index.php/s/dnLAJqEy54bZzPS","id":"t20271009DBVU11U13"},
+{"s":"2027-10-13","e":"2027-10-17","n":"NAVEK Türkiye International Challenge 2027","c":"Istanbul, Türkei","o":"BE","m":"","a":["O19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=C44C3FF1-4A04-428F-919F-B4D724AF8422","u":"","id":"beC44C3FF1"},
+{"s":"2027-10-13","e":"2027-10-17","n":"YONEX German Ruhr U17 International 2027","c":"Mülheim an der Ruhr, Deutschland","o":"BE","m":"","a":["U17"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=8430FD5B-6F35-4DF0-B44C-E45EC5726775","u":"","id":"be8430FD5B"},
+{"s":"2027-10-13","e":"2027-10-17","n":"YONEX German Ruhr U19 International 2027","c":"Mülheim an der Ruhr, Deutschland","o":"BE","m":"","a":["U19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=9BD4D2FE-E346-4156-B79F-EAE3F8D3E878","u":"","id":"be9BD4D2FE"},
+{"s":"2027-10-14","e":"2027-10-24","n":"VICTOR Denmark Open 2027","c":"Odense, Dänemark","o":"BE","m":"","a":["O19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=ADE9BD4B-1789-4ED1-A19B-E2BED3849644","u":"","id":"beADE9BD4B"},
+{"s":"2027-10-19","e":"2027-10-22","n":"Hellas International 2027","c":"Mykonos, Griechenland","o":"BE","m":"","a":["O19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=4D3EAF46-041A-4327-8B46-19A0A443CC0B","u":"","id":"be4D3EAF46"},
+{"s":"2027-10-21","e":"2027-10-23","n":"VICTOR Denmark Junior 2027","c":"Odense C, Dänemark","o":"BE","m":"","a":["U19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=C53F6A7D-34E7-4086-9577-82429D02C0C5","u":"","id":"beC53F6A7D"},
+{"s":"2027-10-21","e":"2027-10-24","n":"YONEX BYD Czech Open 2027","c":"Prague 6, Tschechien","o":"BE","m":"","a":["O19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=7DD9F71C-0BA5-4464-9A54-C247A3DEE700","u":"","id":"be7DD9F71C"},
+{"s":"2027-10-26","e":"2027-10-31","n":"HYLO Open 2027","c":"Saarbrucken, Deutschland","o":"BE","m":"","a":["O19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=89AE9DD2-ABC6-49E4-8FF2-99B075E55144","u":"","id":"be89AE9DD2"},
+{"s":"2027-10-29","e":"2027-10-31","n":"Li-Ning Slovenia Junior International 2027","c":"Slovenj Gradec, Slowenien","o":"BE","m":"","a":["U19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=E92DBE89-0E92-448D-9FDC-63A97C2E1618","u":"","id":"beE92DBE89"},
+{"s":"2027-10-30","e":"2027-10-31","n":"8. A-RLT U11/U13","c":"Alzey","o":"DBV","m":"2027-09-28","a":["U11","U13"],"l":"","u":"","id":"t20271030DBVU11U13"},
+{"s":"2027-11-03","e":"2027-11-06","n":"52nd VICTOR FZ Forza Hungarian International Championships 2027","c":"Budapest, Ungarn","o":"BE","m":"","a":["O19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=9FD6592B-BA49-4723-8638-EDAF14DB0584","u":"","id":"be9FD6592B"},
+{"s":"2027-11-05","e":"2027-11-07","n":"YONEX Polish International U19 2027","c":"Białystok, Polen","o":"BE","m":"","a":["U19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=9F3359CE-C786-4D64-9C65-0815B979F562","u":"","id":"be9F3359CE"},
+{"s":"2027-11-06","e":"2027-11-07","n":"Südwestdeutsche Meisterschaften U13-U19","c":"","o":"GRM","m":"","a":["U13","U15","U17","U19"],"l":"","u":"","id":"t20271106GRMU13U15U17U19"},
+{"s":"2027-11-11","e":"2027-11-14","n":"FZ Forza Norwegian International 2027","c":"Sandefjord, Norwegen","o":"BE","m":"","a":["O19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=DB2121F6-627A-4B64-9F19-E52E23708194","u":"","id":"beDB2121F6"},
+{"s":"2027-11-12","e":"2027-11-14","n":"Azerbaijan Junior 2027","c":"Baku, Aserbaidschan","o":"BE","m":"","a":["U19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=8A267255-3C56-4B24-935D-5350B0A476B4","u":"","id":"be8A267255"},
+{"s":"2027-11-12","e":"2027-11-14","n":"Spanish International U17 2027","c":"Blanca Dona, Ibiza-Illes Balears, Spanien","o":"BE","m":"","a":["U17"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=F4CA6DAB-1DA9-4D6F-9F71-1450705A1006","u":"","id":"beF4CA6DAB"},
+{"s":"2027-11-17","e":"2027-11-20","n":"AIG VICTOR Irish Open 2027","c":"Dublin, Irland","o":"BE","m":"","a":["O19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=0F569AC3-5DC9-4EED-A683-4E1A5DD0B699","u":"","id":"be0F569AC3"},
+{"s":"2027-11-17","e":"2027-11-21","n":"NAVEK Türkiye International Future Series 2027","c":"Ankara, Türkei","o":"BE","m":"","a":["O19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=FA7B28A8-130A-4CE6-AE0C-C1A0F3DDA56A","u":"","id":"beFA7B28A8"},
+{"s":"2027-11-19","e":"2027-11-21","n":"VICTOR Czech Junior International","c":"Benátky nad Jizerou, Tschechien","o":"BE","m":"","a":["U19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=7648F557-9AC4-44C7-8329-92CE5EA79124","u":"","id":"be7648F557"},
+{"s":"2027-11-25","e":"2027-11-28","n":"Scottish Open 2027","c":"Glasgow, Schottland","o":"BE","m":"","a":["O19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=50099A9E-48ED-4466-B83E-CE860659B449","u":"","id":"be50099A9E"},
+{"s":"2027-11-26","e":"2027-11-28","n":"Slovak Junior 2027","c":"Puchov, Slowakei","o":"BE","m":"","a":["U19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=B134F9DB-123A-47EB-BCA7-E5B3F9E58EC8","u":"","id":"beB134F9DB"},
+{"s":"2027-11-26","e":"2027-11-28","n":"VII U17 Portugal Open 2027","c":"Caldas da Rainha, Portugal","o":"BE","m":"","a":["U17"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=CCAB80D5-E827-4CEC-A9FF-3450EAF86B15","u":"","id":"beCCAB80D5"},
+{"s":"2027-12-02","e":"2027-12-05","n":"YONEX Welsh International Open 2027","c":"Cardiff, Wales","o":"BE","m":"","a":["O19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=55004AA7-DD20-44C8-8133-134B8BCCF209","u":"","id":"be55004AA7"},
+{"s":"2027-12-03","e":"2027-12-05","n":"XIX Portugal Junior International 2027","c":"Caldas da Rainha, Portugal","o":"BE","m":"","a":["U19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=3B714ECD-66FA-42E7-8A4C-83A301D0C6C0","u":"","id":"be3B714ECD"},
+{"s":"2027-12-08","e":"2027-12-11","n":"Li-Ning Slovenia Future Series 2027","c":"Brezice, Slowenien","o":"BE","m":"","a":["O19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=530D5E39-2B37-4254-9241-7BA9C1E824BA","u":"","id":"be530D5E39"},
+{"s":"2027-12-09","e":"2027-12-11","n":"Estonian Junior 2027","c":"Tartu, Estland","o":"BE","m":"","a":["U19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=5325F6D3-7092-4C2F-98DF-A7E85A671598","u":"","id":"be5325F6D3"},
+{"s":"2027-12-10","e":"2027-12-12","n":"\"Alexander the Great\" Hellas International U17 2027","c":"Thessaloniki, Griechenland","o":"BE","m":"","a":["U17"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=D7D43EDD-AAFB-4DC9-A56F-46A1DAC443E9","u":"","id":"beD7D43EDD"},
+{"s":"2027-12-15","e":"2027-12-19","n":"2027 European Men's & Women's Team Championships","c":"Baku, Aserbaidschan","o":"BE","m":"","a":["O19"],"l":"https://badmintoneurope.com/web/corporate/tournament?tournament_code=DD8769E7-70B1-444D-9D18-2DFFC0D4F399","u":"","id":"beDD8769E7"}], A=[{"n":"Erlenstein, Aylin","g":"w","y":2018,"k":"LK","c":"BSC Märkisch Nord"},
+{"n":"Haselried, Levi","g":"m","y":2018,"k":"LK","c":"Federball Oststern"},
+{"n":"Ottersand, Nele","g":"w","y":2017,"k":"SK","c":"BC Spreebogen"},
+{"n":"Reiherfeld, Silas","g":"m","y":2017,"k":"LK","c":"BC Spreebogen"},
+{"n":"Zaunkamp, Jonna","g":"w","y":2017,"k":"SK","c":"TSV Kiefernheide"},
+{"n":"Birkengrund, Jaron","g":"m","y":2018,"k":"LK","c":"Federball Oststern"},
+{"n":"Tannenlicht, Zoe","g":"w","y":2017,"k":"LK","c":"TSV Kiefernheide"},
+{"n":"Wacholt, Hannes","g":"m","y":2015,"k":"SK","c":"BC Spreebogen"},
+{"n":"Seerosen, Tilda","g":"w","y":2015,"k":"LK","c":"BSC Märkisch Nord"},
+{"n":"Schilfgang, Gustav","g":"m","y":2016,"k":"LK","c":"TSV Kiefernheide"},
+{"n":"Quittenau, Kaja","g":"w","y":2016,"k":"LK","c":"TSV Kiefernheide"},
+{"n":"Immenhof, Ivo","g":"m","y":2016,"k":"LK","c":"SV Havelwind"},
+{"n":"Luchsberg, Enna","g":"w","y":2015,"k":"LK","c":"TSV Kiefernheide"},
+{"n":"Rotbuch, Bela","g":"m","y":2016,"k":"LK","c":"BC Spreebogen"},
+{"n":"Mohnacker, Malin","g":"w","y":2015,"k":"SK","c":"BC Spreebogen"},
+{"n":"Brombeck, Veit","g":"m","y":2015,"k":"LK","c":"TSV Kiefernheide"},
+{"n":"Heideloh, Greta","g":"w","y":2016,"k":"SK","c":"SV Havelwind"},
+{"n":"Farnthal, Quentin","g":"m","y":2013,"k":"LK","c":"Federball Oststern"},
+{"n":"Spatzeck, Dilara","g":"w","y":2014,"k":"LK","c":"SV Havelwind"},
+{"n":"Ulmenhof, Kian","g":"m","y":2013,"k":"SK","c":"BC Spreebogen"},
+{"n":"Weidenried, Mila","g":"w","y":2013,"k":"SK","c":"TSV Kiefernheide"},
+{"n":"Sturmvogt, Umut","g":"m","y":2013,"k":"LK","c":"Federball Oststern"},
+{"n":"Moorwiese, Frida","g":"w","y":2014,"k":"LK","c":"Federball Oststern"},
+{"n":"Dornwald, Wim","g":"m","y":2013,"k":"SK","c":"Federball Oststern"},
+{"n":"Kieferndorf, Paula","g":"w","y":2014,"k":"SK","c":"TSV Kiefernheide"},
+{"n":"Federspiel, Darius","g":"m","y":2014,"k":"SK","c":"Federball Oststern"},
+{"n":"Ginsterberg, Carla","g":"w","y":2013,"k":"LK","c":"Federball Oststern"},
+{"n":"Pappelhain, Pepe","g":"m","y":2013,"k":"SK","c":"TSV Kiefernheide"},
+{"n":"Nebelhorn, Selma","g":"w","y":2011,"k":"LK","c":"Federball Oststern"},
+{"n":"Ahornbach, Nils","g":"m","y":2012,"k":"NK2","c":"BC Spreebogen"},
+{"n":"Lindquell, Bente","g":"w","y":2012,"k":"LK","c":"TSV Kiefernheide"},
+{"n":"Kranichsee, Anton","g":"m","y":2012,"k":"NK2","c":"Federball Oststern"},
+{"n":"Erlenstein, Hedda","g":"w","y":2012,"k":"NK2","c":"TSV Kiefernheide"},
+{"n":"Haselried, Ruben","g":"m","y":2011,"k":"LK","c":"Federball Oststern"},
+{"n":"Ottersand, Oda","g":"w","y":2012,"k":"NK2","c":"TSV Kiefernheide"},
+{"n":"Reiherfeld, Till","g":"m","y":2012,"k":"NK2","c":"BSC Märkisch Nord"},
+{"n":"Zaunkamp, Alva","g":"w","y":2012,"k":"NK2","c":"TSV Kiefernheide"},
+{"n":"Birkengrund, Oskar","g":"m","y":2010,"k":"SK","c":"TSV Kiefernheide"},
+{"n":"Tannenlicht, Ronja","g":"w","y":2009,"k":"SK","c":"TSV Kiefernheide"},
+{"n":"Wacholt, Emil","g":"m","y":2010,"k":"LK","c":"BSC Märkisch Nord"},
+{"n":"Seerosen, Yara","g":"w","y":2009,"k":"LK","c":"TSV Kiefernheide"},
+{"n":"Schilfgang, Corvin","g":"m","y":2010,"k":"NK2","c":"BC Spreebogen"},
+{"n":"Quittenau, Leni","g":"w","y":2010,"k":"LK","c":"BSC Märkisch Nord"},
+{"n":"Immenhof, Yannis","g":"m","y":2010,"k":"NK2","c":"BSC Märkisch Nord"},
+{"n":"Luchsberg, Ida","g":"w","y":2008,"k":"LK","c":"SV Havelwind"},
+{"n":"Rotbuch, Matti","g":"m","y":2007,"k":"SK","c":"BSC Märkisch Nord"},
+{"n":"Mohnacker, Wiebke","g":"w","y":2007,"k":"LK","c":"SV Havelwind"}];
+const AK=['U11','U13','U15','U17','U19','O19'],YEAR=2027,PN=['offen','1','2','3','4','5'];
+const PT=['offen','sehr interessant','interessant','möglich für einzelne','uninteressant','ausgeblendet'];
+const ON={DBV:'DBV',GRN:'Gruppe Nord',GRW:'Gruppe West',GRM:'Gruppe Mitte',GRSO:'Gruppe Süd-Ost',BE:'Badminton Europe'};
+const MO=['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
+const $=i=>document.getElementById(i),dt=s=>{const[y,m,d]=s.split('-');return new Date(y,m-1,d)},f2=s=>s.slice(8)+'.'+s.slice(5,7)+'.';
+const e=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const akOf=y=>{const a=YEAR-y;return a<11?'U11':a<13?'U13':a<15?'U15':a<17?'U17':a<19?'U19':'O19'};
+A.forEach((a,i)=>{a.id='a'+i;a.ak=akOf(a.y);const n=akOf(a.y-1);a.up=n!=a.ak&&AK.includes(n)?n:''});
+const preset=()=>{const p={};T.forEach(t=>{
+  if(t.o=='BE'&&t.a=='O19')p[t.id]=5;
+  else if(/Deutsche Meisterschaften/.test(t.n)&&t.o=='DBV')p[t.id]=1;
+  else if(t.o=='GRN')p[t.id]=2;
+  else if(['GRW','GRM','GRSO'].includes(t.o))p[t.id]=4;
+  else if(/^1\. A-RLT|1\. DBV A-RLT|^2\. A-RLT U15/.test(t.n))p[t.id]=1;
+  else if(/^2\. A-RLT U11/.test(t.n))p[t.id]=2;
+  else if(/German Junior/.test(t.n))p[t.id]=3;});return p};
+const fresh=()=>({p:preset(),v:{},ak:[],pf:[0,1,2,3,4],v5:true,o19:true,sort:'t',q:'',orgs:[],up:true,r:{},tx:{},who:'',tab:'T'});
+const KEY='turnierplanung-prototyp-1';
+let S=fresh(),open=null,spo=null,last=null,timer;
+const eff=(t,k)=>S.v[t.id+k]??S.p[t.id]??0;
+const rel=t=>S.ak.length?t.a.filter(k=>S.ak.includes(k)):t.a;
+const kader=(ks)=>A.filter(a=>ks.includes(a.ak));
+// Nur Athleten im letzten Jahr ihrer AK zählen für die nächsthöhere
+const younger=ks=>A.filter(a=>a.up&&!ks.includes(a.ak)&&ks.includes(a.up));
+const picked=t=>S.r[t.id]||[];
+const busy=(a,t)=>T.filter(u=>u!=t&&u.s<=t.e&&u.e>=t.s&&picked(u).includes(a.id));
+const today=new Date();today.setHours(0,0,0,0);
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
+const clash=t=>T.filter(u=>u!=t&&u.s<=t.e&&u.e>=t.s&&rel(t).some(k=>u.a.includes(k)&&[1,2].includes(eff(t,k))&&[1,2].includes(eff(u,k))));
+const dl=t=>{if(!t.m)return'Meldeschluss offen';const n=Math.round((dt(t.m)-today)/864e5);
+  const s='Meldeschluss '+f2(t.m)+(t.m.slice(0,4)!=YEAR?t.m.slice(0,4):'');
+  if(n<0)return s+' (vorbei)';return n<=21?`<span class="warn">${s}, ${n==0?'heute':n==1?'morgen':'noch '+n+' Tage'}</span>`:s};
+const prio=(cur,key,lab)=>`<div class="pr" role="group" aria-label="${e(lab)}">${[1,2,3,4,5].map(i=>`<button class="p${i}" data-set="${key}" data-v="${i}" aria-pressed="${cur==i}" aria-label="Priorität ${i}, ${PT[i]}" title="${PT[i]}">${i}</button>`).join('')}</div>`;
+const match=t=>rel(t).length&&(!S.orgs.length||S.orgs.includes(t.o))&&(t.n+' '+t.c).toLowerCase().includes(S.q.trim().toLowerCase());
+const shown=t=>match(t)&&rel(t).some(k=>S.pf.includes(eff(t,k)));
+const WD=['Sonntag','Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag'];
+const lang=d=>WD[d.getDay()]+', '+String(d.getDate()).padStart(2,'0')+'.'+String(d.getMonth()+1).padStart(2,'0')+'.'+d.getFullYear();
+function invite(t){
+  let r='Bitte sagt möglichst bald hier in Spond zu oder ab.';
+  if(t.m){const x=dt(t.m);x.setDate(x.getDate()-7);r=`Bitte sagt ${x>today?'bis '+lang(x):'so schnell wie möglich'} hier in Spond zu oder ab. Meldeschluss ist am ${lang(dt(t.m))}.`}
+  return `Hallo zusammen,
+
+wir planen die Teilnahme am Turnier „${t.n}“ und möchten euch dazu einladen.
+
+Termin: ${lang(dt(t.s))}${t.s!=t.e?' bis '+lang(dt(t.e)):''}
+Ort: ${t.c||'steht noch nicht fest'}
+Altersklassen: ${t.a.join(', ')}
+${t.u?'Ausschreibung: '+t.u+'\n':''}${t.l?'Turnierseite: '+t.l+'\n':''}
+${r}
+
+Treffpunkt, Unterkunft und Eigenanteil teilen wir euch noch mit.
+
+Viele Grüße
+Euer Trainerteam`}
+const names=t=>picked(t).map(i=>A.find(a=>a.id==i)).filter(Boolean);
+function extra(t,seen){
+  const X=names(t).filter(a=>!seen.includes(a)),R=A.filter(a=>!seen.includes(a)&&!X.includes(a));
+  return `<div class="ak"><b>Ausnahmen${X.length?': '+X.length:''}</b>${R.length?`<select class="fld" id="x${t.id}" data-add="${t.id}" aria-label="Weiteren Athleten vormerken"><option value="">Athlet hinzufügen</option>${AK.map(k=>{const G=R.filter(a=>a.ak==k);return G.length?`<optgroup label="${k}">${G.map(a=>`<option value="${a.id}">${e(a.n)}, ${a.y}</option>`).join('')}</optgroup>`:''}).join('')}</select>`:''}${X.length?`<ul>${X.map(a=>li(a,t)).join('')}</ul>`:''}</div>`}
+function spond(t){
+  if(spo!=t.id)return `<button class="chip sp" data-sp="${t.id}">Einladungstext für Spond</button>`;
+  const N=names(t);
+  return `<div class="sp"><b>Einladungstext für Spond</b><textarea id="tx${t.id}" data-tx="${t.id}" aria-label="Einladungstext">${e(S.tx[t.id]??invite(t))}</textarea><div class="row"><button class="chip" data-cp="tx">Text kopieren</button>${N.length?`<button class="chip" data-cp="nm" data-t="${t.id}">${N.length} Namen kopieren</button>`:''}<button class="chip" data-new="${t.id}">Neu erzeugen</button><button class="chip" data-sp="">Schließen</button></div><p>${N.length?'Einladen: '+N.map(a=>e(a.n)).join('; ')+'. Die Namen stehen nicht im Text.':'Noch niemand vorgemerkt.'}</p></div>`}
+function plan(){
+  const P=A.find(a=>a.id==S.who),L=P?T.filter(t=>picked(t).includes(P.id)):T.filter(t=>rel(t).some(k=>[1,2].includes(eff(t,k))));
+  $('sum').textContent='Vorschau des Blatts, das Athleten und Eltern bekämen. In der App ließe es sich als PDF speichern oder per E-Mail senden.';
+  return `<select class="fld" id="who" aria-label="Plan für"><option value="">Allgemeiner Plan ohne Namen</option>${A.map(a=>`<option value="${a.id}"${S.who==a.id?' selected':''}>${e(a.n)}, ${a.ak} (${T.filter(t=>picked(t).includes(a.id)).length})</option>`).join('')}</select>
+<div class="sheet"><h2>Turnierplan 2027</h2><p>${P?`Für ${e(P.n.split(', ').reverse().join(' '))}, ${P.ak}`:S.ak.length?'Altersklassen '+AK.filter(k=>S.ak.includes(k)).join(', '):'Alle Altersklassen'} · Stand ${lang(today).split(', ')[1]}</p>
+${L.map(t=>`<div class="pl"><b>${f2(t.s)}${t.s!=t.e?'–'+f2(t.e):''}</b><b>${e(t.n)}</b><span>${e(t.c||'Ort offen')}${P?'':' · '+rel(t).filter(k=>[1,2].includes(eff(t,k))).join(', ')}${t.m?' · Meldeschluss '+f2(t.m)+t.m.slice(0,4):''}</span></div>`).join('')||`<div class="pl"><b></b><b>${P?'Noch für kein Turnier vorgemerkt.':'Noch kein Turnier mit Prio 1 oder 2.'}</b></div>`}
+<p style="margin:16px 0 0">Vorläufige Planung, Änderungen möglich. Verbindlich ist die Einladung in Spond.</p></div>`}
+function card(t){
+  const ks=rel(t),K=kader(ks),Y=S.up?younger(ks):[],c=clash(t),dev=t.a.filter(k=>S.v[t.id+k]!=null);
+  const o=open==t.id;
+  return `<article class="t" id="${t.id}"><div class="d">${t.s==t.e?f2(t.s):t.s.slice(5,7)==t.e.slice(5,7)?t.s.slice(8)+'.–'+f2(t.e):f2(t.s)+'–'+f2(t.e)}</div>
+<div><h3>${e(t.n)}</h3><div class="s">${e(t.c||'Ort offen')} · ${ON[t.o]} · ${t.a.join(', ')}</div><div class="s">${dl(t)}${dev.length?' · abweichend: '+dev.map(k=>k+' Prio '+S.v[t.id+k]).join(', '):''}</div>${picked(t).length?`<div class="s pk">${picked(t).length} vorgemerkt</div>`:''}
+${c.length?`<div class="s warn">Gleiches Wochenende: ${c.map(u=>e(u.n)).join('; ')}</div>`:''}</div>
+<button class="k" data-open="${t.id}" aria-expanded="${o}"><span class="n">${K.length}</span>${Y.length?` +${Y.length}`:''}<small>${o?'schließen':'vormerken'}</small></button>
+${prio(S.p[t.id],t.id,'Priorität für '+t.n)}
+${o?`<div class="x">${ks.map(k=>{const L=kader([k]);return`<div class="ak"><b>${k}: ${L.length} Athleten (${L.filter(a=>a.g=='w').length} w, ${L.filter(a=>a.g=='m').length} m)</b>${t.a.length>1?`<select class="fld" id="v${t.id}${k}" data-dev="${t.id+k}" aria-label="Priorität nur für ${k}"><option value="">Prio wie Turnier</option>${[1,2,3,4,5].map(i=>`<option value="${i}"${S.v[t.id+k]==i?' selected':''}>nur ${k}: Prio ${i}</option>`).join('')}</select>`:''}<ul>${L.map(a=>li(a,t)).join('')}</ul></div>`}).join('')}
+${Y.length?`<div class="ak"><b>Im letzten Jahr ihrer AK, können höher spielen: ${Y.length}</b><ul>${Y.map(a=>li(a,t)).join('')}</ul></div>`:''}
+${extra(t,[...K,...Y])}
+<p>${t.l?`<a href="${e(t.l)}" target="_blank" rel="noopener">${t.o=='BE'?'Turnierseite':'turnier.de'}</a>`:'Noch kein Link zur Turnierseite'}${t.u?` · <a href="${e(t.u)}" target="_blank" rel="noopener">Ausschreibung</a>`:''}</p>${spond(t)}</div>`:''}</article>`}
+const li=(a,t)=>{const on=picked(t).includes(a.id),b=on?busy(a,t):[];return`<li><label><input type="checkbox" id="r${t.id}${a.id}" data-pick="${t.id}" data-a="${a.id}"${on?' checked':''}><span><b>${e(a.n)}</b> ${a.ak}, ${a.y}, ${a.k}, ${e(a.c)}${b.length?`<em class="warn"> Auch vorgemerkt: ${b.map(u=>e(u.n)).join('; ')}</em>`:''}</span></label></li>`};
+function render(){
+  const fo=document.activeElement?.dataset,fk=fo&&(fo.set?`[data-set="${fo.set}"][data-v="${fo.v}"]`:fo.open?`[data-open="${fo.open}"]`:fo.ak?`[data-ak="${fo.ak}"]`:fo.org?`[data-org="${fo.org}"]`:fo.pf?`[data-pf="${fo.pf}"]`:fo.pick?`[data-pick="${fo.pick}"][data-a="${fo.a}"]`:fo.dev?`[data-dev="${fo.dev}"]`:'');
+  $('aks').innerHTML='<b>Altersklasse</b>'+`<button class="chip" data-ak="*" aria-pressed="${!S.ak.length}">Alle</button>`+AK.map(k=>`<button class="chip" data-ak="${k}" aria-pressed="${S.ak.includes(k)}">${k} <small>${kader([k]).length} im Kader</small></button>`).join('');
+  $('orgs').innerHTML='<b>Veranstalter (mehrere möglich)</b>'+`<button class="chip" id="oall" aria-pressed="${!S.orgs.length}">Alle</button>`+Object.keys(ON).map(o=>`<label class="chip ock"><input type="checkbox" id="o${o}" data-org="${o}"${S.orgs.includes(o)?' checked':''}>${ON[o]} <small>${T.filter(t=>t.o==o&&rel(t).length).length}</small></label>`).join('');
+  const M=T.filter(match);
+  $('prs').innerHTML='<b>Priorität</b>'+PN.map((n,i)=>`<button class="chip" data-pf="${i}" aria-pressed="${S.pf.includes(i)}">${i==5?'5 Ausgeblendet':i?'Prio '+n:'Offen'} <small>${M.filter(t=>rel(t).some(k=>eff(t,k)==i)).length}</small></button>`).join('');
+  $('q').value!=S.q&&($('q').value=S.q);$('sort').value=S.sort;$('yng').checked=S.up;
+  $('tabT').setAttribute('aria-pressed',S.tab=='T');$('tabA').setAttribute('aria-pressed',S.tab=='A');$('tabP').setAttribute('aria-pressed',S.tab=='P');
+  const V=T.filter(shown),d0=dt(YEAR+'-01-01'),st={};
+  $('yr').innerHTML=MO.map((m,i)=>`<span style="left:${(new Date(YEAR,i,1)-d0)/864e5/3.65}%">${m.slice(0,innerWidth<600?1:3)}</span>`).join('')+T.filter(t=>S.pf.includes(5)||!rel(t).length||rel(t).some(k=>eff(t,k)!=5)).map(t=>{const w=Math.floor((dt(t.e)-d0)/6048e5);st[w]=(st[w]??-1)+1;const ps=rel(t).map(k=>eff(t,k)).filter(Boolean);return`<button tabindex="-1" class="p${ps.length?Math.min(...ps):0} ${V.includes(t)?'':'off'}" data-go="${t.id}" title="${e(t.n)}" style="left:${w/53*100}%;bottom:${4+st[w]*21}px"></button>`}).join('');
+  $('yr').style.height=30+21*(Math.max(3,...Object.values(st))+1)+'px';
+  if(S.tab=='T'){
+    $('sum').textContent=`${V.length} von ${T.length} Turnieren`;
+    const ks=t=>kader(rel(t)).length;
+    if(S.sort=='m')V.sort((a,b)=>(a.m||'9')<(b.m||'9')?-1:1);if(S.sort=='k')V.sort((a,b)=>ks(b)-ks(a));
+    let h='',mo='';V.forEach(t=>{const m=t.s.slice(5,7);if(S.sort=='t'&&m!=mo){mo=m;h+=`<h2>${MO[m-1]}</h2>`}h+=card(t)});
+    $('list').innerHTML=h||'<p>Kein Turnier passt zu dieser Auswahl.</p>';
+  }else if(S.tab=='P')$('list').innerHTML=plan();
+  else{
+    const L=A.filter(a=>!S.ak.length||S.ak.includes(a.ak)).map(a=>({a,l:T.filter(t=>t.a.includes(a.ak)&&[1,2].includes(eff(t,a.ak))),v:T.filter(t=>picked(t).includes(a.id))})).sort((x,y)=>x.v.length-y.v.length||x.l.length-y.l.length||AK.indexOf(x.a.ak)-AK.indexOf(y.a.ak));
+    const z=L.filter(x=>!x.l.length).length;
+    $('sum').textContent=`${L.length} Kaderathleten, ${L.filter(x=>!x.v.length).length} noch für kein Turnier vorgemerkt. Farbfelder: passende Turniere mit Prio 1 oder 2.`+(z?` Ohne passendes Turnier: ${z}.`:'')+' Suche, Veranstalter und Prioritätsfilter wirken hier nicht.';
+    $('list').innerHTML=L.map(({a,l,v})=>`<div class="a"><div>${e(a.n)}<small>${a.ak}, ${a.y}, ${a.k}, ${e(a.c)}${a.up?`<br>letztes Jahr ${a.ak}, kann ${a.up} spielen`:''}</small></div><div><div class="bar">${l.map(t=>`<i class="p${eff(t,a.ak)}" title="${e(f2(t.s)+' '+t.n)}"></i>`).join('')}<b class="${l.length?'':'warn'}">${l.length||'kein passendes Turnier'}</b></div><small>${v.length?'Vorgemerkt: '+v.map(t=>e(f2(t.s)+' '+t.n)).join('; '):'Noch nicht vorgemerkt'}</small></div></div>`).join('');
+  }
+  if(fk)document.querySelector(fk)?.focus({preventScroll:true});
+  save();
+}
+const say=m=>{toast(m);$('undo').hidden=true};
+const toast=m=>{$('toast').hidden=$('undo').hidden=false;$('toast').firstChild.textContent=m;clearTimeout(timer);timer=setTimeout(()=>$('toast').hidden=true,7000)};
+const keep=()=>last=JSON.stringify(S);
+addEventListener('click',ev=>{
+  const b=ev.target.closest('button');if(!b)return;const d=b.dataset;
+  if(d.ak){S.ak=d.ak=='*'?[]:S.ak.includes(d.ak)?S.ak.filter(k=>k!=d.ak):[...S.ak,d.ak]}
+  else if(d.pf){const i=+d.pf;S.pf=S.pf.includes(i)?S.pf.filter(x=>x!=i):[...S.pf,i]}
+  else if(d.set){keep();const t=T.find(t=>t.id==d.set),v=+d.v;if(S.p[t.id]==v)delete S.p[t.id];else S.p[t.id]=v;
+    toast(t.n+': '+(S.p[t.id]?'Prio '+v:'offen')+(shown(t)?'':', jetzt ausgeblendet'))}
+  else if('sp' in d)spo=d.sp||null;
+  else if(d.new){keep();delete S.tx[d.new];toast('Text neu erzeugt')}
+  else if(d.cp){const x=document.querySelector('.sp textarea'),v=d.cp=='tx'?x.value:names(T.find(t=>t.id==d.t)).map(a=>a.n).join('\n');
+    navigator.clipboard?.writeText(v).then(()=>say('Kopiert')).catch(()=>{x.select();say('Kopieren nicht möglich, bitte markierten Text von Hand kopieren')});return}
+  else if(d.open)open=open==d.open?null:d.open;
+  else if(d.tab)S.tab=d.tab;
+  else if(b.id=='oall')S.orgs=[];
+  else if(d.go){const t=T.find(t=>t.id==d.go);S.tab='T';if(!shown(t)){S.pf=[0,1,2,3,4,5];if(!match(t)){S.ak=[];S.orgs=[];S.q=''}}open=t.id;render();$(t.id).scrollIntoView({block:'start'});return}
+  else if(b.id=='undo'){if(last){S=JSON.parse(last);last=null}$('toast').hidden=true}
+  else if(b.id=='reset'){keep();S=fresh();toast('Beispielwerte wiederhergestellt')}
+  else return;
+  render()});
+addEventListener('change',ev=>{const x=ev.target;if(x.dataset.add){if(!x.value)return;const t=x.dataset.add;S.r={...S.r,[t]:[...(S.r[t]||[]),x.value]}}
+  else if(x.id=='who')S.who=x.value;
+  else if(x.dataset.pick){const t=x.dataset.pick,l=S.r[t]||[];S.r={...S.r,[t]:x.checked?[...l,x.dataset.a]:l.filter(i=>i!=x.dataset.a)}}
+  else if(x.dataset.dev){keep();if(x.value)S.v[x.dataset.dev]=+x.value;else delete S.v[x.dataset.dev];toast('Abweichung gespeichert')}
+  else if(x.dataset.org)S.orgs=x.checked?[...S.orgs,x.dataset.org]:S.orgs.filter(o=>o!=x.dataset.org);else if(x.id=='sort')S.sort=x.value;else if(x.id=='yng')S.up=x.checked;else return;render()});
+addEventListener('input',ev=>{const k=ev.target.dataset?.tx;if(k){S.tx[k]=ev.target.value;save()}});
+$('q').addEventListener('input',()=>{S.q=$('q').value;render()});
+const start=d=>{try{const s=d?.S||JSON.parse(localStorage.getItem(KEY));if(s?.p){if(!s.v5)s.pf=[...new Set([...(s.pf||[]),4])];if(s.org)s.orgs=[s.org];delete s.org;s.ak=(s.ak||[]).filter(k=>AK.includes(k));if(!s.o19){const d=preset();T.forEach(t=>{if(t.a=='O19'&&d[t.id]&&s.p[t.id]==null)s.p[t.id]=d[t.id]})}S={...S,...s,v5:true,o19:true}}}catch{}render()};
+const hot=window.claude?.hot;hot?.snapshot?.(()=>({S}));
+hot?.ready?hot.ready(start):start(hot?.data??{});
+}
+</script></body></html>
