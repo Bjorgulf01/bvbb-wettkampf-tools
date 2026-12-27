@@ -61,10 +61,11 @@ final class CalendarMatcher
             }
         }
 
-        // Turniere, zu denen eine weggelassene doppelte Zeile genau passt: nicht als verschoben behandeln.
+        // Turniere, zu denen eine schon erledigte Zeile (doppelt oder über die Kennung vergeben) genau passt:
+        // nicht als verschoben behandeln.
         $held = [];
         foreach ($rows as $i => $row) {
-            if (($results[$i][0] ?? '') === 'duplicate_in_file') {
+            if (isset($results[$i])) {
                 $held += array_flip(self::byKey($source, $row, $free, true));
             }
         }

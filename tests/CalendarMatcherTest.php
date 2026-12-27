@@ -109,6 +109,8 @@ return [
         $renamed = $event(6, 'dbv', ['title' => 'Alter Name', 'external_id' => 'A']);
         assertSame(['match 6', 'suspect 5', 'duplicate_in_file'],
             $match('dbv', [$row(['external_id' => 'A']), $summer, $spring], [$event(5, 'dbv'), $renamed]));
+        assertSame(['match 6', 'suspect 5'], $match('dbv', [$row(['external_id' => 'A']), $summer], [$event(5, 'dbv'), $renamed]),
+            'ebenso, wenn die passende Zeile über die Kennung zu 6 gehört');
     },
     'zwei Zeilen treffen nie dasselbe gespeicherte Turnier' => function () use ($row, $event, $match): void {
         $stored = $event(5, 'dbv', ['external_id' => 'A']);
