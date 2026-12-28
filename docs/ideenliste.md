@@ -20,12 +20,12 @@ Stand: offen · in Prüfung · eingeplant (mit Verweis auf Plan oder Etappe) · 
 | Kaderjahr und Nominierungsrunde | Kader | offen, Favorit, nach Etappe 2 | hier |
 | Kaderakte mit Pflichten-Checkliste | Kader | offen, Favorit, nach Etappe 2 | hier |
 | Saisonplanung je Athlet | Kader | offen, Favorit, nach Etappe 2 | hier |
-| Turnierplanung mit Import aus dem DBV-Turnierkalender | Kader, Schnittstelle | Umsetzungsplan vom 27.12.2026 freigegeben, in Umsetzung | hier, `claude/umsetzungsplan-turnierplanung.md` |
+| Turnierplanung mit Import aus dem DBV-Turnierkalender | Kader, Schnittstelle | umgesetzt mit Version 1.7.0, abgenommen am 28.12.2026 | hier, `claude/umsetzungsplan-turnierplanung.md` |
 | Trainingsplanung mit Hallen | Kader | offen, nach Etappe 2 | hier |
 | Import aus Spond (Turniere, Lehrgänge, Anmeldungen) | Schnittstelle | offen, nach Etappe 2 | hier |
 | Abgleich Kaderliste mit nuLiga-Spielerkader | Schnittstelle | offen, nach Task 9b | hier, `beispieldaten/README.md` |
 | Spieler-ID aus nuLiga | Schnittstelle | teilweise eingeplant (Feld von Hand in Etappe 2) | hier, `claude/design-turnierabrechnung-etappe-2.md` 8.14 |
-| Schulbefreiungen automatisch | Kader | offen, niedrige Priorität | hier |
+| Schulbefreiungen automatisch | Kader | eingeplant, Entwurf und Plan vom 28.12.2026 | `superpowers/specs/2026-12-28-schulbefreiungen-design.md` |
 | Bereiche für Verwaltung und Trainer/Athleten trennen (Kacheln nach Freigabe) | Oberfläche | offen, später | hier |
 
 Reihenfolge laut Torsten (26.11.2026): Alle Kader-Ideen kommen erst nach der Turnierabrechnung (Etappe 2). Die Oberfläche wird neu geordnet, wenn es mehr Funktionen gibt. **Geändert am 27.12.2026 (Torsten):** Stufe 2c der Turnierabrechnung ist zurückgestellt, die Turnierplanung kommt davor.
@@ -348,13 +348,13 @@ Die Kaderpflege entscheidet je Fall, ob sie den Wert in die App übernimmt oder 
 
 ### Schulbefreiungen automatisch
 
-**Stand:** offen, niedrige Priorität · aufgenommen 26.11.2026
+**Stand:** eingeplant · aufgenommen 26.11.2026 · geändert 28.12.2026 (Torsten: passt zur Turnierplanung, daraus statt aus Spond) · Entwurf `superpowers/specs/2026-12-28-schulbefreiungen-design.md`, Plan `superpowers/plans/2026-12-28-schulbefreiungen.md`
 
 **Worum es geht:** Aus den Terminen von Turnieren und Lehrgängen und den vorhandenen Spalten „Schule/Klasse/Lehrer“ und „Kontakt Schulbefreiungen“ erzeugt die App je Athlet ein Befreiungsschreiben als PDF (Name, Termin, Grund, Unterschrift des Verbands). Optional als Sammel-PDF je Veranstaltung.
 
 **Warum:** Spart wiederkehrende Handarbeit, sobald Veranstaltungen und Teilnehmer in der App sind.
 
-**Nächster Schritt:** Hängt an Etappe 2 und am Import aus Spond. Vorlage des heutigen Schreibens besorgen.
+**Nächster Schritt:** Plan freigeben. Vorlage des heutigen Schreibens besorgen (hält die Umsetzung nicht auf).
 
 ### Weitere Ideen aus der Recherche (nicht ausgewählt, zur Erinnerung)
 
