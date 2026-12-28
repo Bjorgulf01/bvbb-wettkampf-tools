@@ -16,9 +16,10 @@ Geplant und spezifiziert wird im Claude-Projekt „BVBB-Wettkampf-Tools“, geba
 | `superpowers/plans/2026-11-24-kaderliste-anpassungen.md` | `claude/umsetzungsplan-kaderliste-anpassungen.md` |
 | `superpowers/specs/2026-11-26-vereinsimport-design.md` | `beispieldaten/README.md`, Abschnitt `nuliga/vereine-stammdaten-2026-11-26.csv` („Besonderheiten für den Import“, „Geklärt am 26.11.2026“), dazu „Festlegungen“ aus dem Plan |
 | `superpowers/plans/2026-11-26-vereinsimport.md` | `claude/umsetzungsplan-9b-vereinsimport.md` |
-| `superpowers/specs/2026-11-29-turnierabrechnung-design.md` | `claude/design-turnierabrechnung-etappe-2.md` (freigegeben am 29.11.2026, Fassung vom 02.12.2026) |
+| `superpowers/specs/2026-11-29-turnierabrechnung-design.md` | `claude/design-turnierabrechnung-etappe-2.md` (freigegeben am 29.11.2026, Fassung vom 02.12.2026; Abschnitt 8.15 vom 28.12.2026 nur im Repository, im Planungsprojekt nachziehen) |
 | `superpowers/plans/2026-11-29-turnierabrechnung-2a.md` | `claude/umsetzungsplan-turnierabrechnung-2a.md` |
 | `superpowers/plans/2026-12-02-turnierabrechnung-2b.md` | `claude/umsetzungsplan-turnierabrechnung-2b.md` |
+| `superpowers/plans/2026-12-28-turnierabrechnung-2c.md` | keines: entstanden im Repository, nicht im Planungsprojekt |
 | `superpowers/plans/2026-12-27-turnierplanung.md` | `umsetzungsplan-turnierplanung.md` (beim Ablegen mit dem Projektinhaber angepasst, Liste am Ende des Plans) |
 | `turnierliste-format.md` | `claude/turnierliste-format.md` |
 | `../prototype/turnierplanung.html` | Artefakt „Turnierplanung Prototyp“ |
