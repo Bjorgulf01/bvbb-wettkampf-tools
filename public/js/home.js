@@ -59,6 +59,7 @@ function showLogin() {
   setCsrf(null);
   for (const d of document.querySelectorAll('dialog')) d.close(); // offene Formulare nicht über der Anmeldeseite lassen
   document.getElementById('bar').hidden = true;
+  setTitle('Anmeldung'); // sonst bliebe der Name aus einem persönlichen Turnierplan im Titel stehen
   if (location.hash) history.replaceState(null, '', location.pathname);
   renderLogin(root, start);
 }
@@ -111,9 +112,9 @@ function route() {
   } else if (/^#\/turniere\/[1-9]\d{0,9}$/.test(h) && canTournaments()) {
     setTitle('Turnier');
     renderTournament(root, session(), Number(h.slice('#/turniere/'.length)));
-  } else if (/^#\/planung(\/(import|turniere))?$/.test(h) && can('calendar')) {
+  } else if (/^#\/planung(\/(import|turniere|athleten|druck(\/[1-9]\d{0,9})?))?$/.test(h) && can('calendar')) {
     setTitle('Turnierplanung');
-    renderPlanning(root, session(), h.split('/')[2] || null);
+    renderPlanning(root, session(), h.split('/')[2] || null, Number(h.split('/')[3]) || null);
   } else if (h === '#/verwaltung' && canAdmin()) {
     setTitle('Verwaltung');
     renderAdmin(root, session());

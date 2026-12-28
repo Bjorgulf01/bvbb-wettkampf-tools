@@ -209,6 +209,15 @@ Als `trainer-leitung` („Lena Leitung“), soweit nichts anderes dasteht.
 | TU3 | „In Turnierabrechnung übernehmen“ | Dialog mit Name, Ort und Termin gefüllt, fragt Eigenanteil und Konto ab | | |
 | TU4 | übernehmen, „Turnier öffnen“ | Turnier in Planung mit den vorgemerkten Athleten; nicht übernommene werden genannt; Vormerkungen im Plan gesperrt | | |
 | TU5 | das Turnier in der Abrechnung löschen | der Plan ist wieder frei, die Vormerkungen sind noch da | | |
+| TA1 | „Turnierplan“, Ansicht „Athleten“ | wer noch nirgends vorgemerkt ist, steht oben; darüber die Zahl | | |
+| TA2 | einen Athleten ansehen | ein Farbfeld je passendem Turnier mit Priorität 1 oder 2, darunter die Vormerkungen als Text | | |
+| TA3 | Filter Altersklasse, Suche nach dem Namen | nur passende Athleten | | |
+| TA5 | als `kaderpflege` | keine Ansichten „Athleten“ und „Plan für Eltern“, auch nicht über die Adresse | | |
+| TE1 | „Plan für Eltern“ eines Athleten | nur sein Name und seine Turniere, Stand und Hinweis auf Spond | | |
+| TE2 | als PDF speichern: einmal in Firefox, einmal in Safari auf dem iPad | Dateiname `Turnierplan_JJJJ_Nachname_Vorname`; Stand und Hinweis auf jedem Blatt; keine Knöpfe | | |
+| TE3 | allgemeiner Plan, mit und ohne Altersklasse | keine Namen, keine Prioritäten, keine abgesagten Turniere | | |
+| TE7 | Jahr wechseln, während die Verbindung unterbrochen ist | Meldung, die bisherige Anzeige bleibt stehen | | |
+| TE6 | Plan eines Athleten ohne Vormerkung | „Noch für kein Turnier vorgemerkt.“ | | |
 
 ## Allgemein
 

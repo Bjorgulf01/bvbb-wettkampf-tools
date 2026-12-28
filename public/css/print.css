@@ -29,6 +29,18 @@
 .sign small { font-size: 9.5pt; }
 .print-foot { margin-top: 10mm; font-size: 9pt; color: #555; text-align: right; }
 
+/* Turnierplan für Eltern (Turnierplanung, Task 10) */
+.cal-stand { border-bottom: 1px solid #999; padding-bottom: 4px; margin-bottom: 10px; font-size: 10pt; }
+.cal-sheet td { overflow-wrap: anywhere; }
+.cal-sheet td.cal-title { font-weight: bold; }
+/* Telefon: Angaben untereinander mit Beschriftung, nur am Bildschirm */
+@media screen and (max-width: 700px) {
+  .cal-sheet .print-body thead { display: none; }
+  .cal-sheet .print-body table, .cal-sheet .print-body tbody, .cal-sheet .print-body tr, .cal-sheet .print-body tr td { display: block; border: none; }
+  .cal-sheet .print-body tr { border-bottom: 1px solid #999; padding: 6px 0; }
+  .cal-sheet .print-body td[data-label]::before { content: attr(data-label) ": "; color: #444; }
+}
+
 @media (max-width: 700px) {
   .print-paper { padding: 6mm; }
   .signs { grid-template-columns: 1fr; }

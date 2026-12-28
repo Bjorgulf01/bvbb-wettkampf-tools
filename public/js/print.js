@@ -24,7 +24,7 @@ async function appVersion() {
 }
 
 /** Teil eines Dateinamens wie san() im Prototyp. */
-function san(x) {
+export function san(x) {
   return String(x || '').trim().replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
 }
 
