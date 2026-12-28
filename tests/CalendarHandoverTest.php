@@ -131,6 +131,20 @@ return [
         $untouched($env, 'nichts angelegt');
         assertSame(404, $handover($env, id: 99)->status);
     },
+    'Übergabe: verlangt das Leserecht auf Vormerkungen, weil die Antwort Namen nennt' => function () use ($setup, $handover, $untouched): void {
+        $pdo = $setup()->pdo;
+        $grant = " WHERE perm_group = 'calendar.nominations' AND role_id = (SELECT id FROM roles WHERE role_key = 'coach')";
+        $pdo->exec("UPDATE role_permissions SET mode = 'read'" . $grant);
+        $read = new CalendarTestEnv($pdo); // Rechte werden je Anmeldung gelesen
+        assertSame(201, $handover($read)->status, 'Lesen genügt');
+        (new TournamentRepo($pdo))->delete((int) $read->one('SELECT MAX(id) FROM tournaments'));
+
+        $pdo->exec('DELETE FROM role_permissions' . $grant);
+        $none = new CalendarTestEnv($pdo);
+        $res = $handover($none);
+        assertSame([403, ['error' => 'forbidden']], [$res->status, $res->body]);
+        $untouched($none, 'ohne Leserecht nichts angelegt');
+    },
     'Übergabe: Rechte und Betreuerliste' => function () use ($setup, $handover, $untouched): void {
         $env = $setup();
         foreach (['pruefer', 'kaderpflege'] as $person) {

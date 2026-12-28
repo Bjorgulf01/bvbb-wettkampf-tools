@@ -260,11 +260,12 @@ final class CalendarController
     /**
      * Legt aus dem Plan ein Turnier der Abrechnung an, mit den Vorgemerkten (S8). Rechte, Prüfung und Sätze wie bei
      * POST /api/tournaments. Wer sich nicht berechnen lässt (Gast ohne Satz), wird nicht übernommen und in skipped genannt.
+     * Wegen dieser Namen gehört das Leserecht auf Vormerkungen dazu.
      */
     private function handover(Request $r, array $params): Response
     {
         [$access, $coachId] = $this->tournamentAccess();
-        if (!$this->can('calendar', Permissions::READ) || !$access->canCreate()) {
+        if (!$this->can('calendar', Permissions::READ) || !$this->can('calendar.nominations', Permissions::READ) || !$access->canCreate()) {
             return self::forbidden();
         }
         if (!$access->isAdmin() && $coachId === null) {
