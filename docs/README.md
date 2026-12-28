@@ -9,7 +9,7 @@ Geplant und spezifiziert wird im Claude-Projekt „BVBB-Wettkampf-Tools“, geba
 | `entwurf.md` | `entwurf.md` |
 | `umsetzungsplan-etappe-1.md` | `umsetzungsplan-etappe-1.md` |
 | `STATUS.md` | `STATUS.md` (**führend ist die Fassung hier im Repository**, sie wird von Claude Code gepflegt) |
-| `ideenliste.md` | `claude/ideenliste.md` |
+| `ideenliste.md` | `ideenliste.md` |
 | `superpowers/specs/2026-11-23-entwicklungsablauf-design.md` | `claude/entwicklungsablauf-design.md` |
 | `superpowers/plans/2026-11-24-entwicklungsablauf.md` | `claude/umsetzungsplan-entwicklungsablauf.md` |
 | `superpowers/specs/2026-11-24-kaderliste-anpassungen-design.md` | `claude/design-kaderliste-anpassungen.md` |
@@ -19,7 +19,7 @@ Geplant und spezifiziert wird im Claude-Projekt „BVBB-Wettkampf-Tools“, geba
 | `superpowers/specs/2026-11-29-turnierabrechnung-design.md` | `claude/design-turnierabrechnung-etappe-2.md` (freigegeben am 29.11.2026, Fassung vom 02.12.2026) |
 | `superpowers/plans/2026-11-29-turnierabrechnung-2a.md` | `claude/umsetzungsplan-turnierabrechnung-2a.md` |
 | `superpowers/plans/2026-12-02-turnierabrechnung-2b.md` | `claude/umsetzungsplan-turnierabrechnung-2b.md` |
-| `superpowers/plans/2026-12-27-turnierplanung.md` | `claude/umsetzungsplan-turnierplanung.md` (beim Ablegen mit dem Projektinhaber angepasst, Liste am Ende des Plans; **im Projekt nachziehen**) |
+| `superpowers/plans/2026-12-27-turnierplanung.md` | `umsetzungsplan-turnierplanung.md` (beim Ablegen mit dem Projektinhaber angepasst, Liste am Ende des Plans) |
 | `turnierliste-format.md` | `claude/turnierliste-format.md` |
 | `../prototype/turnierplanung.html` | Artefakt „Turnierplanung Prototyp“ |
 | `superpowers/specs/2026-12-03-beispielturniere-design.md` | keines: entstanden im Repository, nicht im Planungsprojekt |
