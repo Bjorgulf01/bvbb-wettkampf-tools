@@ -75,6 +75,8 @@ docker compose -f tools/dev-env/docker-compose.dev.yml run --rm php php tools/pa
 
 **Von 1.5.0 auf 1.6.0:** zuerst `migrations/007_calendar.sql`, dann `migrations/008_seed_calendar.sql` importieren. 007 legt die Tabellen für den Turnierkalender an, 008 die Rolle „Verantwortlicher Trainer“ und die Rechte. Neu ist die Kachel „Turnierplanung“ (Abschnitt „Turniere importieren“). Danach in der Verwaltung den verantwortlichen Trainern die neue Rolle geben. `/api/health` meldet danach `"version":"1.6.0"`.
 
+**Von 1.6.0 auf 1.7.0:** keine neue Migration. Neu ist der Turnierplan mit Prioritäten, Vormerkungen, Übergabe an die Turnierabrechnung, Einladungstext und Plan für Eltern (Abschnitt „Turniere planen und bewerten“). `/api/health` meldet danach `"version":"1.7.0"`.
+
 Gibt es später SSH, ersetzt `php bvbb-app/bin/migrate.php` Schritt 1.
 
 ## Vereine aus nuLiga importieren
@@ -90,7 +92,7 @@ Im Reiter „Vereine“ der Kaderliste (Rolle `kaderpflege` oder `admin`) über 
 
 ## Turniere importieren
 
-Kachel „Turnierplanung“, Unterpunkt „Turniere importieren“ (Rolle `lead_coach` oder `admin`). Alle mit Zugriff auf den Kalender sehen den „Turnierplan“, bis Teil B eine einfache Tabelle je Jahr.
+Kachel „Turnierplanung“, Unterpunkt „Turniere importieren“ (Rolle `lead_coach` oder `admin`). Alle mit Zugriff auf den Kalender sehen den „Turnierplan“ (Abschnitt „Turniere planen und bewerten“).
 
 - **DBV-Turnierkalender:** https://turniere.badminton.de/ öffnen, Jahr und Filter wählen, „Download Liste“, die Datei unverändert hochladen. Der voreingestellte JWS-Kalender enthält keine Turniere des BVBB. Dafür den großen Turnierkalender wählen und ein zweites Mal exportieren.
 - **Badminton Europe und andere Webseiten:** Liste im Format `BVBB-Turnierliste-1` (`docs/turnierliste-format.md`) im Projekt-Chat von Claude erstellen lassen, höchstens einmal im Quartal, dann hochladen.
@@ -101,11 +103,34 @@ Kachel „Turnierplanung“, Unterpunkt „Turniere importieren“ (Rolle `lead_
 - **Von Hand:** „Turnier von Hand anlegen“ für alles, was in keiner Liste steht. Nur solche Turniere lassen sich wieder löschen.
 - Die echten Listen gehören nicht ins Repository. Zum Ausprobieren gibt es `tests/fixtures/calendar/dbv.csv` und `turnierliste.csv` (erfunden).
 
+## Turniere planen und bewerten
+
+Kachel „Turnierplanung“, Unterpunkt „Turnierplan“ (Plan `docs/superpowers/plans/2026-12-27-turnierplanung.md`). Er gilt für alle aktiven Kaderathleten und hat drei Ansichten: „Turniere“, „Athleten“ und „Plan für Eltern“.
+
+- **Priorität:** 1 sehr interessant, 2 interessant, 3 möglich für einzelne, 4 uninteressant, 5 ausgeblendet, sonst offen. Sie gilt für alle gemeinsam, je Altersklasse ist eine Abweichung möglich. Die App zeigt, wer zuletzt geändert hat.
+- **Passende Altersklasse:** „8 +5“ heißt: acht Athleten sind im Jahr des Turniers in einer seiner Altersklassen, fünf weitere sind im letzten Jahr der Klasse darunter und können höher spielen. Ohne Jahrgang zählt ein Athlet nirgends mit.
+- **Vormerken:** Turnier aufklappen und Athleten ankreuzen. Über „Ausnahme hinzufügen“ geht auch jeder andere aktive Athlet. Überschneidungen werden angezeigt, verhindern aber nichts.
+- **Übergabe:** „In Turnierabrechnung übernehmen“ legt das Turnier dort in Planung an, mit den vorgemerkten Athleten. Danach führt die Abrechnung, die Vormerkungen sind gesperrt. Wird das Turnier dort gelöscht, ist der Plan wieder frei. Trainer brauchen dafür einen mit ihrem Konto verknüpften Eintrag in der Betreuerliste. Athleten ohne Verein werden nur übernommen, wenn der Satz für „anderer Landesverband“ eingetragen ist, sonst nennt die App sie.
+- **Einladungstext für Spond:** zum Bearbeiten und Kopieren, die Namen getrennt davon. Der Text wird nicht gespeichert.
+- **Athleten:** Wer noch für kein Turnier vorgemerkt ist, steht oben.
+- **Plan für Eltern:** allgemein (Turniere mit Priorität 1 oder 2, ohne Namen) oder persönlich (ein Athlet mit seinen Vormerkungen), über den Browser drucken oder als PDF speichern. Der Dateiname ist `Turnierplan_JJJJ` oder `Turnierplan_JJJJ_Nachname_Vorname`. Athleten und Eltern bekommen keinen Zugang.
+
+| | `admin` | `lead_coach` | `coach` | `reviewer` | `roster_editor` |
+|---|---|---|---|---|---|
+| Turniere sehen | ja | ja | ja | ja | ja |
+| importieren, von Hand anlegen und ändern | ja | ja | – | – | – |
+| Priorität | setzen | setzen | sehen | setzen | – |
+| Athleten vormerken | ja | ja | ja | sehen | – |
+| in die Turnierabrechnung übernehmen | ja | ja | ja | – | – |
+| Plan für Eltern | ja | ja | ja | ja | – |
+
+`health_staff` und `basic` haben keinen Zugriff. Jeder Trainer bekommt genau eine der beiden Stufen, `coach` oder `lead_coach`.
+
 ## Turniere planen
 
-Stufe 2a der Turnierabrechnung (Entwurf `docs/superpowers/specs/2026-11-29-turnierabrechnung-design.md`). Abrechnung, Bestätigung der Betreuer und Prüfung folgen in den Stufen 2b und 2c.
+Stufe 2a der Turnierabrechnung (Entwurf `docs/superpowers/specs/2026-11-29-turnierabrechnung-design.md`). Die Abrechnung beschreibt der Abschnitt „Turniere abrechnen“, Bestätigung der Betreuer und Prüfung folgen mit Stufe 2c.
 
-- **Rollen:** `trainer` sieht und bearbeitet nur Turniere, bei denen er Betreuer ist, und legt neue an (er wird dabei selbst Betreuer). `pruefer` sieht alle Turniere nur lesend. `admin` sieht und bearbeitet alle. Löschen kann ein Turnier nur, wer es angelegt hat, oder `admin`, und nur in der Planung.
+- **Rollen:** `trainer` (ebenso `trainer-leitung`) sieht und bearbeitet nur Turniere, bei denen er Betreuer ist, und legt neue an (er wird dabei selbst Betreuer). `pruefer` sieht alle Turniere nur lesend. `admin` sieht und bearbeitet alle. Löschen kann ein Turnier nur, wer es angelegt hat, oder `admin`, und nur in der Planung.
 - **Betreuerliste:** Reiter „Betreuer“ in der Kaderliste, gepflegt von `kaderpflege` und `admin`. Ein Betreuer wird mit dem Benutzerkonto verknüpft, über das er sich anmeldet; ohne Verknüpfung kann ein Trainer keine Turniere anlegen. Optional ist die Verknüpfung mit einem Kaderspieler (Warnung, wenn jemand im selben Turnier Athlet und Betreuer ist). Betreuer werden nicht gelöscht, nur passiv gesetzt. Kontodaten gehören nicht hierher, sie liegen in DiGS.
 - **Sätze und Listen:** Verwaltung, Abschnitt „Eigenanteile und Listen“ (nur `admin`). Die Sätze für Geschwisterkind, Absage und anderen Landesverband in Prozent vom Grundbetrag werden beim Anlegen in das Turnier kopiert; spätere Änderungen gelten nur für neue Turniere. In den Stammdaten des Turniers erscheinen sie ab 1.4.0 nicht mehr; Einzelfälle löst das Überschreiben des Betrags je Athlet. Das Konto wird beim Anlegen gewählt und steht im Ausdruck. Kostenpunkte und Konten werden nie gelöscht, nur inaktiv gesetzt.
 - **Eigenanteil:** Je Athlet ein Fall (normal, Geschwisterkind, Absage, anderer Landesverband, Sonderregelung). Der Betrag wird auf dem Server berechnet und kann mit Grund von Hand überschrieben werden. Eine Änderung des Grundbetrags rechnet nur nicht überschriebene Beträge neu. Spieler ohne Verein der Vereinsliste kommen als „anderer Landesverband“ dazu.
@@ -139,7 +164,7 @@ Lokal prüft `tools/dev-env/check-abnahme.php` die Zeilen zu `/api/health`, zu g
 
 | Prüfung | Erwartet |
 |---|---|
-| `https://…/api/health` | `{"ok":true,"version":"1.4.0"}`. Bei einem Datenbankfehler oder fehlendem Sitzungsordner `{"ok":false}` mit Status 503, ohne Details |
+| `https://…/api/health` | `{"ok":true,"version":"1.7.0"}` (die Version des Pakets). Bei einem Datenbankfehler oder fehlendem Sitzungsordner `{"ok":false}` mit Status 503, ohne Details |
 | `http://…` (ohne s) | leitet auf `https://…` um, **bevor** nach einem Passwort gefragt wird (siehe unten) |
 | `https://…/.htaccess`, `https://…/.user.ini` | 403 |
 | `https://…/src/Config.php`, `https://…/migrations/001_core.sql`, `https://…/config.php`, `https://…/bvbb-app/config.php` | 403 oder 404 |
@@ -174,7 +199,7 @@ Eine neue Version wird lokal in einer Apache-Vorschau abgenommen, nicht mehr nac
 
 1. **Paket bauen** (Abschnitt „Paket bauen“): `docker compose -f tools/dev-env/docker-compose.dev.yml run --rm php php tools/package.php`
 2. **Paket bereitstellen:** `docker compose -f tools/dev-env/docker-compose.dev.yml run --rm php php tools/dev-env/abnahme-vorbereiten.php` (ohne Angabe das neueste Paket in `dist/`, sonst die Version dahinter, zum Beispiel `1.5.0`). Das Paket muss zum Repository passen, Datei für Datei (auch bei gleicher Versionsnummer), sonst kommt „Paket neu bauen“ mit den geänderten Dateien. Kopiert wird nach `tools/dev-env/abnahme/` (nicht im Repository). Das geht auch, während die Vorschau läuft.
-3. **Datenbank füllen:** `docker compose -f tools/dev-env/docker-compose.dev.yml run --rm php php tools/dev-env/seed-preview.php --migrationen=tools/dev-env/abnahme/bvbb-app/migrations`. Die Migrationen des Pakets laufen dabei als reines SQL wie beim Import in phpMyAdmin, jede muss sich selbst in `schema_migrations` eintragen. Die Beispielturniere sind dabei, ebenso drei erfundene Turniere im Kalender der Turnierplanung (Juli und August 2027). **Löscht alle Tabellen der Test-Datenbank dieses Rechners**, ebenso jeder Testlauf: Danach diesen Schritt wiederholen.
+3. **Datenbank füllen:** `docker compose -f tools/dev-env/docker-compose.dev.yml run --rm php php tools/dev-env/seed-preview.php --migrationen=tools/dev-env/abnahme/bvbb-app/migrations`. Die Migrationen des Pakets laufen dabei als reines SQL wie beim Import in phpMyAdmin, jede muss sich selbst in `schema_migrations` eintragen. Die Beispielturniere sind dabei, ebenso sechs erfundene Turniere im Kalender der Turnierplanung (Juli und August 2027) mit Prioritäten, Vormerkungen und einem schon übernommenen Turnier. **Löscht alle Tabellen der Test-Datenbank dieses Rechners**, ebenso jeder Testlauf: Danach diesen Schritt wiederholen.
 4. **Starten:** `docker compose -f tools/dev-env/docker-compose.dev.yml up -d abnahme`
 5. **Technik prüfen:** `docker compose -f tools/dev-env/docker-compose.dev.yml run --rm php php tools/dev-env/check-abnahme.php`. Erwartet: nur „OK“-Zeilen und „Alles in Ordnung.“
 6. **Durchklicken:** http://localhost:8090 öffnen, über die Testanmeldung anmelden und `tests/ui-checklist.md` durchgehen (Firefox und Safari). Wer an diesem Rechner sitzt, kann das übernehmen; von anderen Geräten ist die Vorschau nicht erreichbar.
