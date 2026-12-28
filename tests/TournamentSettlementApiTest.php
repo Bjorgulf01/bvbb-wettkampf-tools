@@ -10,7 +10,6 @@ use App\Config;
 use App\Http\Request;
 use App\Http\Response;
 use App\Http\Router;
-use App\Migrator;
 use App\Rbac\Permissions;
 use App\Repo\UserRepo;
 
@@ -24,8 +23,7 @@ require_once __DIR__ . '/support/db.php';
  * ->friedrichsdorf() baut den Abnahmefall auf: Strößel legt an und trägt ein, Glimmer verauslagt 5,20 €.
  */
 $setup = static function (): object {
-    $pdo = testPdo();
-    (new Migrator($pdo, __DIR__ . '/../migrations'))->migrate();
+    $pdo = migratedPdo();
     $pdo->exec("INSERT INTO clubs (id, member_no, name, short, state) VALUES
         (1, '08-0001', 'SV Berliner Brauereien', 'SVBB', 'BER'),
         (2, '08-0002', 'SG EBT Berlin', 'SG EBT', 'BER'),

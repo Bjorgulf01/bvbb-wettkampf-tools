@@ -11,7 +11,6 @@ use App\Config;
 use App\Http\Request;
 use App\Http\Response;
 use App\Http\Router;
-use App\Migrator;
 use App\Rbac\Permissions;
 use App\Repo\UserRepo;
 
@@ -25,8 +24,7 @@ const CLUB_IMPORT_NOW = 1794787200;
  * Verein 1 hat eine Mitgliedsnummer, Verein 2 wurde von Hand angelegt (ohne Nummer).
  */
 $setup = static function (): object {
-    $pdo = testPdo();
-    (new Migrator($pdo, __DIR__ . '/../migrations'))->migrate();
+    $pdo = migratedPdo();
     $pdo->exec("INSERT INTO clubs (id, member_no, name, short, state) VALUES
         (1, '08-0040', 'SV Sankt Altdorf', 'SVA', 'BRA'),
         (2, NULL, 'BC Handgepflegt', 'BCH', 'BER')");

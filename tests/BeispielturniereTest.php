@@ -2,7 +2,6 @@
 declare(strict_types=1);
 
 use App\Domain\Settlement;
-use App\Migrator;
 use App\Repo\TournamentRepo;
 
 require_once __DIR__ . '/support/db.php';
@@ -18,8 +17,7 @@ const BT_T3 = 'Beispiel: Ranglistenturnier U15/U17 (Stolpersteine)';
 
 function bt_setup(): PDO
 {
-    $pdo = testPdo();
-    (new Migrator($pdo, __DIR__ . '/../migrations'))->migrate();
+    $pdo = migratedPdo();
     $club = $pdo->prepare("INSERT INTO clubs (name, short, state) VALUES (?, '', ?)");
     foreach ([
         ['SV Berliner Brauereien', 'BER'], ['Berliner SC', 'BER'], ['SG EBT Berlin', 'BER'], ['BC Tempelhof', 'BER'],

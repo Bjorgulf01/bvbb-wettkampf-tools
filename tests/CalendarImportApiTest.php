@@ -11,7 +11,6 @@ use App\Config;
 use App\Http\Request;
 use App\Http\Response;
 use App\Http\Router;
-use App\Migrator;
 use App\Rbac\Permissions;
 use App\Repo\UserRepo;
 
@@ -21,8 +20,7 @@ require_once __DIR__ . '/support/db.php';
 const CALENDAR_NOW = 1803902400;
 
 $setup = static function (): object {
-    $pdo = testPdo();
-    (new Migrator($pdo, __DIR__ . '/../migrations'))->migrate();
+    $pdo = migratedPdo();
 
     return new class ($pdo) {
         private array $sessions = [];

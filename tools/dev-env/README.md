@@ -42,6 +42,12 @@ Du testest auf beiden Rechnern gegen **denselben Datenbankserver**, damit Versio
     docker compose -f tools/dev-env/docker-compose.dev.yml up web      # Vorschau: http://localhost:8080
     docker compose -f tools/dev-env/docker-compose.dev.yml up -d abnahme   # Abnahme mit Apache: http://localhost:8090 (README, „Version lokal abnehmen“)
 
+**Dauer der Tests:** ein ganzer Lauf gegen das NAS etwa 12 Minuten. Die Tabellen werden einmal je Lauf aufgebaut, vor jedem weiteren Test werden nur die geänderten Daten zurückgesetzt und mit dem frischen Stand verglichen (`migratedPdo()` in `tests/support/db.php`). Neue Datenbanktests nutzen `migratedPdo()`. `testPdo()` löscht alle Tabellen und ist nur für Tests der Migrationen da.
+
+Scheitert ein Test nur im ganzen Lauf, mit dem alten Weg gegenprüfen (Aufbau vor jedem Test, knapp eine Stunde für alles, ein Filter ist möglich):
+
+    docker compose -f tools/dev-env/docker-compose.dev.yml run --rm -e TEST_DB_REBUILD=1 php php tests/run.php
+
 ## Unterwegs ohne Zugang zum NAS
 
 Das NAS ist nur im Heimnetz erreichbar. Unterwegs gibt es zwei Wege:

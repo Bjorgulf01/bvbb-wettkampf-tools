@@ -1,7 +1,6 @@
 <?php
 declare(strict_types=1);
 
-use App\Migrator;
 use App\Rbac\Permissions;
 
 require_once __DIR__ . '/support/db.php';
@@ -145,8 +144,7 @@ return [
         assertSame(count($all), count(array_unique($all)));
     },
     'fromDb liest die Rechte aus dem Seed' => function () use ($p): void {
-        $pdo = testPdo();
-        (new Migrator($pdo, __DIR__ . '/../migrations'))->migrate();
+        $pdo = migratedPdo();
         $db = Permissions::fromDb($pdo);
         foreach (['admin', 'roster_editor', 'health_staff', 'reviewer', 'coach', 'lead_coach', 'basic'] as $role) {
             foreach (['read', 'write'] as $mode) {

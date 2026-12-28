@@ -10,7 +10,6 @@ use App\Config;
 use App\Http\Request;
 use App\Http\Response;
 use App\Http\Router;
-use App\Migrator;
 use App\Rbac\Permissions;
 use App\Repo\UserRepo;
 
@@ -24,8 +23,7 @@ const PLAYERS_NOW = 1794787200;
  * Liefert ein Objekt mit pdo und as(person) für eine angemeldete Person.
  */
 $setup = static function (): object {
-    $pdo = testPdo();
-    (new Migrator($pdo, __DIR__ . '/../migrations'))->migrate();
+    $pdo = migratedPdo();
     $pdo->exec("INSERT INTO clubs (id, member_no, name, short, state) VALUES
         (1, '01-001', 'SV Berliner Brauereien', 'SVBB', 'BER'),
         (2, '02-001', 'BC Potsdam', 'BCP', 'BRA')");
