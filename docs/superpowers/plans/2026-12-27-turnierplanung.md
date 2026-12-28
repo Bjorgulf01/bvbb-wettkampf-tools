@@ -212,7 +212,7 @@ Für Trainer gibt es zwei Stufen. **[Du]** Jeder Trainer bekommt genau eine davo
   - **Review Focus 3:** Eine Kaderliste als CSV ergibt `unknown_format`. `BVBB-Turnierliste-2` ergibt `unsupported_version`. Zwei Quellen in einer Datei ergeben `mixed_sources`, `Quelle` `DBV` ergibt `bad_source`. Fehlt `Beginn`, nennt `missing_columns` genau diese Spalte. Bytes einer ZIP-Datei (`PK\x03\x04…`) ergeben `not_csv`. Windows-1252 mit `ü` ergibt `not_utf8`. Leere Datei ergibt `empty`. `31.02.2027` und Ende vor Anfang überspringen nur diese Zeile mit Befund `bad_date`. Ein Link `javascript:alert(1)` wird `null` mit Befund `bad_url`.
   - **Review Focus 2:** gleicher Name, Termin zwei Wochen später: `match`. Gleiche Kennung, anderer Name: `match`. Ohne Kennung gespeichert, jetzt mit Kennung und gleichem Namen: `match`.
   - Dubletten nach S4: „YONEX Muster Cup U15 2027“ ohne Ort gegen „12. Int. Muster-Cup U15“ in Musterstadt, gleicher Termin: `suspect`. Termin um einen Tag anders: `new`. Beide Orte gefüllt und verschieden: `new`. Keine gemeinsame AK: `new`. Dieselbe Quelle, gleicher Termin, Veranstalter und AK-Menge, anderer Name: `suspect`.
-  - Zwei Zeilen mit gleichem Schlüssel und ohne verschiedene Kennung in einer Datei: die zweite ist `duplicate_in_file`.
+  - Zwei Zeilen mit gleichem Schlüssel, gleichem Termin und ohne verschiedene Kennung in einer Datei: eine davon ist `duplicate_in_file`. Bei anderem Termin sind es zwei Turniere.
 - [ ] **Step 3: Run** `php tests/run.php Calendar`. Erwartet: FAIL.
 - [ ] **Step 4: Implement.** CSV mit `fgetcsv` auf einem Speicher-Stream und leerem Escape-Zeichen lesen. ZIP-Signatur und NUL-Bytes vor der Zeichensatzprüfung erkennen.
 - [ ] **Step 5: Run** denselben Filter. Erwartet: PASS.
@@ -424,5 +424,6 @@ Mit Torsten abgesprochen. Die Projektfassung `claude/umsetzungsplan-turnierplanu
 3. **Reihenfolge:** Stufe 2c ist zurückgestellt, dieser Plan kommt davor.
 4. **Prototyp mit echten, öffentlichen Turnierdaten** ist im Repository erlaubt.
 5. **Rechte bestätigt:** Importieren dürfen nur Administrator und verantwortlicher Trainer. Prioritäten setzen dürfen zusätzlich die Prüfer.
+6. **Gleicher Name, anderer Termin** in einer Datei sind zwei Turniere, auch ohne Kennung (Torsten, beim Bau von Task 2). Vorher galt die zweite Zeile als doppelt. Betrifft Task 2.
 
 Beim Abgleich mit dem Code berichtigt: Der Name der Rolle steht in `public/js/login.js`, nicht in `admin.js`. Der Schutz in `tools/git-hooks/pre-commit` braucht eine Ausnahme für die zwei erfundenen CSV-Dateien aus Task 2.
