@@ -76,7 +76,7 @@ Betreuerliste, Sätze und Listen in der Verwaltung, Feld nuLiga-ID in der Kaderl
 Erster Task: der Rechenkern (reine PHP-Klasse mit Tests, Abschnitt 9). Danach Ausgaben mit Zahler, Vorschuss, Einnahmen aus Eigenanteilen und sonstige Einnahmen, Aufteilung, Erstattung, Druckansicht.
 
 ### 2c Ablauf
-**Zurückgestellt am 27.12.2026 [Du]:** Es sind noch fachliche Punkte offen. Die Turnierplanung kommt davor.
+**Zurückgestellt am 27.12.2026 [Du], fachlich geklärt am 28.12.2026 [Du].** Die Ergänzungen stehen in 8.15 und gehen den älteren Festlegungen in 8.7, 8.8 und 8.10 vor. Plan: `docs/superpowers/plans/2026-12-28-turnierabrechnung-2c.md`.
 
 Automatischer Wechsel auf „In Abrechnung“, Bestätigen je Betreuer, automatischer Wechsel „Zur Prüfung“, Prüfen und Zurückgeben, Einfrieren, Export für netXP mit Änderungshinweis und Liste der Gastspieler, PDF ohne Entwurfsvermerk erst nach „Geprüft“.
 
@@ -136,7 +136,7 @@ Automatischer Wechsel auf „In Abrechnung“, Bestätigen je Betreuer, automati
 - Gezählt werden nur Athleten, die teilgenommen haben und deren Verein das Bundesland BER oder BRA hat. Abgesagte und Spieler aus einem anderen Landesverband zählen nicht mit. Ihre Eigenanteile bleiben in den Einnahmen. **[Du]**
 - Je Zeile (Ausgaben, Einnahmen) gilt: Berlin = Betrag × Köpfe Berlin / Köpfe gesamt, auf den Cent gerundet. Brandenburg bekommt den Rest. Zuschuss = Ausgaben − Einnahmen, je Spalte. **[wie Prototyp und Entwurf]**
 - Hat ein Teilnehmer aus einem BVBB-Verein kein Bundesland, zeigt das Turnier eine Warnung, und es kann nicht auf „Zur Prüfung“ wechseln. Die Bestätigungen werden trotzdem gesammelt, der Wechsel folgt, sobald der Fehler behoben ist. Ein Verein gilt als BVBB-Verein, wenn er in der Vereinsliste der App steht. **[meine Festlegung]**
-- Zählt kein einziger Kopf, gibt es keine Aufteilung (Anzeige „–“), und es gilt dieselbe Sperre.
+- Zählt kein einziger Kopf, gibt es keine Aufteilung. Seit 28.12.2026 gilt dafür 8.15.
 
 ### 8.8 Ablauf und Status
 1. **Planung:** Nach dem Anlegen. Alles ist bearbeitbar.
@@ -146,7 +146,7 @@ Automatischer Wechsel auf „In Abrechnung“, Bestätigen je Betreuer, automati
 5. **Geprüft:** Ein Prüfer (Rolle `reviewer`, Vizepräsident Finanzen oder Leistungssport) setzt „Geprüft“. Gespeichert werden Name und Zeitpunkt. **[Du]**
 6. **Zurückgeben:** Ein Prüfer gibt mit Pflichtkommentar zurück. Das Turnier ist wieder in Abrechnung, alle Bestätigungen und das Einfrieren werden aufgehoben, der Kommentar steht oben im Turnier. **[Entwurf, Details meine Festlegung]**
 - Jeder Wechsel steht im Protokoll.
-- Eine Rücknahme von „Geprüft“ gibt es nicht. **[meine Festlegung]**
+- Wieder öffnen nach „Geprüft“: siehe 8.15.
 
 ### 8.9 Einfrieren
 - Beim Wechsel auf „Zur Prüfung“ werden je Athlet Name, Vorname, Verein, Kürzel, Bundesland, Vereinsnummer, nuLiga-ID, m/w, Jahrgang, AK (für das AK-Jahr) und Kaderstatus ins Turnier kopiert. Die Betreuernamen werden ebenfalls kopiert. **[Du, Liste meine Festlegung]**
@@ -207,6 +207,32 @@ Für Trainer gelten im Turnier nur die Spielerfelder der Druckansicht, nie `play
 - Neues freiwilliges Spielerfeld `nuliga_id`, Format `08-` und sechs Ziffern (wie in der Beispieldatei), eindeutig, wenn gesetzt. **[Du: SpielerID ist die nuLiga-ID; Feld meine Festlegung]**
 - Gehört zur Feldgruppe `player.roster`, schreiben dürfen Kaderpflege und Administrator. **[meine Festlegung]**
 - Spalte in Kaderliste, Bearbeiten und Export. Der Excel-Import bleibt unverändert (Spalten A bis V). Gepflegt wird von Hand, bis der Abgleich mit nuLiga kommt (Ideenliste). **[meine Festlegung]**
+
+### 8.15 Ergänzungen für Stufe 2c (28.12.2026)
+
+**Bestätigen**
+- Je Betreuer gibt es zwei Formen: „Eingaben vollständig“ (eingereicht) und „reicht nichts ein“. Jeder Betreuer des Turniers, ein Prüfer oder der Administrator kann festhalten, dass jemand nichts einreicht. Im Protokoll steht, wer das war. **[Du]**
+- Mindestens ein Betreuer muss einreichen, sonst geht das Turnier nicht zur Prüfung. **[Du]**
+- Hat ein Betreuer schon Auslagen eingetragen und bestätigt nicht, bestätigen Prüfer oder Administrator „Eingaben vollständig“ für ihn. Seine Auslagen bleiben drin. „Reicht nichts ein“ geht dann nicht mehr. **[Du, Vorschlag angenommen]** Ein eingetragener Vorschuss zählt dabei wie Auslagen, denn er muss abgerechnet werden. **[meine Festlegung]**
+- Ändert der Administrator Auslagen oder Vorschuss eines Betreuers, der schon bestätigt hat, wird dessen Bestätigung aufgehoben. So steht niemand für Beträge ein, die er nicht kennt. **[meine Festlegung]**
+
+**Wieder öffnen nach „Geprüft“**
+- Prüfer und Administrator können ein geprüftes Turnier mit Pflichtkommentar wieder öffnen. Danach wird neu bestätigt und geprüft, bis dahin trägt der Ausdruck wieder „Entwurf, nicht geprüft“. **[Du]** Damit ist „Geprüft“ nicht mehr endgültig.
+- Nach der erneuten Prüfung trägt der Ausdruck „Korrigierte Fassung 2, ersetzt die Fassung vom TT.MM.JJJJ“. **[Du, Vorschlag angenommen]** Der Dateiname endet dann auf `_Fassung-2`. **[meine Festlegung]**
+- Beim Wiederöffnen bleiben die eingefrorenen Daten der Athleten und Betreuer erhalten. Sonst würde ein Vereinswechsel nach dem Turnier die Aufteilung verändern. Ist gerade der eingefrorene Verein falsch, wird der Athlet entfernt und neu hinzugefügt. Beim Zurückgeben vor „Geprüft“ wird wie in 8.8 alles aufgehoben. **[meine Festlegung]**
+
+**Niemand zählt für die Aufteilung**
+- Fällt ein Turnier ganz aus, zahlen die abgesagten Athleten ihren Eigenanteil, den Rest trägt der BVBB. Es gibt keine Aufteilung auf Berlin und Brandenburg, im Ausdruck steht statt der beiden Spalten nur „BVBB“, und das Turnier wird normal geprüft. **[Du]**
+- Dasselbe gilt, wenn außer Abgesagten nur Gastspieler eingetragen sind. **[meine Festlegung]**
+- Gesperrt bleibt „Zur Prüfung“, wenn einem zählenden Athleten das Bundesland fehlt oder gar kein Athlet eingetragen ist. **[meine Festlegung]**
+
+**Vereinsnummer**
+- Sie ist in der Vereinspflege Pflichtfeld. **[Du]** Format `08-0000`. Verlangt wird sie beim Anlegen und beim Ändern eines aktiven Vereins, der noch keine hat. Eine vorhandene Nummer ändert weiter nur der nuLiga-Import. **[Du, Einzelheiten meine Festlegung]**
+- Wird sie erst nach dem Einfrieren eingetragen, gilt sie trotzdem für den netXP-Export. **[meine Festlegung]**
+
+**Rechte und Status**
+- Der verantwortliche Trainer sieht wie jeder Trainer nur Turniere, bei denen er Betreuer ist. **[Du, Vorschlag angenommen]**
+- Wird das Enddatum eines Turniers „In Abrechnung“ auf heute oder später gesetzt, geht es zurück auf „Planung“, vorhandene Bestätigungen entfallen. Sonst ließe sich ein vertipptes Datum nie berichtigen. **[meine Festlegung]**
 
 ## 9. Abnahme: Friedrichsdorf (Rechenkern, erster Task in 2b)
 
@@ -280,7 +306,7 @@ Alle Beträge sind ganze Cent. **[meine Festlegung]** Spieler und Betreuer, die 
 7. Fall „Absage“ und Teilnahme „abgesagt“ hängen zusammen. Ein überschriebener Betrag braucht einen Grund (8.4).
 8. Betreuer ändern nur selbst angelegte Ausgaben (8.5).
 9. Fehlendes Bundesland bei einem BVBB-Verein sperrt „Zur Prüfung“ (8.7).
-10. Nach dem Bestätigen sind die eigenen Ausgaben gesperrt, bis die Bestätigung zurückgenommen wird. Zurückgeben hebt alle Bestätigungen und das Einfrieren auf. „Geprüft“ ist endgültig (8.8).
+10. Nach dem Bestätigen sind die eigenen Ausgaben gesperrt, bis die Bestätigung zurückgenommen wird. Zurückgeben hebt alle Bestätigungen und das Einfrieren auf (8.8). „Geprüft“ lässt sich wieder öffnen (8.15).
 11. netXP-Export nur durch Prüfer und Administrator (8.10).
 12. netXP: Text in „Konkurrenzen“, keine Zeilen mit 0 €, eigene CSV für Gastspieler, kein Export bei fehlender Vereinsnummer (8.10).
 13. Neues Feld nuLiga-ID in der Kaderliste, Gruppe `player.roster`, von Hand gepflegt (8.14).
