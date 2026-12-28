@@ -1150,11 +1150,11 @@ def planning_import(s, bname, first):
         tabs.nth(1).click()
         pg.get_by_label("Jahr").select_option(str(year))
         expect(pg.locator(".count")).to_contain_text(str(year))
-        return pg.locator("table.cal-plan tbody tr")
+        return pg.locator(".cal-event")
 
     plan = open_plan()
     check(f"{bname} TP5: Turnierplan zeigt 9 Turniere", plan.count() == 9, plan.count())
-    text = pg.locator("table.cal-plan").inner_text()
+    text = pg.locator(".cal-list").inner_text()
     check(f"{bname} TP5: Termin, Ort, AK und Meldeschluss", f"30.03.–01.04.{year}" in text and "Musterstadt" in text
           and "U15" in text and f"09.03.{year}" in text, text)
 
@@ -1225,7 +1225,7 @@ def planning_import(s, bname, first):
     dlg.get_by_role("button", name="Anlegen").click()
     expect(dlg).to_have_count(0)
     plan = open_plan()
-    check(f"{bname} TP8: 9 + 5 + 1 Turniere", plan.count() == 15, plan.count())
+    check(f"{bname} TP8: 9 + 5 + 1 Turniere, das O19-Turnier der Liste beginnt ausgeblendet", plan.count() == 14, plan.count())
     check(f"{bname} TP8: abgesagtes Turnier gekennzeichnet", "abgesagt" in plan.filter(has_text=f"Muster Junior {year}").inner_text())
     plan.filter(has_text="12. Int. Muster-Cup").get_by_role("button", name="Bearbeiten").click()
     check(f"{bname} TP8: importiertes Turnier ohne „Löschen“", dlg.get_by_role("button", name="Löschen").count() == 0)
@@ -1233,7 +1233,7 @@ def planning_import(s, bname, first):
     plan.filter(has_text="Händisches Üben").get_by_role("button", name="Bearbeiten").click()
     pg.once("dialog", lambda d: d.accept())
     dlg.get_by_role("button", name="Löschen").click()
-    expect(plan).to_have_count(14)
+    expect(plan).to_have_count(13)
     check(f"{bname} TP8: von Hand angelegtes Turnier gelöscht", True)
 
     # Kalender ändert sich zwischen Vorschau und Übernehmen: nichts gespeichert, neue Vorschau mit Rückfrage
@@ -1300,7 +1300,7 @@ def planning_import(s, bname, first):
     pg.unroute(f"**/api/calendar/events?year={year + 10}")
     pg.wait_for_timeout(500)
     check(f"{bname} TP5: späte Antwort eines anderen Jahres wird verworfen",
-          f"im Jahr {year}" in pg.locator(".count").inner_text() and "Ferner Cup" not in pg.locator("table.cal-plan").inner_text(), pg.locator(".count").inner_text())
+          f"im Jahr {year}" in pg.locator(".count").inner_text() and "Ferner Cup" not in pg.locator(".cal-list").inner_text(), pg.locator(".count").inner_text())
     pg.set_viewport_size({"width": 390, "height": 900})
     check(f"{bname} TP10: Turnierplan bei 390 px ohne Überlauf", no_overflow(pg))
     pg.get_by_role("button", name="Turnier von Hand anlegen").click()
@@ -1324,17 +1324,316 @@ def planning_import(s, bname, first):
     shot("planung")
 
 
+def planning_players(browser, bname):
+    """Erfundene Athleten für --nur-planung (im ganzen Lauf kommen sie aus der Testkaderliste)."""
+    s = Session(browser, bname, "Karl Kaderpflege")
+    if not call(s.page, "GET", "/api/players?active=all")["players"]:
+        for i, year in enumerate([2000, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019]):
+            call(s.page, "POST", "/api/players", {"last_name": f"Übungsathlet{i:02d}", "first_name": "Kim", "gender": "w" if i % 2 else "m",
+                                                  "birth_year": year, "roster_status": "LK", "active": True})
+    s.close("planung-spieler")
+
+
+def planning_list(s, bname):
+    """Turnierplanung Task 8: filtern, bewerten, vormerken."""
+    pg = s.page
+    year = CAL_YEAR[bname]
+    nord, mitte = "1. Muster-RLT Nord", "1. Muster-RLT Mitte"
+    cards = pg.locator(".cal-event")
+    card = lambda title: cards.filter(has=pg.locator("h3", has_text=title))
+    titles = lambda: cards.locator("h3").all_inner_texts()
+    fit = lambda title: re.sub(r"\s+", " ", card(title).locator(".cal-fit").inner_text()).strip()
+    listed = lambda query="": {e["title"]: e for e in call(pg, "GET", f"/api/calendar/events?year={year}{query}")["events"]}
+    shown_fit = lambda e: str(e["fit_own"]) + (f" +{e['fit_up']}" if e["fit_up"] else "")
+    prio = lambda title, n: card(title).get_by_role("button", name=re.compile(f"^Priorität {n},"))
+    chip = lambda group, name: pg.get_by_role("group", name=group).get_by_role("button", name=re.compile(name))
+    organizer = lambda name: pg.get_by_role("group", name="Veranstalter").get_by_label(re.compile(name))
+
+    def change(action, part="/api/calendar/events/"):
+        """Speichern abwarten, danach die neu geladene Liste."""
+        with pg.expect_response(lambda r: f"/api/calendar/events?year={year}" in r.url):
+            with pg.expect_response(lambda r: part in r.url and r.request.method in ("PUT", "DELETE")) as res:
+                action()
+        return res.value
+
+    def reload():
+        pg.reload()
+        expect(pg.locator(".cal-list")).to_be_visible()
+        if pg.get_by_label("Jahr").input_value() != str(year):
+            with pg.expect_response(lambda r: f"year={year}" in r.url):
+                pg.get_by_label("Jahr").select_option(str(year))
+        expect(pg.locator(".count")).to_contain_text(str(year))
+
+    pg.locator("nav.tabs button").nth(1).click()
+    expect(pg.locator(".cal-list")).to_be_visible()
+    if pg.get_by_label("Jahr").input_value() != str(year):
+        pg.get_by_label("Jahr").select_option(str(year))
+    expect(pg.locator(".count")).to_contain_text(str(year))
+    expect(cards).to_have_count(13)
+
+    # Texte zum Meldeschluss, ohne Seite geprüft
+    texts = pg.evaluate("""async () => { const { deadlineText } = await import('/js/planning-list.js'); const t = new Date(2027, 0, 10, 23, 30);
+        return ['2027-02-01', '2027-01-31', '2027-01-11', '2027-01-10', '2027-01-09', null].map((d) => Object.values(deadlineText(d, t))); }""")
+    check(f"{bname} TL9: Meldeschluss ab 21 Tagen vorher hervorgehoben", texts == [
+        ["Meldeschluss 01.02.2027", False], ["Meldeschluss 31.01.2027, noch 21 Tage", True], ["Meldeschluss 11.01.2027, morgen", True],
+        ["Meldeschluss 10.01.2027, heute", True], ["Meldeschluss 09.01.2027 (vorbei)", False], ["Meldeschluss offen", False]], texts)
+
+    # Filter Altersklasse: Liste und Zahl der Athleten
+    everything = listed()
+    check(f"{bname} TL1: passende Athleten wie vom Server", fit(nord) == shown_fit(everything[f"{nord} U13/U15"]), fit(nord))
+    with pg.expect_response(lambda r: "ak=U13" in r.url):
+        chip("Altersklasse", "^U13").click()
+    u13 = listed("&ak=U13")
+    expect(cards).to_have_count(len(u13))
+    check(f"{bname} TL1: Filter U13 – nur Turniere mit U13, Zahl neu gerechnet", sorted(titles()) == sorted(u13)
+          and fit(nord) == shown_fit(u13[f"{nord} U13/U15"]) and u13[f"{nord} U13/U15"]["fit_own"] != everything[f"{nord} U13/U15"]["fit_own"], fit(nord))
+    with pg.expect_response(lambda r: f"events?year={year}" in r.url):
+        chip("Altersklasse", "^Alle").click()
+    expect(cards).to_have_count(13)
+
+    # Veranstalter: mehrere zugleich, bleibt nach dem Neuladen
+    organizer("^DBV").check()
+    organizer("^Gruppe Nord").check()
+    both = sorted(t for t, e in everything.items() if e["organizer"] in ("DBV", "GRN") and e["priority"] != 5)
+    check(f"{bname} TL2: DBV und Gruppe Nord zusammen", sorted(titles()) == both, titles())
+    reload()
+    check(f"{bname} TL2: Auswahl nach Neuladen noch da", sorted(titles()) == both and organizer("^DBV").is_checked(), titles())
+    chip("Veranstalter", "^Alle").click()
+    check(f"{bname} TL2: „Alle“ entfernt die Häkchen", cards.count() == 13 and not organizer("^DBV").is_checked() and not organizer("^Gruppe Nord").is_checked())
+
+    # Suche und Sortierung
+    pg.get_by_label("Suche").fill("beispielhafen")
+    check(f"{bname} TL8: Suche in Name und Ort", sorted(titles()) == sorted(t for t, e in everything.items() if e["place"] == "Beispielhafen"), titles())
+    check(f"{bname} TL8: Suchfeld behält den Fokus", pg.get_by_label("Suche").evaluate("i => i === document.activeElement"))
+    pg.get_by_label("Suche").fill("")
+    pg.get_by_label("Sortierung").select_option("deadline")
+    order = [everything[t]["entry_deadline"] or "9" for t in titles()]
+    check(f"{bname} TL8: nach Meldeschluss, ohne Meldeschluss zuletzt", order == sorted(order), order)
+    pg.get_by_label("Sortierung").select_option("fit")
+    order = [everything[t]["fit_own"] for t in titles()]
+    check(f"{bname} TL8: nach Zahl der Athleten", order == sorted(order, reverse=True), order)
+    pg.get_by_label("Sortierung").select_option("date")
+
+    # Priorität: ausblenden, rückgängig, Filter, zweiter Klick
+    marks = pg.locator(".cal-year i")
+    check(f"{bname} TL3: Jahresleiste mit einem Kästchen je Turnier, für Vorleseprogramme verborgen",
+          marks.count() == 13 and pg.locator('.cal-year[aria-hidden="true"]').count() == 1, marks.count())
+    res = change(lambda: prio(nord, 5).click())
+    check(f"{bname} TL3: Priorität gespeichert", res.status == 200 and res.request.post_data_json == {"priority": 5})
+    expect(card(nord)).to_have_count(0)
+    check(f"{bname} TL3: Priorität 5 – aus Liste und Leiste verschwunden", cards.count() == 12 and marks.count() == 12, (cards.count(), marks.count()))
+    toast = pg.locator(".cal-toast")
+    check(f"{bname} TL3: Meldung nennt das Turnier", nord in toast.inner_text(), toast.inner_text())
+    change(lambda: toast.get_by_role("button", name="Rückgängig").click())
+    expect(card(nord)).to_have_count(1)
+    check(f"{bname} TL3: „Rückgängig“ stellt Priorität 2 wieder her", prio(nord, 2).get_attribute("aria-pressed") == "true" and not toast.is_visible())
+    change(lambda: prio(nord, 5).click())
+    expect(card(nord)).to_have_count(0)
+    chip("Priorität", "^5 ausgeblendet").click()
+    expect(card(nord)).to_have_count(1)
+    check(f"{bname} TL3: Filter „5 ausgeblendet“ zeigt es", card("Muster International").count() == 1 and marks.count() == 14)
+    change(lambda: prio(nord, 5).click())
+    check(f"{bname} TL3: zweiter Klick auf dieselbe Zahl setzt auf offen", card(nord).locator('.cal-prio [aria-pressed="true"]').count() == 0)
+    change(lambda: prio(nord, 2).click())
+    check(f"{bname} TL3: „zuletzt geändert von“ am Knopf", "zuletzt geändert von Lena Leitung" in prio(nord, 2).get_attribute("title"))
+    chip("Priorität", "^5 ausgeblendet").click()
+    marks.last.click()
+    check(f"{bname} TL3: Klick in der Leiste springt zum Turnier", pg.evaluate("document.activeElement.closest('.cal-event')?.querySelector('h3').textContent") == titles()[-1])
+
+    # Überschneidung und Abweichung je Altersklasse
+    check(f"{bname} TL7: Priorität 2 und 4 – kein Hinweis", card(nord).locator(".cal-clash").count() == 0)
+    change(lambda: prio(mitte, 1).click())
+    expect(card(nord).locator(".cal-clash")).to_contain_text(mitte)
+    check(f"{bname} TL7: Überschneidung bei beiden genannt", nord in card(mitte).locator(".cal-clash").inner_text())
+    toggle = lambda title: card(title).locator("button.cal-open-btn")
+    toggle(nord).click()
+    expect(card(nord).locator(".cal-details li").first).to_be_visible()
+    change(lambda: card(nord).get_by_label("Priorität nur für U13").select_option("4"))
+    expect(card(nord).locator(".cal-clash")).to_have_count(0)
+    check(f"{bname} TL7: Abweichung hebt die Überschneidung auf und steht am Turnier", "U13 Priorität 4" in card(nord).inner_text())
+    change(lambda: card(nord).get_by_label("Priorität nur für U13").select_option(""))
+    expect(card(nord).locator(".cal-clash")).to_have_count(1)
+
+    # Vormerken
+    event_id = everything[f"{nord} U13/U15"]["id"]
+    athletes = call(pg, "GET", f"/api/calendar/events/{event_id}/athletes")
+    other = next(a for a in athletes["own"] if a["ak"] == "U13")
+    name = f"{other['last_name']}, {other['first_name']}"
+    before = fit(nord)
+    change(lambda: card(nord).get_by_label(re.compile("^" + re.escape(name))).check())
+    expect(card(nord).locator(".cal-nominated")).to_have_text("1 vorgemerkt")
+    reload()
+    check(f"{bname} TL4: vorgemerkt, nach Neuladen noch da", card(nord).locator(".cal-nominated").inner_text() == "1 vorgemerkt")
+    toggle(mitte).click()
+    row = card(mitte).locator(".cal-details li").filter(has_text=name)
+    expect(row).to_contain_text("Zeitgleich vorgemerkt: 1. Muster-RLT Nord")
+    check(f"{bname} TL5: Hinweis am Namen beim zeitgleichen Turnier", True)
+    toggle(nord).click()
+    expect(card(nord).locator(".cal-details li").first).to_be_visible()
+    check(f"{bname} TL4: Häkchen gesetzt, immer nur ein Turnier aufgeklappt", card(nord).get_by_label(re.compile("^" + re.escape(name))).is_checked()
+          and pg.locator(".cal-details").count() == 1)
+    check(f"{bname} TL6: letztes Jahr der AK getrennt aufgeführt, wenn es dort Athleten gibt ({len(athletes['up'])})",
+          (f"Letztes Jahr ihrer AK, können höher spielen: {len(athletes['up'])}" in card(nord).locator(".cal-details").inner_text()) == bool(athletes["up"]))
+    extra = athletes["others"][-1]
+    extra_name = f"{extra['last_name']}, {extra['first_name']}"
+    card(nord).get_by_label("Ausnahme hinzufügen").fill(extra["last_name"].upper())
+    res = change(lambda: card(nord).locator(".cal-found").get_by_role("button", name=re.compile(re.escape(extra_name))).click())
+    check(f"{bname} TL6: Ausnahme gespeichert", res.status == 200 and res.url.endswith(f"/nominations/{extra['player_id']}"), res.url)
+    expect(card(nord).locator(".cal-nominated")).to_have_text("2 vorgemerkt")
+    expect(card(nord).locator(".cal-details")).to_contain_text("Ausnahmen: 1")
+    check(f"{bname} TL6: Ausnahme ändert die Zahl der passenden nicht", fit(nord) == before, (before, fit(nord)))
+    change(lambda: card(nord).get_by_label(re.compile("^" + re.escape(extra_name))).uncheck())
+    expect(card(nord).locator(".cal-nominated")).to_have_text("1 vorgemerkt")
+    for link in card(nord).locator(".cal-details a").all():
+        check(f"{bname} TL6: Link nach außen abgesichert", link.get_attribute("rel") == "noopener noreferrer" and link.get_attribute("target") == "_blank")
+
+    # Fehler beim Speichern: Meldung, Anzeige wie auf dem Server
+    pg.route("**/priority", lambda r: r.fulfill(status=409, content_type="application/json", body='{"error":"busy"}'))
+    change(lambda: prio(nord, 3).click())
+    expect(toast).to_contain_text("Nicht gespeichert")
+    check(f"{bname} TL10: Fehlermeldung im sichtbaren Bereich, ohne „Rückgängig“", toast.evaluate(
+        "t => { const r = t.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }") and toast.locator("button").count() == 0)
+    check(f"{bname} TL10: Fehler gemeldet, Priorität unverändert", prio(nord, 2).get_attribute("aria-pressed") == "true")
+    pg.unroute("**/priority")
+
+    # Schnell hintereinander bewertet, während das erste Speichern noch läuft: eine Meldung für beide
+    held = []
+
+    def release(n):
+        """Wartet auf die n-te angehaltene Anfrage und lässt sie laufen."""
+        for _ in range(100):
+            if len(held) >= n:
+                break
+            pg.wait_for_timeout(50)
+        held[n - 1].continue_()
+
+    small = "Kleine Muster-Rangliste"
+    pg.route("**/priority", lambda r: held.append(r))
+    prio(nord, 5).click()
+    prio(small, 5).click()
+    release(1)
+    release(2)
+    expect(card(small)).to_have_count(0)
+    check(f"{bname} TL13: zwei schnelle Bewertungen – beide ausgeblendet, beide genannt", card(nord).count() == 0 and nord in toast.inner_text()
+          and small in toast.inner_text(), toast.inner_text())
+    pg.unroute("**/priority")
+    toast.get_by_role("button", name="Rückgängig").click()
+    expect(card(nord)).to_have_count(1)
+    expect(card(small)).to_have_count(1)
+    check(f"{bname} TL13: „Rückgängig“ holt beide zurück", prio(nord, 2).get_attribute("aria-pressed") == "true"
+          and card(small).locator('.cal-prio [aria-pressed="true"]').count() == 0)
+
+    # Zuklappen, während nach dem Vormerken noch geladen wird: bleibt zu
+    held.clear()
+    if card(nord).locator(".cal-details").count() == 0:
+        toggle(nord).click()
+    expect(card(nord).locator(".cal-details li").first).to_be_visible()
+    pg.route("**/athletes", lambda r: held.append(r))
+    card(nord).get_by_label(re.compile("^" + re.escape(name))).uncheck()
+    for _ in range(100):
+        if held:
+            break
+        pg.wait_for_timeout(50)
+    toggle(nord).click()
+    release(1)
+    pg.wait_for_timeout(400)
+    check(f"{bname} TL14: zugeklapptes Turnier bleibt zu", pg.locator(".cal-details").count() == 0)
+    pg.unroute("**/athletes")
+
+    # Nachladen scheitert: Liste bleibt stehen, erneut laden geht
+    pg.route(f"**/api/calendar/events?year={year}*", lambda r: r.fulfill(status=409, content_type="application/json", body='{"error":"busy"}'))
+    chip("Altersklasse", "^U13").click()
+    again = toast.get_by_role("button", name="Erneut laden")
+    expect(again).to_be_visible()
+    check(f"{bname} TL15: Liste und Filter bleiben beim alten Stand", cards.count() == 13 and chip("Altersklasse", "^Alle").get_attribute("aria-pressed") == "true", cards.count())
+    pg.unroute(f"**/api/calendar/events?year={year}*")
+    again.click()
+    expect(cards).to_have_count(len(u13))
+    check(f"{bname} TL15: „Erneut laden“ holt die Auswahl nach", chip("Altersklasse", "^U13").get_attribute("aria-pressed") == "true")
+    chip("Altersklasse", "^Alle").click()
+    expect(cards).to_have_count(13)
+
+    # Suchen, während ein anderes Jahr lädt: kein Skriptfehler, Anzeige bleibt beim alten Jahr
+    far = call(pg, "POST", "/api/calendar/events", {"title": "Ferner Cup", "start_date": f"{year + 10}-09-10", "end_date": f"{year + 10}-09-11", "classes": ["U15"]})["id"]
+    reload()
+    held.clear()
+    pg.route(f"**/api/calendar/events?year={year + 10}*", lambda r: held.append(r))
+    pg.get_by_label("Jahr").select_option(str(year + 10))
+    pg.get_by_label("Suche").fill("muster")
+    check(f"{bname} TL16: Suche während des Ladens", 0 < cards.count() < 13 + 1 and f"im Jahr {year}" in pg.locator(".count").inner_text(), pg.locator(".count").inner_text())
+    pg.get_by_label("Suche").fill("")
+    release(1)
+    expect(cards).to_have_count(1)
+    pg.unroute(f"**/api/calendar/events?year={year + 10}*")
+    pg.get_by_label("Jahr").select_option(str(year))
+    expect(cards).to_have_count(13)
+    call(pg, "DELETE", f"/api/calendar/events/{far}")
+
+    # Tastatur: Nach dem Ausblenden bleibt der Fokus in der Liste
+    prio(nord, 5).focus()
+    change(lambda: pg.keyboard.press("Enter"))
+    expect(card(nord)).to_have_count(0)
+    check(f"{bname} TL17: Fokus nach dem Ausblenden auf dem nächsten Turnier", pg.evaluate("!!document.activeElement.closest('.cal-event')"))
+    change(lambda: toast.get_by_role("button", name="Rückgängig").click())
+    expect(card(nord)).to_have_count(1)
+    check(f"{bname} TL17: nach „Rückgängig“ auf dem Turnier", nord in pg.evaluate("document.activeElement.closest('.cal-event')?.querySelector('h3').textContent || ''"))
+    toggle(nord).click()
+    expect(card(nord).locator(".cal-details li").first).to_be_visible()
+
+    for width in (768, 390):
+        pg.set_viewport_size({"width": width, "height": 900})
+        check(f"{bname} TL11: aufgeklapptes Turnier bei {width} px ohne Überlauf", no_overflow(pg))
+        if bname != "webkit":
+            pg.screenshot(path=os.path.join(OUT, f"{bname}-plan-{width}.png"), full_page=True)
+    pg.set_viewport_size({"width": 1280, "height": 900})
+    if bname != "webkit":
+        pg.screenshot(path=os.path.join(OUT, f"{bname}-plan.png"), full_page=True)
+
+    # Ohne Zugriff auf localStorage läuft die Seite trotzdem
+    pg.add_init_script("Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('gesperrt', 'SecurityError'); } })")
+    reload()
+    organizer("^DBV").check()
+    check(f"{bname} TL2: ohne Speicher im Browser nutzbar", 0 < cards.count() < 13)
+
+
+def planning_list_readers(browser, bname):
+    """Turnierplan nach Rechten: Trainer merkt vor, Prüfer bewertet, Kaderpflege sieht nur Zahlen."""
+    year = CAL_YEAR[bname]
+    for person, may_rate, may_nominate in (("Tina Training", False, True), ("Paul Prüfer", True, False), ("Karl Kaderpflege", None, None)):
+        s = Session(browser, bname, person)
+        pg = s.page
+        pg.locator(".tile", has_text="Turnierplanung").click()
+        expect(pg.locator(".cal-list")).to_be_visible()
+        pg.get_by_label("Jahr").select_option(str(year))
+        expect(pg.locator(".count")).to_contain_text(str(year))
+        card = pg.locator(".cal-event").filter(has=pg.locator("h3", has_text="1. Muster-RLT Nord"))
+        expect(card).to_have_count(1)
+        first = card.locator(".cal-prio button").first
+        if may_rate is None:
+            check(f"{bname} TL12: {person} sieht Zahlen, aber kein Aufklappen und keine Priorität",
+                  re.match(r"\d+", card.locator(".cal-fit").inner_text().strip()) is not None and card.locator("button.cal-open-btn").count() == 0
+                  and pg.locator(".cal-prio").count() == 0 and pg.get_by_role("group", name="Priorität").count() == 0)
+        else:
+            check(f"{bname} TL12: {person} – Prioritätsknöpfe {'frei' if may_rate else 'gesperrt'}", first.is_enabled() == may_rate)
+            card.locator("button.cal-open-btn").click()
+            box = card.locator('.cal-details li input[type="checkbox"]').first
+            expect(box).to_be_visible()
+            check(f"{bname} TL12: {person} – Vormerken {'frei' if may_nominate else 'gesperrt'}", box.is_enabled() == may_nominate
+                  and card.get_by_label("Ausnahme hinzufügen").count() == int(may_nominate) and card.locator(".cal-details select").count() == (2 if may_rate else 0))
+        s.close("turnierplan-" + person.split()[0].lower())
+
+
 def planning_readers(browser, bname):
     """Rechte nach S10: ohne calendar.import nur „Turnierplan“, ohne calendar Kachel gesperrt."""
     for person in ("Tina Training", "Paul Prüfer", "Karl Kaderpflege"):
         s = Session(browser, bname, person)
         s.page.locator(".tile", has_text="Turnierplanung").click()
-        expect(s.page.locator("table.cal-plan")).to_be_visible()
+        expect(s.page.locator(".cal-list")).to_be_visible()
         check(f"{bname} TP11: {person} sieht nur „Turnierplan“ ohne Bearbeiten",
               s.page.locator("nav.tabs button").all_inner_texts() == ["Turnierplan"] and s.page.get_by_role("button", name="Bearbeiten").count() == 0)
         s.page.goto(BASE + "/#/planung/import")
         s.page.wait_for_url("**/#/planung/turniere")
-        expect(s.page.locator("table.cal-plan")).to_be_visible()
+        expect(s.page.locator(".cal-list")).to_be_visible()
         check(f"{bname} TP11: {person} kann nichts anlegen", s.page.get_by_role("button", name="Turnier von Hand anlegen").count() == 0)
         check(f"{bname} TP11: {person} – Adresse des Imports führt zum Turnierplan", s.page.locator(".cal-import").count() == 0)
         s.close("planung-" + person.split()[0].lower())
@@ -1662,8 +1961,10 @@ def run(p, bname, first):
     # ---- Turnierplanung: verantwortlicher Trainer importiert, die anderen lesen
     s = Session(browser, bname, "Lena Leitung")
     planning_import(s, bname, first)
+    planning_list(s, bname)
     s.close("planung-leitung")
     planning_readers(browser, bname)
+    planning_list_readers(browser, bname)
 
     # ---- ohne Rolle
     s = Session(browser, bname, "Olga Ohnerolle")
@@ -1705,10 +2006,13 @@ def main():
             for i, name in enumerate(names):
                 browser = getattr(p, name).launch()
                 try:
+                    planning_players(browser, name)
                     s = Session(browser, name, "Lena Leitung")
                     planning_import(s, name, i == 0)
+                    planning_list(s, name)
                     s.close("planung-leitung")
                     planning_readers(browser, name)
+                    planning_list_readers(browser, name)
                 except Exception as e:
                     check(f"{name}: Planung ohne Abbruch", False, f"{type(e).__name__}: {str(e)[:600]}")
                 browser.close()

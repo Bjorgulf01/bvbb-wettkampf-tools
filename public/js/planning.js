@@ -5,12 +5,10 @@ import { el, clear, flash, formatDate } from './dom.js';
 import { formatTerm } from './money.js';
 import { END_BEFORE_START } from './tournaments.js';
 import { renderPlanningImport } from './planning-import.js';
+import { renderPlanList } from './planning-list.js';
 
 /** Altersklassen eines Turniers, wie auf dem Server (RowBuilder::CLASSES). */
-const CLASSES = ['U09', 'U11', 'U13', 'U15', 'U17', 'U19', 'O19'];
-
-/** Gewähltes Jahr im Turnierplan, bleibt beim Wechsel der Unterpunkte erhalten. run: nur die letzte Anfrage zählt. */
-const state = { year: null, run: 0 };
+export const CLASSES = ['U09', 'U11', 'U13', 'U15', 'U17', 'U19', 'O19'];
 
 /** sub: 'import', 'turniere' oder null (dann entscheidet der Inhalt des Kalenders). */
 export async function renderPlanning(root, sess, sub) {
@@ -33,7 +31,7 @@ export async function renderPlanning(root, sess, sub) {
   }, text);
   page.prepend(el('nav', { class: 'tabs', 'aria-label': 'Turnierplanung' },
     canImport ? tab('import', 'Turniere importieren') : null, tab('turniere', 'Turnierplan')));
-  await (sub === 'import' ? renderPlanningImport(box) : renderPlan(box, canImport));
+  await (sub === 'import' ? renderPlanningImport(box) : renderPlanList(box, sess));
 }
 
 export function showError(box, e) {
@@ -47,56 +45,15 @@ export function defaultYear(years, today = new Date()) {
   return candidates.find((y) => years.includes(y)) ?? wanted;
 }
 
-/** Vorläufiger Turnierplan: einfache Tabelle eines Jahres (Bewerten und Vormerken folgen mit Teil B). */
-async function renderPlan(box, canEdit) {
-  const run = ++state.run;
-  const wanted = state.year;
-  let events;
-  let years;
-  try {
-    const first = await api('GET', '/api/calendar/events' + (wanted ? '?year=' + wanted : ''));
-    years = first.years;
-    const shown = years.includes(wanted) ? wanted : defaultYear(years);
-    events = shown === wanted ? first.events : (await api('GET', '/api/calendar/events?year=' + shown)).events;
-    if (run !== state.run) return;
-    state.year = shown;
-  } catch (e) {
-    if (run !== state.run) return;
-    state.year = null; // beim nächsten Aufruf neu wählen, sonst hinge die Ansicht an diesem Jahr fest
-    showError(box, e);
-    return;
-  }
-  // Nach dem Speichern das Jahr des Turniers zeigen, sonst wäre ein neues Turnier womöglich nicht zu sehen.
-  const reload = (savedYear) => { if (savedYear) state.year = savedYear; return renderPlan(box, canEdit); };
-  const year = el('select', { onchange: async () => {
-    state.year = Number(year.value);
-    await reload();
-    box.querySelector('.toolbar select')?.focus(); // die Auswahl ist neu gezeichnet
-  } },
-    (years.length ? years : [state.year]).map((y) => el('option', { value: String(y), selected: y === state.year }, String(y))));
-  const count = events.length === 1 ? '1 Turnier' : `${events.length} Turniere`;
-  clear(box).append(
-    el('div', { class: 'toolbar' },
-      el('label', {}, 'Jahr', year),
-      el('span', { class: 'count' }, `${count} im Jahr ${state.year}`),
-      canEdit ? el('button', { type: 'button', onclick: () => eventDialog(null, reload) }, 'Turnier von Hand anlegen') : null),
-    el('div', { class: 'sc' }, el('table', { class: 'cal-plan' },
-      el('thead', {}, el('tr', {}, ['Termin', 'Name', 'Ort', 'AK', 'Meldeschluss', canEdit ? '' : null]
-        .filter((h) => h !== null).map((h) => el('th', {}, h)))),
-      el('tbody', {}, events.length ? events.map((e) => eventRow(e, canEdit, reload))
-        : el('tr', {}, el('td', { colspan: canEdit ? '6' : '5' }, 'Keine Turniere.'))))),
-  );
-}
-
-/** Tabellenzeile eines Turniers, auch für die Liste „Altersklasse fehlt“. */
-export function eventRow(e, canEdit, onSaved) {
+/** Tabellenzeile eines Turniers in der Liste „Altersklasse fehlt“. */
+export function eventRow(e, onSaved) {
   return el('tr', { dataset: { id: String(e.id) }, class: e.cancelled ? 'passive' : null },
     el('td', { class: 'nowrap' }, formatTerm(e.start_date, e.end_date)),
     el('td', {}, el('b', {}, e.title), e.cancelled ? [' ', el('span', { class: 'cal-cancelled' }, 'abgesagt')] : null),
     el('td', {}, [e.place, e.country && e.country !== 'Deutschland' ? e.country : null].filter(Boolean).join(', ') || '–'),
     el('td', {}, e.classes.map((c) => c.ak).join(', ') || 'fehlt'),
     el('td', { class: 'nowrap' }, e.entry_deadline ? formatDate(e.entry_deadline) : '–'),
-    canEdit ? el('td', {}, el('button', { type: 'button', 'aria-label': 'Bearbeiten: ' + e.title, onclick: () => eventDialog(e, onSaved) }, 'Bearbeiten')) : null);
+    el('td', {}, el('button', { type: 'button', 'aria-label': 'Bearbeiten: ' + e.title, onclick: () => eventDialog(e, onSaved) }, 'Bearbeiten')));
 }
 
 const FIELDS = {
