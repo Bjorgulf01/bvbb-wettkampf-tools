@@ -160,6 +160,7 @@ $lead = (int) $pdo->lastInsertId();
 foreach ($roles as $r) {
     $role->execute([$lead, $r]);
 }
+$coach->execute(['Leitung', 'Lena', $lead]); // ohne Eintrag in der Betreuerliste kann sie nichts in die Abrechnung übernehmen
 $playerId = static function (string $lastName) use ($pdo): int {
     $st = $pdo->prepare('SELECT id FROM players WHERE last_name = ?');
     $st->execute([$lastName]);
