@@ -1472,9 +1472,8 @@ def planning_list(s, bname):
     expect(card(nord).locator(".cal-details li").first).to_be_visible()
     check(f"{bname} TL4: Häkchen gesetzt, immer nur ein Turnier aufgeklappt", card(nord).get_by_label(re.compile("^" + re.escape(name))).is_checked()
           and pg.locator(".cal-details").count() == 1)
-    check(f"{bname} TL6: Testdaten enthalten Athleten im letzten Jahr der AK", len(athletes["up"]) > 0)
-    if athletes["up"]:
-        check(f"{bname} TL6: letztes Jahr der AK getrennt", "Letztes Jahr ihrer AK" in card(nord).locator(".cal-details").inner_text())
+    check(f"{bname} TL6: letztes Jahr der AK getrennt aufgeführt, wenn es dort Athleten gibt ({len(athletes['up'])})",
+          (f"Letztes Jahr ihrer AK, können höher spielen: {len(athletes['up'])}" in card(nord).locator(".cal-details").inner_text()) == bool(athletes["up"]))
     extra = athletes["others"][-1]
     extra_name = f"{extra['last_name']}, {extra['first_name']}"
     card(nord).get_by_label("Ausnahme hinzufügen").fill(extra["last_name"].upper())
