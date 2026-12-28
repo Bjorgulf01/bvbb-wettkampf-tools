@@ -1778,6 +1778,10 @@ def planning_views(s, bname, name):
     check(f"{bname} TA2: Vormerkungen als Text, abgesagte gekennzeichnet", "Vorgemerkt:" in text and nord["title"] in text and f"{junior['title']} (abgesagt)" in text, text)
     fresh = next(a for a in call(pg, "GET", f"/api/calendar/athletes?year={year}")["athletes"] if a["player_id"] == me["player_id"])
     check(f"{bname} TA2: ein Farbfeld je passendem Turnier", mine.locator(".cal-mark").count() == len(fresh["matching"]) and len(fresh["matching"]) > 0, len(fresh["matching"]))
+    mine.locator("summary").click()
+    listed = mine.locator("details li").all_inner_texts()
+    check(f"{bname} TA2: passende Turniere auch als Text mit Priorität", len(listed) == len(fresh["matching"])
+          and all(any(e["title"] in t and "interessant" in t for t in listed) for e in events if e["id"] in fresh["matching"]), listed)
     check(f"{bname} TA2: ohne Vormerkung", "Noch nicht vorgemerkt" in rows.filter(has=pg.locator("h3", has_text=full(free))).inner_text())
     pg.get_by_label("Name", exact=True).fill(me["last_name"].upper())
     check(f"{bname} TA3: Suche nach dem Namen", all(me["last_name"] in n for n in rows.locator("h3").all_inner_texts()) and 0 < rows.count() < len(athletes))
@@ -1816,6 +1820,8 @@ def planning_views(s, bname, name):
     pg.get_by_label(re.compile("^Plan für")).select_option("")
     expect(pg).to_have_url(re.compile("#/planung/druck$"))
     expect(paper).to_contain_text("Alle Altersklassen")
+    expect(pg.get_by_label(re.compile("^Plan für"))).to_be_focused()
+    check(f"{bname} TE3: Fokus bleibt auf der Auswahl", True)
     text = paper.inner_text()
     effective = lambda e: [c["ak"] for c in e["classes"] if (c["priority"] or e["priority"]) in (1, 2)]
     want = [e["title"] for e in call(pg, "GET", f"/api/calendar/events?year={year}")["events"] if effective(e) and not e["cancelled"]]
@@ -1842,6 +1848,46 @@ def planning_views(s, bname, name):
         if bname != "webkit":
             pg.screenshot(path=os.path.join(OUT, f"{bname}-eltern-{width}.png"))
     pg.set_viewport_size({"width": 1280, "height": 900})
+
+    # Turnier ohne Altersklasse, Fehler beim Jahreswechsel, späte Antwort. Das Jahr danach gibt es nur in dieser Seite.
+    mode = {"next": "fail"}
+
+    def patched(route):
+        late = f"year={year + 1}" in route.request.url
+        if late and mode["next"] == "fail":
+            route.fulfill(status=409, json={"error": "conflict"})
+            return
+        if late:
+            pg.wait_for_timeout(700)
+        answer = route.fetch()
+        data = answer.json()
+        data["years"] = [year, year + 1]
+        data["events"].append({**nord, "id": 999999, "title": "Muster ohne AK", "classes": [], "priority": 1, "cancelled": False})
+        route.fulfill(response=answer, json=data)
+
+    pg.route("**/api/calendar/events?*", patched)
+    view("Athleten").click()
+    expect(rows).to_have_count(len(athletes))
+    view("Plan für Eltern").click()
+    expect(paper).to_be_visible()
+    check(f"{bname} TE3: Turnier ohne Altersklasse steht im allgemeinen Plan", titles() == want + ["Muster ohne AK"], titles())
+    pg.get_by_label("Jahr").select_option(str(year + 1))
+    expect(pg.locator("#flash")).to_be_visible()
+    check(f"{bname} TE7: Fehler beim Jahreswechsel lässt den Plan stehen", paper.is_visible() and pg.get_by_label("Jahr").input_value() == str(year))
+    view("Athleten").click()
+    expect(rows).to_have_count(len(athletes))
+    pg.get_by_label("Jahr").select_option(str(year + 1))
+    expect(pg.get_by_label("Jahr")).to_have_value(str(year))
+    check(f"{bname} TE7: Fehler beim Jahreswechsel lässt die Athleten stehen", rows.count() == len(athletes))
+    mode["next"] = "slow"
+    pg.get_by_label("Jahr").select_option(str(year + 1))
+    view("Turniere").click()
+    expect(pg.locator(".cal-list")).to_be_visible()
+    pg.wait_for_timeout(1500)
+    view("Plan für Eltern").click()
+    expect(paper).to_be_visible()
+    check(f"{bname} TE7: späte Antwort einer verlassenen Ansicht ändert das Jahr nicht", f"Turnierplan {year}" in paper.inner_text() and f"Turnierplan {year + 1}" not in paper.inner_text())
+    pg.unroute("**/api/calendar/events?*")
 
     # Ohne Vormerkung, unbekannte Nummer, Titel nach dem Verlassen
     pg.get_by_label(re.compile("^Plan für")).select_option(str(free["player_id"]))
@@ -1894,6 +1940,14 @@ def planning_list_readers(browser, bname):
                   and card.get_by_role("button", name="In Turnierabrechnung übernehmen").count() == int(may_nominate)
                   and card.get_by_role("button", name="Einladungstext für Spond").count() == int(may_nominate)
                   and card.get_by_label("Ausnahme hinzufügen").count() == int(may_nominate) and card.locator(".cal-details select").count() == (2 if may_rate else 0))
+        if may_nominate:
+            someone = call(pg, "GET", f"/api/calendar/athletes?year={year}")["athletes"][0]
+            pg.goto(BASE + f"/#/planung/druck/{someone['player_id']}")
+            expect(pg.locator(".print-paper")).to_be_visible()
+            named = someone["last_name"] in pg.title()
+            pg.locator("#logout").click()
+            expect(pg.locator("#bar")).to_be_hidden()
+            check(f"{bname} TE2: nach dem Abmelden kein Name im Titel", named and someone["last_name"] not in pg.title(), pg.title())
         s.close("turnierplan-" + person.split()[0].lower())
 
 

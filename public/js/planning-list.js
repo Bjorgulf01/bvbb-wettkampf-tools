@@ -48,7 +48,7 @@ export const planChoice = {
   get year() { return state.year; },
   set year(year) { state.year = year; },
   get aks() { return (state.filter ??= loadFilter()).aks; },
-  set aks(aks) { this.aks; state.filter.aks = aks; saveFilter(state.filter); },
+  set aks(aks) { (state.filter ??= loadFilter()).aks = aks; saveFilter(state.filter); },
 };
 
 /** Turniere des Jahres; ohne Jahr oder ohne Turniere darin die des voreingestellten. */
@@ -167,10 +167,10 @@ export async function renderPlanList(box, sess) {
       id = data.events.some((e) => e.id === open) ? open : null;
       loaded = id && can.athletes ? await api('GET', `/api/calendar/events/${id}/athletes`) : null;
     } catch (e) {
-      if (run === state.run && waiting === 0) loadFailed(e);
+      if (run === state.run && waiting === 0 && box.isConnected) loadFailed(e);
       return;
     }
-    if (run !== state.run || waiting > 0) return;
+    if (run !== state.run || waiting > 0 || !box.isConnected) return; // überholt oder inzwischen auf einer anderen Seite
     state.year = shownYear = data.year;
     filter.aks = aks;
     wanted = { year: shownYear, aks };

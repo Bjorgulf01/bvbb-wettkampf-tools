@@ -216,6 +216,7 @@ Als `trainer-leitung` („Lena Leitung“), soweit nichts anderes dasteht.
 | TE1 | „Plan für Eltern“ eines Athleten | nur sein Name und seine Turniere, Stand und Hinweis auf Spond | | |
 | TE2 | als PDF speichern: einmal in Firefox, einmal in Safari auf dem iPad | Dateiname `Turnierplan_JJJJ_Nachname_Vorname`; Stand und Hinweis auf jedem Blatt; keine Knöpfe | | |
 | TE3 | allgemeiner Plan, mit und ohne Altersklasse | keine Namen, keine Prioritäten, keine abgesagten Turniere | | |
+| TE7 | Jahr wechseln, während die Verbindung unterbrochen ist | Meldung, die bisherige Anzeige bleibt stehen | | |
 | TE6 | Plan eines Athleten ohne Vormerkung | „Noch für kein Turnier vorgemerkt.“ | | |
 
 ## Allgemein

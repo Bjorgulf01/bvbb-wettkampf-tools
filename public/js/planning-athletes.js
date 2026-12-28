@@ -1,7 +1,7 @@
 // Turnierplan, Ansicht „Athleten“ (Plan Turnierplanung, Task 10): Wer noch nirgends vorgemerkt ist, steht oben.
 // Reihenfolge, Altersklassen und passende Turniere (Priorität 1 oder 2) kommen vom Server.
-import { api } from './api.js';
-import { el, clear } from './dom.js';
+import { api, errorText, ApiError } from './api.js';
+import { el, clear, flash } from './dom.js';
 import { formatTerm } from './money.js';
 import { showError } from './planning.js';
 import { PRIORITIES, akGroup, effective, fetchEvents, fullName, pickAk, planChoice } from './planning-list.js';
@@ -28,11 +28,14 @@ export async function renderPlanAthletes(box, sess) {
     try {
       const events = await fetchEvents(year);
       const res = await api('GET', '/api/calendar/athletes?year=' + events.year);
-      if (mine !== run) return;
+      if (mine !== run || !box.isConnected) return; // überholt oder inzwischen auf einer anderen Seite
       data = events;
       athletes = res.athletes;
     } catch (e) {
-      if (mine === run) showError(box, e);
+      if (mine !== run || !box.isConnected || (e instanceof ApiError && e.status === 401)) return;
+      if (!data) { showError(box, e); return; }
+      yearSelect.value = String(data.year); // die letzte Anzeige bleibt stehen
+      flash(errorText(e), 'err');
       return;
     }
     planChoice.year = data.year;
@@ -59,18 +62,17 @@ export async function renderPlanAthletes(box, sess) {
   function row(a, events) {
     const matching = a.matching.map((id) => events.get(id)).filter(Boolean);
     const nominated = a.nominated.map((id) => events.get(id)).filter(Boolean);
+    const priority = (e) => effective(e, [a.ak])[0];
     const label = (e) => `${formatTerm(e.start_date, e.end_date)} ${e.title}`;
     const facts = [a.ak || 'Jahrgang fehlt', a.birth_year, a.roster_status, a.club_short].filter(Boolean).join(', ');
     return el('article', { class: 'cal-athlete' },
       el('div', {}, el('h3', {}, fullName(a)), el('div', {}, facts),
         a.up_class ? el('div', {}, `letztes Jahr ${a.ak}, kann ${a.up_class} spielen`) : null),
       el('div', {},
-        showPriority ? el('div', { class: matching.length ? 'cal-marks' : 'cal-marks cal-alert' },
-          matching.map((e) => {
-            const priority = effective(e, [a.ak])[0];
-            return el('i', { class: 'cal-mark p' + priority, title: `${label(e)}, ${PRIORITIES[priority]}` });
-          }),
-          matching.length ? (matching.length === 1 ? '1 passendes Turnier' : `${matching.length} passende Turniere`) : 'kein passendes Turnier') : null,
+        !showPriority ? null : !matching.length ? el('div', { class: 'cal-alert' }, 'kein passendes Turnier') : el('details', {},
+          el('summary', {}, matching.map((e) => [el('i', { class: 'cal-mark p' + priority(e) }), ' ']),
+            matching.length === 1 ? '1 passendes Turnier' : `${matching.length} passende Turniere`),
+          el('ul', {}, matching.map((e) => el('li', {}, `${label(e)}, ${PRIORITIES[priority(e)]}`)))),
         el('div', {}, nominated.length ? 'Vorgemerkt: ' + nominated.map((e) => label(e) + (e.cancelled ? ' (abgesagt)' : '')).join('; ') : 'Noch nicht vorgemerkt')),
       showPriority ? el('a', { href: '#/planung/druck/' + a.player_id, 'aria-label': 'Plan für Eltern: ' + fullName(a) }, 'Plan für Eltern') : null);
   }

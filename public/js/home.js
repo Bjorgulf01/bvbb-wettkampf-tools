@@ -59,6 +59,7 @@ function showLogin() {
   setCsrf(null);
   for (const d of document.querySelectorAll('dialog')) d.close(); // offene Formulare nicht über der Anmeldeseite lassen
   document.getElementById('bar').hidden = true;
+  setTitle('Anmeldung'); // sonst bliebe der Name aus einem persönlichen Turnierplan im Titel stehen
   if (location.hash) history.replaceState(null, '', location.pathname);
   renderLogin(root, start);
 }

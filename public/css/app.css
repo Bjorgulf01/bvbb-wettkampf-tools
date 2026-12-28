@@ -305,8 +305,8 @@ dialog .hint { color: var(--muted); font-size: 13.5px; }
 .cal-athlete:last-child { border-bottom-width: 1px; }
 .cal-athlete h3 { font-size: 15px; margin: 0; }
 .cal-athlete a { color: var(--ac); }
-.cal-marks { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; }
-.cal-marks .cal-mark:last-of-type { margin-right: 6px; }
+.cal-athlete summary { cursor: pointer; }
+.cal-athlete ul { margin: 4px 0; padding-left: 20px; }
 .cal-toast { position: fixed; left: 12px; right: 12px; bottom: 16px; z-index: 12; width: fit-content; margin: 0 auto; display: flex; flex-wrap: wrap;
   gap: 8px 14px; align-items: center; padding: 10px 14px; border: 1px solid var(--ac); border-radius: 8px; background: var(--bar);
   box-shadow: 0 2px 14px rgba(0,0,0,.3); overflow-wrap: anywhere; }
