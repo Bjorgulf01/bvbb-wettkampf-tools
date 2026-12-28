@@ -4,10 +4,10 @@ Diese Datei ist das gemeinsame Gedächtnis für beide Entwicklungsrechner. Claud
 
 | Feld | Wert |
 |---|---|
-| Zuletzt bearbeitet | 28.12.2026, MacBook (Claude Code), Zweig docs-abnahme-1.6.0 |
-| Aktueller Zweig | docs-abnahme-1.6.0 (nur Status: Abnahme Turnierplanung Teil A, Pull-Request #54) |
+| Zuletzt bearbeitet | 28.12.2026, MacBook (Claude Code), Zweig turnierplanung-6-altersklassen |
+| Aktueller Zweig | turnierplanung-6-altersklassen (Turnierplanung Task 6: passende Altersklassen) |
 | Letzte fertige Aufgabe | Turnierplanung Task 4, Version 1.6.0 (28.12.2026, Pull-Request #53, Abschnitt „Turnierplanung“); davor Version 1.5.0 lokal abgenommen (16.12.2026, Projektinhaber, Apache-Vorschau, alles in Ordnung); davor lokale Abnahme mit Apache (Pull-Requests #46, #47) und Kaderliste: Oberfläche (Pull-Requests #43, #44) |
-| In Arbeit | keine Programmieraufgabe. **Nächster Schritt:** Turnierplanung Task 6 (Teil B). Vorher beim Projektinhaber: Kürzel des BVBB als Veranstalter nennen und die BEC-Liste importieren (Abschnitt „Turnierplanung“, „Abnahme Teil A“). Stufe 2c der Turnierabrechnung ist zurückgestellt |
+| In Arbeit | Turnierplanung Task 6, fertig, Pull-Request #55, wartet auf Freigabe. **Nächster Schritt danach:** Turnierplanung Task 7 (Schnittstelle für Plan, Prioritäten und Vormerkungen). Beim Projektinhaber offen, hält Task 7 nicht auf: BEC-Liste und zweiter DBV-Export mit den BVBB-Turnieren importieren, daraus das Kürzel des BVBB (Abschnitt „Turnierplanung“, „Abnahme Teil A“). Stufe 2c der Turnierabrechnung ist zurückgestellt |
 
 ## Aufgabenstand (Etappe 1)
 
@@ -342,7 +342,8 @@ Plan: `docs/superpowers/plans/2026-12-27-turnierplanung.md` (freigegeben am 27.1
 | 2 Dateien lesen und abgleichen | fertig, Pull-Request #51 am 28.12.2026 zusammengeführt | `src/Calendar/`, ohne Datenbank. Ausnahme im pre-commit nur für `tests/fixtures/calendar/dbv.csv` und `turnierliste.csv` (erfunden) |
 | 3 Importschnittstelle | fertig, Pull-Request #52 am 28.12.2026 zusammengeführt | `CalendarImportController`, `CalendarController`, `CalendarRepo`; Rechenlogik ohne Datenbank in `EventMerge`, `ImportPlan`, `CalendarInput` |
 | 4 Oberfläche Import, Auslieferung Teil A | fertig, Pull-Request #53 am 28.12.2026 zusammengeführt; Abnahme Teil A gemeldet, DBV-Import belegt, BEC-Liste und zweiter DBV-Export offen | `planning.js`, `planning-import.js`, Version 1.6.0; README „Turniere importieren“ und „Von 1.5.0 auf 1.6.0“ (007, 008). Paket und Abnahme erst nach dem Zusammenführen |
-| 6 bis 11 Teil B | offen | |
+| 6 Passende Altersklassen | fertig, Zweig `turnierplanung-6-altersklassen`, Pull-Request #55 | `src/Domain/SeasonAge.php`, reine Rechenlogik ohne Datenbank |
+| 7 bis 11 Teil B | offen | |
 
 - **Tests (27.12.2026, Windows-PC, PHP 8.4, `bvbb_test_pc`):** alle Tests grün, 0 übersprungen. (Anzahl am 28.12.2026 berichtigt: Der Stand nach Task 1 enthält 460 Tests, davon 249 mit Datenbank; hier standen 479 und 268, je 19 zu viel.) Im Gesamtlauf waren zwei Tests rot, weil sie die alten Rechte und genau sechs Migrationen erwarteten (`AuthTest`, `SqlMigrationsTest`). Erwartungen angepasst, beide Dateien danach vollständig grün. Kein Rauchtest: In der Oberfläche ändert sich nur der Anzeigename der neuen Rolle.
 - **Review:** ein unabhängiger Reviewer, Spezifikation und Qualität in Ordnung. Behoben: Der Test sichert ab, dass `trainer-leitung` nur `lead_coach` hat; der Kommentar in 008 nennt, was nach einem abgebrochenen Import in phpMyAdmin zu löschen ist. Bewusst offen: 008 lässt sich nach einem solchen Abbruch nicht einfach wiederholen (wie 002 und 005).
@@ -355,6 +356,10 @@ Plan: `docs/superpowers/plans/2026-12-27-turnierplanung.md` (freigegeben am 27.1
 - **Entscheidung (Projektinhaber, 28.12.2026):** Streicht eine Quelle eine Altersklasse, geht deren eigene Priorität verloren, auch wenn die Altersklasse später zurückkommt. Das bleibt so.
 - **Bekannt, vertretbar:** Bei mehreren gleichnamigen Turnieren am selben Termin fragt die Vorschau bei einer Zeile ohne Kennung jedes Mal nach, und `missing` kann das jeweils andere nennen.
 - **Für Task 4 beachten:** Eine zusammengeführte Zeile trägt als `result` `updated` oder `unchanged`. Nach einer Entscheidung ist `suspects` leer, die Oberfläche muss sich die Auswahl merken. Weitere Fehler: 409 `undecided` mit `lines`, 409 `busy`, 413 `too_large`, 422 `invalid` mit `fields` und `lines` bei falschen Entscheidungen. Befund `broken_row` (Zeile nicht lesbar): Solche Turniere können in `missing` stehen, darauf hinweisen. Eine geänderte Disziplin steht in `changes` als Feld `disciplines`. `unsupported_version` nennt die gelesene Nummer nicht, der Text im Plan sieht sie vor.
+- **Tests Task 6 (28.12.2026, MacBook, PHP 8.4, `bvbb_test_mac`):** alle 517 Tests grün, 0 fehlgeschlagen, 0 übersprungen, davon 4 neu (ohne Datenbank). Kein Rauchtest: Die Oberfläche ist unverändert.
+- **Review Task 6 (28.12.2026):** keine kritischen oder wichtigen Befunde. Ergänzt: Testwerte für das erste und letzte Jahr U15.
+- **Für Task 7 beachten:** `SeasonAge::classes` je Spieler und Jahr einmal berechnen, `fit` je Turnier; für den Filter `ak` nur die begrenzte AK-Liste übergeben. Das Jahr aus `start_date` vorher in `int` umwandeln (`strict_types`). `classes()['up']` ist eine Liste mit höchstens einem Eintrag, `up_class` in der Antwort ein Einzelwert.
+- **Abnahme nach Teil A wiederholen:** Die Testläufe zu Task 6 haben den DBV-Import in `bvbb_test_mac` gelöscht. Für BEC-Liste und zweiten DBV-Export die Datenbank neu füllen (README, „Version lokal abnehmen“) und den ersten DBV-Export wieder zuerst importieren.
 - **Abnahme Teil A (28.12.2026, Projektinhaber):** gemeldet als „erledigt, alles ok“. Paket 1.6.0 (Commit 4e074c4) lief in der Apache-Vorschau auf dem MacBook, `check-abnahme.php` 14 von 14 OK. In der Vorschau belegt: DBV-Export importiert, 41 neu, nichts übersprungen, wie erwartet. **Noch offen:** BEC-Liste (erwartet 111 neu, 20 übersprungen, 8 ohne Altersklasse) und der zweite DBV-Export mit den BVBB-Turnieren samt Kürzel des Veranstalters (im Plan, S2, nachtragen). Im ersten Export stehen nur DBV, GRM, GRW, GRSO und GRN.
 - **Tests Task 4 (28.12.2026, MacBook, PHP 8.4, `bvbb_test_mac`):** alle 513 Tests grün, 0 fehlgeschlagen, 0 übersprungen (vorhandene Tests erweitert, keine neuen dazu).
 - **Rauchtest Task 4 (28.12.2026, MacBook):** 943 Prüfungen grün in Chromium, Firefox und WebKit, neu TP1 bis TP14. `smoke.py --nur-planung` prüft nur die Turnierplanung. Bildschirmfotos macht er dabei nicht in WebKit: Playwright setzt dort einen Stil ein, den unsere CSP ablehnt, das ergab einen falschen Konsolenfehler.
