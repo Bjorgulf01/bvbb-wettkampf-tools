@@ -213,3 +213,33 @@ aside.side { flex: none; width: 25rem; max-height: 70vh; display: flex; flex-dir
 .side-foot { margin: 0; padding: 10px 14px; border-top: 1px solid var(--bd); align-items: center; background: var(--bar); }
 .side-foot .saved { margin-right: auto; color: var(--ok); font-size: 13.5px; }
 button.x { padding: 4px 9px; }
+
+/* Turnierplanung */
+.cal-sources { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 12px; margin: 12px; }
+.cal-sources .panel { margin: 0; }
+.cal-sources ol { margin: 4px 0 8px; padding-left: 20px; }
+.cal-sources a { color: var(--ac); }
+.cal-sources .last { margin: 4px 0 0; font-size: 13.5px; }
+.cal-noclass .panel { margin-top: 12px; }
+.planning .toolbar input[type=file] { max-width: 100%; }
+.planning .toolbar label { flex-wrap: wrap; }
+.cal-import h2, .cal-import li, .cal-change { overflow-wrap: anywhere; }
+.cal-import h3 { font-size: 15px; margin: 10px 0 6px; }
+.cal-import details { margin: 6px 0; }
+.cal-import summary { cursor: pointer; }
+.cal-import .chips { margin-top: 10px; }
+.cal-import .actions { align-items: center; flex-wrap: wrap; }
+.cal-open { color: var(--muted); font-size: 13.5px; }
+.cal-dup { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 10px; }
+.cal-card { flex: 1 1 240px; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 10px;
+  border: 1px solid var(--warn-bd); border-radius: 8px; overflow-wrap: anywhere; }
+.cal-card button { margin-top: 6px; }
+.cal-card button[aria-pressed="true"] { background: var(--ac); border-color: var(--ac); color: #fff; }
+.cal-change { display: block; }
+.cal-cancelled { color: var(--err); font-weight: bold; font-size: 12.5px; }
+fieldset.cal-classes { border: 1px solid var(--bd); border-radius: 6px; margin: 0; padding: 6px 10px; display: flex; flex-wrap: wrap; gap: 4px 14px; }
+fieldset.cal-classes legend { font-size: 13.5px; font-weight: bold; }
+fieldset.cal-classes label { flex-direction: row; align-items: center; font-weight: normal; }
+fieldset.cal-classes.bad { border-color: var(--err); }
+.form fieldset.full { grid-column: 1 / -1; }
+dialog .hint { color: var(--muted); font-size: 13.5px; }

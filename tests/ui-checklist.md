@@ -23,7 +23,7 @@ Jeder Punkt in Firefox und Safari. Für „Netzwerk“ die Entwicklerwerkzeuge �
 
 | # | Schritt | Erwartet | Firefox | Safari |
 |---|---|---|---|---|
-| S1 | admin | Kaderliste und Verwaltung aktiv; Turniere, Jahresübersicht, NADA/Sportmedizin gesperrt mit „folgt“ | | |
+| S1 | admin | Turniere, Turnierplanung, Kaderliste und Verwaltung aktiv; Jahresübersicht, NADA/Sportmedizin gesperrt mit „folgt“ | | |
 | S2 | `trainer` (coach), `basis`, `pruefer`, `nada` | Kaderliste aktiv, Verwaltung nur für `pruefer` (nur Protokoll) | | |
 
 ## Kaderliste
@@ -171,6 +171,27 @@ Jeder Punkt in Firefox und Safari. Für „Netzwerk“ die Entwicklerwerkzeuge �
 | P5 | PDF über zwei Seiten (Firefox am PC, Safari auf dem iPad) | „Entwurf, nicht geprüft“ oben auf jeder Seite; keine Tabellenzeile über zwei Seiten getrennt; Tabellenkopf wiederholt | | |
 | P6 | Turnier nur mit einer Absage: Druckansicht | Berlin und Brandenburg „–“ mit Hinweis | | |
 | P7 | als `trainer-kaderpflege` ohne Zuordnung: `#/turniere/{id}/druck` | „Turnier nicht gefunden.“ | | |
+
+## Turnierplanung, Teil A (1.6.0)
+
+Als `trainer-leitung` („Lena Leitung“), soweit nichts anderes dasteht.
+
+| # | Schritt | Erwartet | Firefox | Safari |
+|---|---|---|---|---|
+| TP1 | Kachel „Turnierplanung“ öffnen | Unterpunkte „Turniere importieren“ und „Turnierplan“; mit Turnieren im Kalender öffnet sich der Turnierplan (bei leerem Kalender der Import, das prüft der Rauchtest); „Zurück“ im Browser führt zur Startseite | | |
+| TP2 | „Turniere importieren“ | Anleitung für den DBV (mit Hinweis zu den Turnieren des BVBB) und für die BVBB-Turnierliste, je mit letztem Import (Datum, Person, Zahl der Turniere) | | |
+| TP3 | falsche Datei hochladen (Kaderliste als CSV, leere Datei, Excel-Datei; lässt sie sich nicht auswählen, vorher in `.csv` umbenennen) | verständliche Meldung, keine Vorschau, nichts gespeichert | | |
+| TP4 | DBV-Export hochladen | „Erkannt: DBV-Export“, Zahlen, Filter; erst „Übernehmen“ speichert | | |
+| TP5 | „Turnierplan“ | Termin, Name, Ort, AK, Meldeschluss; Auswahl des Jahres | | |
+| TP6 | BVBB-Turnierliste hochladen | „Erkannt: BVBB-Turnierliste-1, Quelle …, Stand …“; mögliche Dubletten mit beiden Turnieren nebeneinander; „Übernehmen“ gesperrt und nennt die Zahl der offenen Entscheidungen; nach der Entscheidung frei | | |
+| TP7 | „Altersklasse fehlt“: Bearbeiten, AK ankreuzen, speichern | das Turnier verschwindet aus dieser Liste und steht mit AK im Turnierplan | | |
+| TP8 | „Turnier von Hand anlegen“, danach im Turnierplan bearbeiten und löschen | Pflichtfelder werden markiert; Löschen nur bei von Hand angelegten Turnieren, mit Rückfrage | | |
+| TP9 | dieselbe Datei noch einmal hochladen | alles „unverändert“ | | |
+| TP10 | schmales Fenster, iPad hochkant | nichts läuft über den Rand, Tabellen scrollen für sich | | |
+| TP11 | `trainer`, `pruefer`, `kaderpflege` | nur „Turnierplan“, kein Bearbeiten | | |
+| TP12 | `basis`, `nada` | Kachel gesperrt | | |
+| TP13 | Vorschau öffnen, in einem zweiten Fenster ein Turnier mit gleichem Termin und gleicher AK anlegen, dann „Übernehmen“ | nichts gespeichert, neue Vorschau mit Hinweis und Rückfrage | | |
+| TP14 | Turnier bearbeiten: Meldeschluss nur halb ausfüllen; Jahr zweistellig eingeben | Meldung am Feld, nichts gespeichert | | |
 
 ## Allgemein
 

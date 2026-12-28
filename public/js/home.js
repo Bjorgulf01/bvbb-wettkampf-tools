@@ -9,6 +9,7 @@ import { renderAdmin } from './admin.js';
 import { renderTournaments } from './tournaments.js';
 import { renderTournament } from './tournament.js';
 import { renderPrint } from './print.js';
+import { renderPlanning } from './planning.js';
 
 const root = document.getElementById('app');
 let me = null;
@@ -64,6 +65,7 @@ function showLogin() {
 
 const TILES = [
   { key: 'tournaments', icon: '€', title: 'Turniere', hash: '#/turniere', show: () => canTournaments() },
+  { key: 'planning', icon: '▦', title: 'Turnierplanung', hash: '#/planung', show: () => can('calendar') },
   { key: 'roster', icon: '☰', title: 'Kaderliste', hash: '#/kader', show: () => can('player.basic') },
   { key: 'year', icon: '∑', title: 'Jahresübersicht', note: 'folgt' },
   { key: 'health', icon: '✚', title: 'NADA/Sportmedizin', note: 'folgt' },
@@ -109,6 +111,9 @@ function route() {
   } else if (/^#\/turniere\/[1-9]\d{0,9}$/.test(h) && canTournaments()) {
     setTitle('Turnier');
     renderTournament(root, session(), Number(h.slice('#/turniere/'.length)));
+  } else if (/^#\/planung(\/(import|turniere))?$/.test(h) && can('calendar')) {
+    setTitle('Turnierplanung');
+    renderPlanning(root, session(), h.split('/')[2] || null);
   } else if (h === '#/verwaltung' && canAdmin()) {
     setTitle('Verwaltung');
     renderAdmin(root, session());

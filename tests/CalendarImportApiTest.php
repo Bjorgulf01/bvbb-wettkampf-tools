@@ -254,7 +254,7 @@ return [
         };
         $bad = static fn(string $reason, array $more = []): array => [422, ['error' => 'bad_file', 'reason' => $reason] + $more];
         assertSame($bad('unknown_format'), $file("Name;Vorname;Verein\nMüßig;Lotta;SV Test\n"));
-        assertSame($bad('unsupported_version'), $file(str_replace('Turnierliste-1', 'Turnierliste-2', $list)));
+        assertSame($bad('unsupported_version', ['detail' => 'BVBB-Turnierliste-2']), $file(str_replace('Turnierliste-1', 'Turnierliste-2', $list)));
         assertSame($bad('not_csv'), $file("PK\x03\x04abc"));
         assertSame($bad('not_utf8'), $file("Name;Ort\nM\xFCller;X\n"));
         assertSame($bad('empty'), $file(''));

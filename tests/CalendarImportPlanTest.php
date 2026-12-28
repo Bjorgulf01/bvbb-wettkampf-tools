@@ -197,6 +197,9 @@ return [
         $bad = ['title' => '', 'place' => str_repeat('x', 191), 'start_date' => '2027-02-31', 'entry_deadline' => 5, 'classes' => ['U15', 'U15'],
             'cancelled' => 1, 'tournament_url' => 'javascript:alert(1)', 'postal_code' => "a\nb", 'organizer' => null];
         assertSame(array_keys($bad), CalendarInput::validate($bad, null)[1]);
+        foreach (['0027-07-17', '1999-12-31', '2101-01-01'] as $date) {
+            assertSame(['start_date'], CalendarInput::validate(['start_date' => $date], null)[1], $date);
+        }
         foreach ([['U16'], 'U15', [15], ['x' => 'U15'], null] as $classes) {
             assertSame(['classes'], CalendarInput::validate(['classes' => $classes], null)[1]);
         }

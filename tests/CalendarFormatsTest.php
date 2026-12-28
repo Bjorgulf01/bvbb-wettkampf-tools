@@ -81,6 +81,11 @@ return [
     },
     'Turnierliste: falsche Version, Quelle oder Spalten (Review Focus 3)' => function () use ($reject, $list): void {
         assertSame(['unsupported_version', []], $reject($list([['Format' => 'BVBB-Turnierliste-2']])));
+        try {
+            FormatDetector::detect(['Format'], [2 => ['Format' => 'BVBB-Turnierliste-2' . str_repeat('ü', 100)]]);
+        } catch (CalendarFileException $e) {
+            assertSame('BVBB-Turnierliste-2' . str_repeat('ü', 41), $e->detail, 'nennt das gelesene Format, gekürzt');
+        }
         assertSame(['unknown_format', []], $reject($list([['Format' => 'A4']])));
         assertSame(['unknown_format', []], $reject($list([[]], ['Format'])), 'nicht als DBV-Export mit fehlenden Spalten melden');
         assertSame(['mixed_sources', []], $reject($list([[], ['Quelle' => 'XYZ']])));
@@ -181,7 +186,7 @@ return [
     },
     'unmögliche Daten überspringen nur diese Zeile (Review Focus 3)' => function () use ($parse, $list, $codes): void {
         $res = $parse($list([
-            ['Name' => 'a', 'Beginn' => '31.02.2027'],
+            ['Name' => 'a', 'Beginn' => '12.03.0027'],
             ['Name' => 'b', 'Beginn' => '08.02.2027'],
             ['Name' => 'c', 'Beginn' => ''],
             ['Name' => 'd', 'Beginn' => '2027-02-05'],

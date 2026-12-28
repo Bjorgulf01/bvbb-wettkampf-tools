@@ -1056,6 +1056,294 @@ def side_panel(s, bname):
     expect(side).to_be_hidden()
 
 
+CAL_DIR = "/app/tests/fixtures/calendar"
+CAL_YEAR = {"chromium": 2027, "firefox": 2028, "webkit": 2029}
+
+
+def calendar_file(bname, name, fn=lambda t: t):
+    """Kalenderdatei mit eigenem Jahr und eigenen Kennungen je Browser, damit jeder den ganzen Ablauf sieht."""
+    i = CAL_YEAR[bname] - 2027
+    with open(f"{CAL_DIR}/{name}", encoding="utf-8", newline="") as f:
+        text = f.read().replace("2027", str(2027 + i))
+    for c in "abABC":
+        text = text.replace(c * 8, c * 7 + str(i))
+    path = os.path.join(OUT, f"{bname}-{name}")
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        f.write(fn(text))
+    return path
+
+
+def no_overflow(pg):
+    return pg.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
+
+
+def planning_import(s, bname, first):
+    """Turnierplanung Task 4: importieren, Dublette entscheiden, von Hand anlegen, Altersklasse ergänzen."""
+    pg = s.page
+    year = CAL_YEAR[bname]
+    tile = pg.locator(".tile", has_text="Turnierplanung")
+    check(f"{bname} TP1: lead_coach – Kachel „Turnierplanung“ aktiv", tile.is_enabled())
+    tile.click()
+    tabs = pg.locator("nav.tabs button")
+    expect(tabs).to_have_text(["Turniere importieren", "Turnierplan"])
+    expect(pg.locator('nav.tabs button[aria-selected="true"]')).to_have_text("Turniere importieren" if first else "Turnierplan")
+    check(f"{bname} TP1: leerer Kalender führt zum Import, sonst zum Turnierplan", True)
+    tabs.first.click()
+    expect(pg.locator(".cal-source")).to_have_count(2)
+    if first:
+        check(f"{bname} TP2: Quellen ohne Import „noch kein Import“", pg.locator(".cal-source .last", has_text="noch kein Import").count() == 2)
+    check(f"{bname} TP2: Hinweis zu den Turnieren des BVBB", "enthält keine Turniere des BVBB" in pg.locator(".cal-source").first.inner_text())
+
+    field = pg.get_by_label("Kalenderdatei (CSV)")
+    box = pg.locator(".cal-import")
+    apply = box.get_by_role("button", name="Übernehmen")
+
+    def shot(name):
+        """Bild zum Ansehen. Nicht in WebKit: Dort setzt Playwright für das Foto einen Stil ein, den die CSP ablehnt (Konsolenfehler)."""
+        if bname != "webkit":
+            pg.screenshot(path=os.path.join(OUT, f"{bname}-{name}.png"), full_page=True)
+
+    def upload(path):
+        with pg.expect_response(lambda r: "/api/calendar/import" in r.url, timeout=30000) as res:
+            field.set_input_files(path)
+        return res.value
+
+    def stats():
+        return re.sub(r"\s+", " ", box.locator(".stats").inner_text()).strip()
+
+    # Falsche Dateien: verständliche Meldung, keine Vorschau
+    bad = {
+        "leer": ("", "Die Datei ist leer."),
+        "fremd": ("Spalte A;Spalte B\n1;2\n", "Diese Datei ist weder ein DBV-Export noch eine BVBB-Turnierliste."),
+        "nummer": (open(calendar_file(bname, "turnierliste.csv"), encoding="utf-8").read().replace("Turnierliste-1", "Turnierliste-2"),
+                   "Dieses Format kennt die App noch nicht: BVBB-Turnierliste-2"),
+        "spalte": (open(calendar_file(bname, "dbv.csv"), encoding="utf-8").read().replace("End-Datum", "Ende-X", 1), "Es fehlen die Spalten: End-Datum"),
+    }
+    for key, (text, message) in bad.items():
+        path = os.path.join(OUT, f"{bname}-cal-{key}.csv")
+        with open(path, "w", encoding="utf-8", newline="") as f:
+            f.write(text)
+        upload(path)
+        expect(box.locator("p.msg.err")).to_contain_text(message)
+        check(f"{bname} TP3: Datei „{key}“ – Meldung, keine Vorschau, nichts gespeichert",
+              apply.count() == 0 and call(pg, "GET", f"/api/calendar/events?year={year}")["events"] == [])
+
+    # DBV-Export: Vorschau, Filter, übernehmen
+    dbv = calendar_file(bname, "dbv.csv")
+    res = upload(dbv)
+    check(f"{bname} TP4: Vorschau mit dry_run", res.request.post_data_json["dry_run"] is True and res.status == 200, res.status)
+    expect(box).to_contain_text("Erkannt: DBV-Export")
+    check(f"{bname} TP4: 9 neu, 1 nicht für die Turnierplanung", stats().startswith("9 neu 0 geändert 0 unverändert 0 zu prüfen 1 übersprungen"), stats())
+    rows = box.locator("table.cal-items tbody tr")
+    check(f"{bname} TP4: alle 10 Zeilen", rows.count() == 10, rows.count())
+    box.get_by_role("button", name=re.compile("nicht für die Turnierplanung")).click()
+    check(f"{bname} TP4: Filter „nicht für die Turnierplanung“", rows.count() == 1 and "O35" in rows.first.inner_text(), rows.all_inner_texts())
+    box.get_by_role("button", name=re.compile("nur neue")).click()
+    check(f"{bname} TP4: Filter „nur neue“", rows.count() == 9, rows.count())
+    with pg.expect_response(lambda r: "/api/calendar/import" in r.url):
+        apply.click()
+    expect(box).to_contain_text("Import übernommen")
+    expect(pg.locator(".cal-source").first.locator(".last")).to_contain_text("Lena Leitung")
+    check(f"{bname} TP4: letzter Import mit Person und Zahl", "9 Turniere" in pg.locator(".cal-source").first.locator(".last").inner_text())
+
+    def open_plan():
+        tabs.nth(1).click()
+        pg.get_by_label("Jahr").select_option(str(year))
+        expect(pg.locator(".count")).to_contain_text(str(year))
+        return pg.locator("table.cal-plan tbody tr")
+
+    plan = open_plan()
+    check(f"{bname} TP5: Turnierplan zeigt 9 Turniere", plan.count() == 9, plan.count())
+    text = pg.locator("table.cal-plan").inner_text()
+    check(f"{bname} TP5: Termin, Ort, AK und Meldeschluss", f"30.03.–01.04.{year}" in text and "Musterstadt" in text
+          and "U15" in text and f"09.03.{year}" in text, text)
+
+    # Zweite Datei: mögliche Dublette muss entschieden werden
+    tabs.first.click()
+    liste = calendar_file(bname, "turnierliste.csv")
+    upload(liste)
+    expect(box).to_contain_text("Erkannt: BVBB-Turnierliste-1, Quelle BEC, Stand 27.12.2026")
+    dup = box.locator(".cal-dup")
+    check(f"{bname} TP6: Dublette zeigt beide Turniere", dup.count() == 1 and "YONEX Muster Cup" in dup.inner_text()
+          and "12. Int. Muster-Cup" in dup.inner_text(), dup.all_inner_texts())
+    check(f"{bname} TP6: „Übernehmen“ gesperrt, eine Entscheidung offen", apply.is_disabled() and "1 Entscheidung" in box.locator(".actions").inner_text())
+    shot("planung-dublette")
+    dup.get_by_role("button", name="ist ein anderes Turnier").click()
+    check(f"{bname} TP6: nach der Entscheidung frei", apply.is_enabled())
+    dup.get_by_role("button", name="ist dasselbe Turnier").click()
+    check(f"{bname} TP6: Entscheidung lässt sich ändern", dup.locator('button[aria-pressed="true"]').all_inner_texts() == ["ist dasselbe Turnier"])
+    with pg.expect_response(lambda r: "/api/calendar/import" in r.url) as sent:
+        apply.click()
+    check(f"{bname} TP6: Entscheidung gesendet", [d["action"] for d in sent.value.request.post_data_json["decisions"]] == ["merge"])
+    expect(box).to_contain_text("Import übernommen")
+    check(f"{bname} TP6: 5 neu, 1 zusammengeführt", "5 neu" in stats() and "1 zusammengeführt" in stats(), stats())
+
+    # Altersklasse fehlt: U15 ergänzen
+    todo = pg.locator(".cal-noclass")
+    row = todo.locator("tr", has_text=f"Muster Youth Games {year}")
+    expect(row).to_have_count(1)
+    row.get_by_role("button", name="Bearbeiten").click()
+    dlg = pg.locator("dialog")
+    dlg.get_by_label("U15").check()
+    with pg.expect_response(lambda r: "/api/calendar/events/" in r.url and r.request.method == "PUT") as put:
+        dlg.get_by_role("button", name="Speichern").click()
+    check(f"{bname} TP7: nur die Altersklasse gesendet", put.value.request.post_data_json == {"classes": ["U15"]}, put.value.request.post_data)
+    expect(todo.locator("tr", has_text=f"Muster Youth Games {year}")).to_have_count(0)
+    check(f"{bname} TP7: verschwindet aus „Altersklasse fehlt“", True)
+
+    # Von Hand anlegen, prüfen, löschen
+    pg.get_by_role("button", name="Turnier von Hand anlegen").click()
+    dlg.get_by_role("button", name="Anlegen").click()
+    expect(dlg.locator("p.msg.err")).to_be_visible()
+    check(f"{bname} TP8: Pflichtfelder markiert, nichts gespeichert",
+          sorted(dlg.locator("[data-field].bad").evaluate_all("ls => ls.map((l) => l.dataset.field)")) == ["classes", "end_date", "start_date", "title"])
+    shot("planung-dialog")
+    dlg.get_by_label("Name").fill(f"Händisches Üben {year}")
+    dlg.get_by_label("von").fill(f"{year}-08-14")
+    dlg.get_by_label("bis").fill(f"{year}-08-13")
+    dlg.get_by_label("U13").check()
+    dlg.get_by_role("button", name="Anlegen").click()
+    expect(dlg.locator("p.msg.err")).to_contain_text("Das Ende liegt vor dem Anfang.")
+    dlg.get_by_label("von").fill("0027-08-14")
+    dlg.get_by_role("button", name="Anlegen").click()
+    expect(dlg.locator('[data-field="start_date"]')).to_contain_text("Jahr vierstellig")
+    check(f"{bname} TP8: Jahr 0027 wird abgelehnt", True)
+    dlg.get_by_label("von").fill(f"{year}-08-14")
+    dlg.get_by_label("bis").fill(f"{year}-08-15")
+    # Halb ausgefülltes Datum (WebKit unter Linux meldet es nicht, dort nicht prüfbar)
+    deadline = dlg.get_by_label("Meldeschluss")
+    deadline.focus()
+    pg.keyboard.type("12")
+    pg.keyboard.press("Tab")
+    if deadline.evaluate("i => i.validity.badInput"):
+        dlg.get_by_role("button", name="Anlegen").click()
+        expect(dlg.locator('[data-field="entry_deadline"]')).to_contain_text("Datum unvollständig")
+        check(f"{bname} TP8: unvollständiger Meldeschluss wird gemeldet", True)
+    else:
+        check(f"{bname} TP8: unvollständiges Datum nur in WebKit nicht prüfbar", bname == "webkit")
+    deadline.fill(f"{year}-07-20")
+    dlg.get_by_role("button", name="Anlegen").click()
+    expect(dlg).to_have_count(0)
+    plan = open_plan()
+    check(f"{bname} TP8: 9 + 5 + 1 Turniere", plan.count() == 15, plan.count())
+    check(f"{bname} TP8: abgesagtes Turnier gekennzeichnet", "abgesagt" in plan.filter(has_text=f"Muster Junior {year}").inner_text())
+    plan.filter(has_text="12. Int. Muster-Cup").get_by_role("button", name="Bearbeiten").click()
+    check(f"{bname} TP8: importiertes Turnier ohne „Löschen“", dlg.get_by_role("button", name="Löschen").count() == 0)
+    dlg.get_by_role("button", name="Abbrechen").click()
+    plan.filter(has_text="Händisches Üben").get_by_role("button", name="Bearbeiten").click()
+    pg.once("dialog", lambda d: d.accept())
+    dlg.get_by_role("button", name="Löschen").click()
+    expect(plan).to_have_count(14)
+    check(f"{bname} TP8: von Hand angelegtes Turnier gelöscht", True)
+
+    # Kalender ändert sich zwischen Vorschau und Übernehmen: nichts gespeichert, neue Vorschau mit Rückfrage
+    def manual(title, day, y=year):
+        return call(pg, "POST", "/api/calendar/events", {"title": title, "start_date": f"{y}-09-{day}", "end_date": f"{y}-09-{day + 2}", "classes": ["U15"]})["id"]
+
+    def total():
+        return len(call(pg, "GET", f"/api/calendar/events?year={year}")["events"])
+
+    tabs.first.click()
+    head, line = open(liste, encoding="utf-8").read().splitlines()[:2]
+    late = os.path.join(OUT, f"{bname}-cal-late.csv")
+    with open(late, "w", encoding="utf-8") as f:
+        f.write(head + "\n" + "".join(
+            line.replace("YONEX Muster Cup", name).replace(f"30.03.{year};01.04.{year}", f"{day}.09.{year};{day + 2}.09.{year}")
+            .replace("-000000000001", f"-0000000000{nr}") + "\n"
+            for name, day, nr in (("Später Cup A", 10, 97), ("Später Cup B", 10, 98), ("Später Cup C", 20, 99))))
+    made = [manual("Paralleler Cup X", 10)]
+    upload(late)
+    expect(dup).to_have_count(2)
+    dup.nth(0).get_by_role("button", name="ist dasselbe Turnier").click()
+    second = dup.nth(1).get_by_role("button", name="ist dasselbe Turnier")
+    check(f"{bname} TP13: ein Turnier der App nur für eine Zeile, mit Begründung", second.is_disabled() and "schon Zeile 2 zugeordnet" in dup.nth(1).inner_text(),
+          dup.nth(1).inner_text())
+    dup.nth(1).get_by_role("button", name="ist ein anderes Turnier").click()
+    pg.set_viewport_size({"width": 390, "height": 900})
+    check(f"{bname} TP10: Dubletten bei 390 px ohne Überlauf", no_overflow(pg))
+    pg.set_viewport_size({"width": 1280, "height": 900})
+    made += [manual("Paralleler Cup Y", 10), manual("Paralleler Cup Z", 20)]
+    before = total()
+    apply.click()
+    expect(box.locator("p.warn").first).to_contain_text("Nichts gespeichert: Der Kalender hat sich inzwischen geändert.")
+    check(f"{bname} TP13: nichts gespeichert", total() == before)
+    expect(dup).to_have_count(3)
+    check(f"{bname} TP13: Zuordnung bleibt, „anderes Turnier“ gilt bei neuem Verdacht nicht weiter",
+          dup.locator('button[aria-pressed="true"]').all_inner_texts() == ["ist dasselbe Turnier"] and "Noch 2 Entscheidungen offen" in box.locator(".actions").inner_text(),
+          box.locator(".actions").inner_text())
+
+    # Während des Speicherns ist alles gesperrt; bei abgebrochener Verbindung steht nicht „nichts gespeichert“ da
+    for n in (1, 2):
+        dup.nth(n).get_by_role("button", name="ist ein anderes Turnier").click()
+    held = []
+    pg.route("**/api/calendar/import", lambda r: held.append(r))
+    apply.click()
+    pg.wait_for_timeout(300)
+    check(f"{bname} TP14: beim Speichern ist alles gesperrt", len(held) == 1 and field.is_disabled() and box.locator("button:enabled:not(.chip)").count() == 0,
+          box.locator("button:enabled:not(.chip)").all_inner_texts())
+    held[0].abort()
+    expect(box.locator(".cal-apply-error")).to_contain_text("Unklar, ob gespeichert wurde")
+    pg.unroute("**/api/calendar/import")
+    s.errors[:] = [e for e in s.errors if "api/calendar/import" not in e and "ERR_FAILED" not in e and "Load failed" not in e]  # absichtlich abgebrochen
+    check(f"{bname} TP14: danach wieder bedienbar", apply.is_enabled() and field.is_enabled())
+    box.get_by_role("button", name="Abbrechen").click()
+
+    # Langsame Antwort eines früher gewählten Jahres darf die spätere Auswahl nicht überschreiben
+    made.append(manual("Ferner Cup", 10, year + 10))
+    open_plan()
+    pg.route(f"**/api/calendar/events?year={year + 10}", lambda r: held.append(r))
+    pg.get_by_label("Jahr").select_option(str(year + 10))
+    pg.wait_for_timeout(200)
+    with pg.expect_response(lambda r: r.url.endswith(f"year={year}")):
+        pg.get_by_label("Jahr").select_option(str(year))
+    held[-1].continue_()
+    pg.unroute(f"**/api/calendar/events?year={year + 10}")
+    pg.wait_for_timeout(500)
+    check(f"{bname} TP5: späte Antwort eines anderen Jahres wird verworfen",
+          f"im Jahr {year}" in pg.locator(".count").inner_text() and "Ferner Cup" not in pg.locator("table.cal-plan").inner_text(), pg.locator(".count").inner_text())
+    pg.set_viewport_size({"width": 390, "height": 900})
+    check(f"{bname} TP10: Turnierplan bei 390 px ohne Überlauf", no_overflow(pg))
+    pg.get_by_role("button", name="Turnier von Hand anlegen").click()
+    check(f"{bname} TP10: Dialog bei 390 px ohne Überlauf", dlg.evaluate("d => d.scrollWidth <= d.clientWidth"))
+    dlg.get_by_role("button", name="Abbrechen").click()
+    pg.set_viewport_size({"width": 1280, "height": 900})
+    for event_id in made:
+        call(pg, "DELETE", f"/api/calendar/events/{event_id}")
+    tabs.first.click()
+
+    # Zweiter Import derselben Datei ändert nichts
+    upload(dbv)
+    check(f"{bname} TP9: gleiche Datei noch einmal – 9 unverändert", stats().startswith("0 neu 0 geändert 9 unverändert 0 zu prüfen"), stats())
+    for width in (768, 390):
+        pg.set_viewport_size({"width": width, "height": 900})
+        check(f"{bname} TP10: Import bei {width} px ohne Überlauf", no_overflow(pg))
+    shot("planung-390")
+    pg.set_viewport_size({"width": 1280, "height": 900})
+    box.get_by_role("button", name="Abbrechen").click()
+    check(f"{bname} TP9: „Abbrechen“ schließt die Vorschau", box.locator(".panel").count() == 0)
+    shot("planung")
+
+
+def planning_readers(browser, bname):
+    """Rechte nach S10: ohne calendar.import nur „Turnierplan“, ohne calendar Kachel gesperrt."""
+    for person in ("Tina Training", "Paul Prüfer", "Karl Kaderpflege"):
+        s = Session(browser, bname, person)
+        s.page.locator(".tile", has_text="Turnierplanung").click()
+        expect(s.page.locator("table.cal-plan")).to_be_visible()
+        check(f"{bname} TP11: {person} sieht nur „Turnierplan“ ohne Bearbeiten",
+              s.page.locator("nav.tabs button").all_inner_texts() == ["Turnierplan"] and s.page.get_by_role("button", name="Bearbeiten").count() == 0)
+        s.page.goto(BASE + "/#/planung/import")
+        s.page.wait_for_url("**/#/planung/turniere")
+        expect(s.page.locator("table.cal-plan")).to_be_visible()
+        check(f"{bname} TP11: {person} kann nichts anlegen", s.page.get_by_role("button", name="Turnier von Hand anlegen").count() == 0)
+        check(f"{bname} TP11: {person} – Adresse des Imports führt zum Turnierplan", s.page.locator(".cal-import").count() == 0)
+        s.close("planung-" + person.split()[0].lower())
+    for person in ("Bert Basis", "Nora Nada"):
+        s = Session(browser, bname, person)
+        check(f"{bname} TP12: {person} – Kachel gesperrt", s.page.locator(".tile", has_text="Turnierplanung").is_disabled())
+        s.close("planung-" + person.split()[0].lower())
+
+
 def create_player(p, bname):
     """Neuer Spieler über die Seitenleiste. Läuft nach allen Browsern, weil er die Zahl der Spieler ändert."""
     browser = getattr(p, bname).launch()
@@ -1371,6 +1659,12 @@ def run(p, bname, first):
         tournament_read_only(s, bname, tid)
     s.close("pruefer")
 
+    # ---- Turnierplanung: verantwortlicher Trainer importiert, die anderen lesen
+    s = Session(browser, bname, "Lena Leitung")
+    planning_import(s, bname, first)
+    s.close("planung-leitung")
+    planning_readers(browser, bname)
+
     # ---- ohne Rolle
     s = Session(browser, bname, "Olga Ohnerolle")
     check(f"{bname} A6: ohne Rolle – Hinweis, keine aktive Kachel",
@@ -1404,8 +1698,22 @@ def run(p, bname, first):
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    names = sys.argv[1:] or ["chromium", "firefox", "webkit"]
+    only_planning = "--nur-planung" in sys.argv
+    names = [n for n in sys.argv[1:] if not n.startswith("--")] or ["chromium", "firefox", "webkit"]
     with sync_playwright() as p:
+        if only_planning:  # schneller Teillauf beim Entwickeln, ersetzt den ganzen Lauf nicht
+            for i, name in enumerate(names):
+                browser = getattr(p, name).launch()
+                try:
+                    s = Session(browser, name, "Lena Leitung")
+                    planning_import(s, name, i == 0)
+                    s.close("planung-leitung")
+                    planning_readers(browser, name)
+                except Exception as e:
+                    check(f"{name}: Planung ohne Abbruch", False, f"{type(e).__name__}: {str(e)[:600]}")
+                browser.close()
+            print(f"\n{len(failures)} Fehler")
+            sys.exit(1 if failures else 0)
         for i, name in enumerate(names):
             print(f"--- {name}")
             try:

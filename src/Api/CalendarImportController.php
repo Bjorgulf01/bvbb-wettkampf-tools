@@ -88,7 +88,8 @@ final class CalendarImportController
             if ($e->reason === 'too_many_rows') {
                 return Response::json(['error' => 'too_large'], 413);
             }
-            return Response::json(['error' => 'bad_file', 'reason' => $e->reason] + ($e->columns === [] ? [] : ['columns' => $e->columns]), 422);
+            return Response::json(['error' => 'bad_file', 'reason' => $e->reason] + ($e->columns === [] ? [] : ['columns' => $e->columns])
+                + ($e->detail === '' ? [] : ['detail' => $e->detail]), 422);
         }
         $file = $format->parse($csv['header'], $csv['rows']);
         foreach ($csv['broken'] as $line) {

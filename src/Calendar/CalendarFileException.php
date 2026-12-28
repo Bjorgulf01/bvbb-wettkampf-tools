@@ -10,8 +10,11 @@ namespace App\Calendar;
  */
 final class CalendarFileException extends \RuntimeException
 {
-    /** @param list<string> $columns fehlende Spalten bei missing_columns */
-    public function __construct(public readonly string $reason, public readonly array $columns = [])
+    /**
+     * @param list<string> $columns fehlende Spalten bei missing_columns
+     * @param string $detail gelesenes Format bei unsupported_version
+     */
+    public function __construct(public readonly string $reason, public readonly array $columns = [], public readonly string $detail = '')
     {
         parent::__construct('Kalenderdatei: ' . $reason);
     }
