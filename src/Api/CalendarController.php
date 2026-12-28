@@ -32,7 +32,7 @@ use Throwable;
  * Turniere im Kalender: Liste mit passenden Kaderathleten, von Hand anlegen, ändern, löschen, bewerten und
  * Athleten vormerken, in die Turnierabrechnung übergeben (Plan Turnierplanung, Task 3, 7 und 9). Namen von Athleten nur mit calendar.nominations.
  * Daten für Schulbefreiungen nur mit calendar.school_letters (Plan Schulbefreiungen, Task 1).
- * Protokoll mit object_type calendar_event, nur Feldnamen.
+ * Protokoll mit object_type calendar_event, nur Feldnamen; bei den Schulbefreiungen Zahl der Athleten und Zeitraum.
  */
 final class CalendarController
 {
@@ -47,6 +47,7 @@ final class CalendarController
     /** Felder für die Schulbefreiungen. Die Tage liegen höchstens so weit vor dem Beginn und nach dem Ende des Turniers. */
     private const LETTER_FIELDS = ['player_ids', 'from', 'to'];
     private const LETTER_MARGIN_DAYS = 14;
+    private const LETTER_MAX_ATHLETES = 500;
 
     /** Einzige Spielerfelder der Turnierplanung (S10), dazu die berechnete AK. Ausnahme: die Schule in schoolLetters(). */
     private const PLAYER_FIELDS = ['last_name', 'first_name', 'club_short', 'gender', 'birth_year', 'roster_status'];
@@ -425,7 +426,7 @@ final class CalendarController
     private static function invalidLetterFields(array $body, array $event): array
     {
         $ids = $body['player_ids'];
-        $validIds = is_array($ids) && $ids !== [] && array_is_list($ids)
+        $validIds = is_array($ids) && $ids !== [] && array_is_list($ids) && count($ids) <= self::LETTER_MAX_ATHLETES
             && array_filter($ids, static fn(mixed $id): bool => !is_int($id) || $id < 1) === [] && count(array_unique($ids)) === count($ids);
         $day = static fn(string $date, string $sign): string => (new DateTimeImmutable($date))->modify($sign . self::LETTER_MARGIN_DAYS . ' days')->format('Y-m-d');
         $validFrom = CalendarInput::isDate($body['from']) && $body['from'] >= $day($event['start_date'], '-');

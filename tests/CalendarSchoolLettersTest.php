@@ -29,7 +29,8 @@ $letters = static fn(CalendarTestEnv $env, array $change = [], string $person = 
     => $env->send($person, 'POST', "/api/calendar/events/$id/school-letters",
         array_replace(['player_ids' => [1, 2, 3], 'from' => '2027-04-09', 'to' => '2027-04-09'], $change));
 $logged = static fn(CalendarTestEnv $env): array
-    => $env->pdo->query("SELECT action, object_type, object_id, summary FROM audit_log WHERE action = 'school_letters' ORDER BY id")->fetchAll(PDO::FETCH_NUM);
+    => $env->pdo->query("SELECT u.name, a.action, a.object_type, a.object_id, a.summary FROM audit_log a LEFT JOIN users u ON u.id = a.user_id
+        WHERE a.action = 'school_letters' ORDER BY a.id")->fetchAll(PDO::FETCH_NUM);
 $refused = static function (CalendarTestEnv $env, Response $res, int $status, array $body, string $case) use ($logged): void {
     assertSame([$status, $body], [$res->status, $res->body], $case);
     assertSame([], $logged($env), "$case: kein Protokoll");
@@ -51,7 +52,7 @@ return [
     'Schreiben: Protokoll ohne Namen und Schule' => function () use ($setup, $letters, $logged): void {
         $env = $setup();
         assertSame(200, $letters($env)->status);
-        assertSame([['school_letters', 'calendar_event', 1, 'athletes: 3, 2027-04-09 to 2027-04-09']], $logged($env));
+        assertSame([['Ada Verwaltung', 'school_letters', 'calendar_event', 1, 'athletes: 3, 2027-04-09 to 2027-04-09']], $logged($env));
     },
     'Schreiben: nur mit dem eigenen Recht' => function () use ($setup, $letters, $refused): void {
         $env = $setup();
@@ -60,6 +61,7 @@ return [
         }
         // Ohne Recht verrät die Antwort nicht, ob es das Turnier gibt.
         $refused($env, $letters($env, person: 'trainer', id: 99), 403, ['error' => 'forbidden'], 'unbekanntes Turnier');
+        $refused($env, $letters($env, ['school' => 'x'], 'trainer'), 403, ['error' => 'forbidden'], 'fremdes Feld ohne Recht');
 
         // Trainer und Kaderpflege zugleich: sieht Vormerkungen und Schuldaten, hat aber das neue Recht nicht.
         $refused($env, $letters($env, person: 'trainer-kaderpflege'), 403, ['error' => 'forbidden'], 'Doppelrolle');
@@ -71,6 +73,10 @@ return [
         $res = $letters($env, person: 'trainer');
         assertSame([200, LETTERS_SCHOOL], [$res->status, $res->body['athletes'][0]['school']]);
         assertSame([403, ['error' => 'forbidden']], [($r = $letters($env, person: 'kaderpflege'))->status, $r->body], 'ohne calendar.nominations');
+
+        $env->pdo->exec("DELETE p FROM role_permissions p JOIN roles r ON r.id = p.role_id WHERE r.role_key = 'coach' AND p.perm_group = 'calendar'");
+        $fresh = new CalendarTestEnv($env->pdo); // Rechte werden je Anmeldung gelesen
+        assertSame([403, ['error' => 'forbidden']], [($r = $letters($fresh, person: 'trainer'))->status, $r->body], 'ohne calendar');
     },
     'Schreiben: nur Vorgemerkte' => function () use ($setup, $letters, $refused): void {
         $env = $setup();
@@ -88,6 +94,7 @@ return [
         foreach ([[], '1', ['1'], [1, 1], null, ['a' => 1], [0], [1.5]] as $ids) {
             $refused($env, $letters($env, ['player_ids' => $ids]), 422, $invalid('player_ids'), json_encode($ids));
         }
+        assertSame([422, $invalid('player_ids')], [($r = $letters($env, ['player_ids' => range(1, 70000)]))->status, $r->body], 'zu viele');
         foreach (['2027-02-30', '09.04.2027', "2027-04-09\n", null, 20270409, '2027-03-26'] as $from) {
             $refused($env, $letters($env, ['from' => $from]), 422, $invalid('from'), 'from ' . json_encode($from));
         }
@@ -109,6 +116,7 @@ return [
         $env = $setup();
         $env->pdo->exec('UPDATE calendar_events SET cancelled = 1');
         $refused($env, $letters($env), 409, ['error' => 'cancelled'], 'abgesagt');
+        $refused($env, $letters($env, ['player_ids' => []]), 409, ['error' => 'cancelled'], 'abgesagt geht vor ungültig');
         $env->pdo->exec('UPDATE calendar_events SET cancelled = 0');
         $env->pdo->exec("INSERT INTO tournaments (id, title, place, start_date, end_date, base_fee_cents, sibling_pct, cancel_pct)
             VALUES (5, 'Muster-RLT', 'Übungshausen', '2027-04-10', '2027-04-11', 0, 75, 50)");
