@@ -5,7 +5,7 @@ Diese Datei ist das gemeinsame Gedächtnis für beide Entwicklungsrechner. Claud
 | Feld | Wert |
 |---|---|
 | Zuletzt bearbeitet | 28.12.2026, MacBook (Claude Code), Zweig turnierplanung-8-ansicht |
-| Aktueller Zweig | turnierplanung-8-ansicht (Turnierplanung Task 8, Pull-Request #PRNR, wartet auf Freigabe) |
+| Aktueller Zweig | turnierplanung-8-ansicht (Turnierplanung Task 8, Pull-Request #59, wartet auf Freigabe) |
 | Letzte fertige Aufgabe | Turnierplanung Task 7 (28.12.2026, Pull-Request #57); davor Schneller Testaufbau (28.12.2026, Pull-Request #56); davor Turnierplanung Task 6 (28.12.2026, Pull-Request #55); davor Turnierplanung Task 4, Version 1.6.0 (28.12.2026, Pull-Request #53, Abschnitt „Turnierplanung“); davor Version 1.5.0 lokal abgenommen (16.12.2026, Projektinhaber, Apache-Vorschau, alles in Ordnung); davor lokale Abnahme mit Apache (Pull-Requests #46, #47) und Kaderliste: Oberfläche (Pull-Requests #43, #44) |
 | In Arbeit | keine Programmieraufgabe. **Nächster Schritt:** nach der Freigabe von Task 8 Turnierplanung Task 9 (Übergabe an die Turnierabrechnung), Hinweise unter „Für Task 9 bis 11 beachten“. Beim Projektinhaber offen, hält das nicht auf: BEC-Liste und zweiter DBV-Export mit den BVBB-Turnieren importieren, daraus das Kürzel des BVBB (Abschnitt „Turnierplanung“, „Abnahme Teil A“). Stufe 2c der Turnierabrechnung ist zurückgestellt |
 
@@ -344,7 +344,7 @@ Plan: `docs/superpowers/plans/2026-12-27-turnierplanung.md` (freigegeben am 27.1
 | 4 Oberfläche Import, Auslieferung Teil A | fertig, Pull-Request #53 am 28.12.2026 zusammengeführt; Abnahme Teil A gemeldet, DBV-Import belegt, BEC-Liste und zweiter DBV-Export offen | `planning.js`, `planning-import.js`, Version 1.6.0; README „Turniere importieren“ und „Von 1.5.0 auf 1.6.0“ (007, 008). Paket und Abnahme erst nach dem Zusammenführen |
 | 6 Passende Altersklassen | fertig, Pull-Request #55 am 28.12.2026 zusammengeführt | `src/Domain/SeasonAge.php`, reine Rechenlogik ohne Datenbank |
 | 7 Schnittstelle Plan | fertig, Pull-Request #57 am 28.12.2026 zusammengeführt | `CalendarController`, `CalendarRepo`; keine Migration. Gemeinsame Testumgebung `tests/support/calendar.php` |
-| 8 Oberfläche „Turniere“ | fertig, Zweig `turnierplanung-8-ansicht`, Pull-Request #PRNR, wartet auf Freigabe | `planning-list.js`; keine Migration, keine neue Version (kommt mit Task 11) |
+| 8 Oberfläche „Turniere“ | fertig, Zweig `turnierplanung-8-ansicht`, Pull-Request #59, wartet auf Freigabe | `planning-list.js`; keine Migration, keine neue Version (kommt mit Task 11) |
 | 9 bis 11 Teil B | offen | |
 
 - **Tests (27.12.2026, Windows-PC, PHP 8.4, `bvbb_test_pc`):** alle Tests grün, 0 übersprungen. (Anzahl am 28.12.2026 berichtigt: Der Stand nach Task 1 enthält 460 Tests, davon 249 mit Datenbank; hier standen 479 und 268, je 19 zu viel.) Im Gesamtlauf waren zwei Tests rot, weil sie die alten Rechte und genau sechs Migrationen erwarteten (`AuthTest`, `SqlMigrationsTest`). Erwartungen angepasst, beide Dateien danach vollständig grün. Kein Rauchtest: In der Oberfläche ändert sich nur der Anzeigename der neuen Rolle.
