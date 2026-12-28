@@ -83,6 +83,24 @@ final class TournamentInput
         return [$data, $invalid];
     }
 
+    /**
+     * Prüft ein neues Turnier: Pflichtfelder müssen da sein, das Konto muss in der Liste stehen.
+     *
+     * @param array<string, mixed> $body
+     * @param list<string> $fields erlaubte Felder, bestimmen die Reihenfolge der ungültigen
+     * @param list<string> $accounts aktive Konten
+     * @return array{0: array<string, mixed>, 1: list<string>} [Daten, ungültige Felder]
+     */
+    public static function validateNew(array $body, array $fields, array $accounts): array
+    {
+        $required = array_fill_keys(array_filter($fields, static fn(string $f): bool => self::RULES[$f][2]), null);
+        [$data, $invalid] = self::validate($body + $required, null);
+        if (isset($data['account']) && !in_array($data['account'], $accounts, true)) {
+            $invalid[] = 'account';
+        }
+        return [$data, array_values(array_intersect($fields, $invalid))];
+    }
+
     /** AK-Jahr eines Turniers: Jahr des Anfangsdatums. */
     public static function akYear(string $startDate): int
     {

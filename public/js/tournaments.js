@@ -65,7 +65,9 @@ export async function renderTournaments(root, sess) {
 
   clear(root).append(
     el('div', { class: 'toolbar' }, count,
-      canCreate ? el('button', { type: 'button', class: 'p', onclick: () => createDialog(accounts) }, 'Neues Turnier') : null),
+      canCreate ? el('button', { type: 'button', class: 'p', onclick: () => tournamentDialog({
+        accounts, title: 'Neues Turnier', button: 'Anlegen', path: '/api/tournaments', onCreated: (res) => { location.hash = '#/turniere/' + res.id; },
+      }) }, 'Neues Turnier') : null),
     el('div', { class: 'filters' },
       el('label', { dataset: { filter: 'status' } }, 'Status', status),
       el('label', { dataset: { filter: 'year' } }, 'Jahr', year),
@@ -78,8 +80,11 @@ export async function renderTournaments(root, sess) {
   show();
 }
 
-/** Dialog „Neues Turnier“. Sätze kommen auf dem Server aus der Verwaltung. */
-function createDialog(accounts) {
+/**
+ * Dialog zum Anlegen eines Turniers, auch aus der Turnierplanung. Sätze kommen auf dem Server aus der Verwaltung.
+ * values: vorausgefüllte Felder; intro: Absatz über den Feldern; onCreated bekommt die Antwort des Servers.
+ */
+export function tournamentDialog({ accounts, title, button, path, values = {}, intro = null, onCreated }) {
   const inputs = {
     title: el('input', { type: 'text', maxlength: '190' }),
     place: el('input', { type: 'text', maxlength: '190' }),
@@ -88,21 +93,24 @@ function createDialog(accounts) {
     base_fee: el('input', { type: 'text', inputmode: 'decimal', placeholder: '150,00' }),
     account: el('select', {}, el('option', { value: '' }, '–'), accounts.map((a) => el('option', { value: a }, a))),
   };
+  for (const [k, v] of Object.entries(values)) inputs[k].value = v ?? '';
   const labels = { title: 'Maßnahme', place: 'Ort', start_date: 'von', end_date: 'bis', base_fee: 'Eigenanteil je Athlet (€)', account: 'Konto' };
   const form = el('div', { class: 'form' }, Object.entries(inputs).map(([k, input]) =>
     el('label', { dataset: { field: k } }, labels[k], input, el('span', { class: 'fe' }))));
   const msg = el('p', { class: 'msg err', hidden: true });
-  const dlg = el('dialog', {}, el('h2', {}, 'Neues Turnier'), form, msg,
+  const dlg = el('dialog', {}, el('h2', {}, title), intro ? el('p', {}, intro) : null, form, msg,
     el('div', { class: 'actions' },
       el('button', { type: 'button', onclick: () => dlg.close() }, 'Abbrechen'),
-      el('button', { type: 'button', class: 'p', onclick: () => save() }, 'Anlegen')));
+      el('button', { type: 'button', class: 'p', onclick: () => save() }, button)));
   const mark = (fields, texts) => {
     for (const f of fields) {
       const l = form.querySelector(`label[data-field="${CSS.escape(f)}"]`);
       if (l) { l.classList.add('bad'); l.querySelector('.fe').textContent = texts[f] || 'ungültig'; }
     }
   };
+  let busy = false;
   const save = async () => {
+    if (busy) return; // ein Doppelklick legt nur ein Turnier an
     for (const l of form.querySelectorAll('label')) { l.classList.remove('bad'); l.querySelector('.fe').textContent = ''; }
     msg.hidden = true;
     const fee = parseEuro(inputs.base_fee.value);
@@ -120,19 +128,22 @@ function createDialog(accounts) {
     };
     if (inputs.account.value) body.account = inputs.account.value;
     let res;
+    busy = true;
     try {
-      res = await api('POST', '/api/tournaments', body);
+      res = await api('POST', path, body);
     } catch (e) {
+      busy = false;
       const fields = ((e.body && e.body.fields) || []).map((f) => (f === 'base_fee_cents' ? 'base_fee' : f));
       mark(fields, { end_date: END_BEFORE_START });
       msg.textContent = e.body && e.body.error === 'no_coach_link'
         ? 'Ihr Konto ist mit keinem Betreuer verknüpft. Bitte bei der Kaderpflege melden.'
+        : e.body && e.body.error === 'linked' ? 'Das Turnier ist schon in die Turnierabrechnung übernommen.'
         : fields.includes('end_date') ? END_BEFORE_START : errorText(e);
       msg.hidden = false;
       return;
     }
     dlg.close();
-    location.hash = '#/turniere/' + res.id;
+    onCreated(res);
   };
   dlg.addEventListener('close', () => dlg.remove());
   document.body.append(dlg);

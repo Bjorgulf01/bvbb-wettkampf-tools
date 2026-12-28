@@ -8,8 +8,10 @@ use App\Calendar\CalendarInput;
 use App\Calendar\CalendarMatcher;
 use App\Calendar\EventMerge;
 use App\Calendar\RowBuilder;
+use App\Domain\Fee;
 use App\Domain\SeasonAge;
 use App\Domain\TournamentAccess;
+use App\Domain\TournamentInput;
 use App\Http\Request;
 use App\Http\Response;
 use App\Http\Router;
@@ -18,6 +20,7 @@ use App\Repo\AuditRepo;
 use App\Repo\CalendarRepo;
 use App\Repo\CoachRepo;
 use App\Repo\PlayerRepo;
+use App\Repo\SettingsRepo;
 use App\Repo\TournamentRepo;
 use Closure;
 use DateTimeImmutable;
@@ -27,7 +30,7 @@ use Throwable;
 
 /**
  * Turniere im Kalender: Liste mit passenden Kaderathleten, von Hand anlegen, ändern, löschen, bewerten und
- * Athleten vormerken (Plan Turnierplanung, Task 3 und 7). Namen von Athleten nur mit calendar.nominations.
+ * Athleten vormerken, in die Turnierabrechnung übergeben (Plan Turnierplanung, Task 3, 7 und 9). Namen von Athleten nur mit calendar.nominations.
  * Protokoll mit object_type calendar_event, nur Feldnamen.
  */
 final class CalendarController
@@ -36,6 +39,9 @@ final class CalendarController
         'category', 'tournament_url', 'announcement_url', 'cancelled', 'classes'];
     private const CREATE_FIELDS = [...self::UPDATE_FIELDS, 'organizer'];
     private const DEFAULT_ORGANIZER = 'BVBB';
+
+    /** Felder bei der Übergabe in die Turnierabrechnung; die Sätze kommen aus der Verwaltung. */
+    private const HANDOVER_FIELDS = ['title', 'place', 'start_date', 'end_date', 'base_fee_cents', 'account'];
 
     /** Einzige Spielerfelder der Turnierplanung (S10), dazu die berechnete AK. */
     private const PLAYER_FIELDS = ['last_name', 'first_name', 'club_short', 'gender', 'birth_year', 'roster_status'];
@@ -69,6 +75,7 @@ final class CalendarController
         $router->add('GET', '/api/calendar/events/{id}/athletes', $this->eventAthletes(...));
         $router->add('PUT', '/api/calendar/events/{id}/nominations/{player_id}', $this->nominate(...));
         $router->add('DELETE', '/api/calendar/events/{id}/nominations/{player_id}', $this->removeNomination(...));
+        $router->add('POST', '/api/calendar/events/{id}/tournament', $this->handover(...));
         $router->add('GET', '/api/calendar/athletes', $this->athletes(...));
     }
 
@@ -114,8 +121,7 @@ final class CalendarController
         $showPriority = $this->can('calendar.priority', Permissions::READ);
         $details = $this->calendar->planDetails($year);
         $clashes = $showPriority ? $this->calendar->clashes($year, $aks) : [];
-        $user = $this->guard->currentUser();
-        $access = new TournamentAccess($this->permissions, $user?->roles ?? [], $user === null ? null : (new CoachRepo($this->pdo))->idForUser($user->id));
+        [$access] = $this->tournamentAccess();
         $coachIds = (new TournamentRepo($this->pdo))->coachIdsByTournament();
 
         $events = [];
@@ -249,6 +255,70 @@ final class CalendarController
             }
             return $change($event, $player, $this->guard->currentUser()?->id);
         });
+    }
+
+    /**
+     * Legt aus dem Plan ein Turnier der Abrechnung an, mit den Vorgemerkten (S8). Rechte, Prüfung und Sätze wie bei
+     * POST /api/tournaments. Wer sich nicht berechnen lässt (Gast ohne Satz), wird nicht übernommen und in skipped genannt.
+     */
+    private function handover(Request $r, array $params): Response
+    {
+        [$access, $coachId] = $this->tournamentAccess();
+        if (!$this->can('calendar', Permissions::READ) || !$access->canCreate()) {
+            return self::forbidden();
+        }
+        if (!$access->isAdmin() && $coachId === null) {
+            return Response::json(['error' => 'no_coach_link'], 403);
+        }
+        $body = self::body($r, self::HANDOVER_FIELDS);
+        if ($body instanceof Response) {
+            return $body;
+        }
+        $settings = new SettingsRepo($this->pdo);
+        [$data, $invalid] = TournamentInput::validateNew($body, self::HANDOVER_FIELDS, array_column($settings->list('account', true), 'label'));
+        if ($invalid !== []) {
+            return self::invalid($invalid);
+        }
+        $data += $settings->fees();
+        return $this->transaction(function () use ($params, $data, $coachId): Response {
+            $event = $this->load($params); // gesperrt: Von zwei gleichzeitigen Anfragen sieht die zweite die Verknüpfung.
+            if ($event === null) {
+                return self::notFound();
+            }
+            if ($event['tournament_id'] !== null) {
+                return Response::json(['error' => 'linked'], 409);
+            }
+            $userId = $this->guard->currentUser()?->id;
+            $tournaments = new TournamentRepo($this->pdo);
+            $id = $tournaments->create($data, $userId, $coachId);
+            $added = 0;
+            $skipped = [];
+            foreach ($this->calendar->nominees($event['id']) as $p) {
+                $case = Fee::defaultCase($p['club_id']);
+                $fee = Fee::resolve($case, null, null, $data['base_fee_cents'], $data['sibling_pct'], $data['cancel_pct'], $data['guest_pct']);
+                if (!$fee['ok']) {
+                    $skipped[] = ['player_id' => $p['id'], 'name' => $p['last_name'] . ', ' . $p['first_name'], 'reason' => 'needs_override'];
+                    continue;
+                }
+                $tournaments->addParticipant($id, $p['id'], ['fee_case' => $case, 'fee_cents' => $fee['fee_cents'], 'fee_overridden' => false, 'fee_reason' => null]);
+                $added++;
+            }
+            $this->calendar->linkTournament($event['id'], $id);
+            $this->audit->log($userId, 'create', 'tournament', $id, 'fields: ' . implode(', ', array_keys($data)));
+            if ($added > 0) {
+                $this->audit->log($userId, 'participant_add', 'tournament', $id, "from calendar_event: $added");
+            }
+            $this->audit->log($userId, 'handover', 'calendar_event', $event['id'], 'tournament: ' . $id);
+            return Response::json(['tournament_id' => $id, 'added' => $added, 'skipped' => $skipped], 201);
+        });
+    }
+
+    /** @return array{TournamentAccess, ?int} Rechte in der Turnierabrechnung und eigener Eintrag in der Betreuerliste */
+    private function tournamentAccess(): array
+    {
+        $user = $this->guard->currentUser();
+        $coachId = $user === null ? null : (new CoachRepo($this->pdo))->idForUser($user->id);
+        return [new TournamentAccess($this->permissions, $user?->roles ?? [], $coachId), $coachId];
     }
 
     /** Aktive Athleten eines Jahres. Wer noch nirgends vorgemerkt ist, steht oben, darin wer die wenigsten passenden Turniere hat. */
@@ -400,6 +470,15 @@ final class CalendarController
         if (!$this->can($group, Permissions::WRITE)) {
             return self::forbidden();
         }
+        return self::body($r, $allowed);
+    }
+
+    /**
+     * @param list<string> $allowed
+     * @return array<string, mixed>|Response
+     */
+    private static function body(Request $r, array $allowed): array|Response
+    {
         $body = $r->json;
         if ($body === null || $body === [] || array_is_list($body)) {
             return Response::json(['error' => 'invalid_body'], 422);

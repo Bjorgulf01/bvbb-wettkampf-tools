@@ -297,6 +297,8 @@ dialog .hint { color: var(--muted); font-size: 13.5px; }
 .cal-details li .cal-alert { display: block; }
 .cal-exception label { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
 .cal-found { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.cal-next { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.cal-invite textarea { width: 100%; box-sizing: border-box; font: inherit; }
 .cal-toast { position: fixed; left: 12px; right: 12px; bottom: 16px; z-index: 12; width: fit-content; margin: 0 auto; display: flex; flex-wrap: wrap;
   gap: 8px 14px; align-items: center; padding: 10px 14px; border: 1px solid var(--ac); border-radius: 8px; background: var(--bar);
   box-shadow: 0 2px 14px rgba(0,0,0,.3); overflow-wrap: anywhere; }

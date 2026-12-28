@@ -204,6 +204,11 @@ Als `trainer-leitung` („Lena Leitung“), soweit nichts anderes dasteht.
 | TL10 | WLAN kurz ausschalten und eine Priorität setzen, danach wieder einschalten | Meldung unten „Nicht gespeichert“, die Liste bleibt stehen, „Erneut laden“ funktioniert | | |
 | TL11 | schmales Fenster, iPad hochkant, mit aufgeklapptem Turnier | nichts läuft über den Rand | | |
 | TL12 | `trainer`, `pruefer`, `kaderpflege` | Trainer merkt vor, bewertet nicht; Prüfer bewertet, merkt nicht vor; Kaderpflege sieht nur Zahlen | | |
+| TU1 | Turnier aufklappen, „Einladungstext für Spond“ | Termin mit Wochentagen, Ort, AK, Links; Frist sieben Tage vor Meldeschluss, sonst „so schnell wie möglich“ | | |
+| TU2 | „Text kopieren“ und „Namen kopieren“, auch auf dem iPad | getrennt in der Zwischenablage; im Text steht kein Name | | |
+| TU3 | „In Turnierabrechnung übernehmen“ | Dialog mit Name, Ort und Termin gefüllt, fragt Eigenanteil und Konto ab | | |
+| TU4 | übernehmen, „Turnier öffnen“ | Turnier in Planung mit den vorgemerkten Athleten; nicht übernommene werden genannt; Vormerkungen im Plan gesperrt | | |
+| TU5 | das Turnier in der Abrechnung löschen | der Plan ist wieder frei, die Vormerkungen sind noch da | | |
 
 ## Allgemein
 

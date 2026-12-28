@@ -209,6 +209,19 @@ final class CalendarRepo
         return array_column($this->all('SELECT player_id FROM calendar_nominations WHERE event_id = ?', [$id]), 'player_id');
     }
 
+    /** @return list<array{id: int, last_name: string, first_name: string, club_id: ?int}> Vorgemerkte nach Name, für die Übergabe */
+    public function nominees(int $id): array
+    {
+        return $this->all('SELECT p.id, p.last_name, p.first_name, p.club_id FROM calendar_nominations n
+            JOIN players p ON p.id = n.player_id WHERE n.event_id = ? ORDER BY p.last_name, p.first_name, p.id', [$id]);
+    }
+
+    /** Verknüpft mit dem Turnier der Abrechnung. Wird es dort gelöscht, löst die Datenbank die Verknüpfung. */
+    public function linkTournament(int $id, int $tournamentId): void
+    {
+        $this->run('UPDATE calendar_events SET tournament_id = ? WHERE id = ?', [$tournamentId, $id]);
+    }
+
     /** @return array<int, list<int>> Athlet zu den Turnieren des Jahres, für die er vorgemerkt ist, nach Termin */
     public function nominationsByPlayer(int $year): array
     {
