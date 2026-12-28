@@ -219,6 +219,20 @@ Als `trainer-leitung` („Lena Leitung“), soweit nichts anderes dasteht.
 | TE7 | Jahr wechseln, während die Verbindung unterbrochen ist | Meldung, die bisherige Anzeige bleibt stehen | | |
 | TE6 | Plan eines Athleten ohne Vormerkung | „Noch für kein Turnier vorgemerkt.“ | | |
 
+## Schulbefreiungen (ab 1.8.0: TS)
+
+Als `admin` („Ada Verwaltung“), soweit nichts anderes dasteht. TS1 (Berechnung der Schultage) prüft nur der Rauchtest.
+
+| # | Schritt | Erwartet | Firefox | Safari |
+|---|---|---|---|---|
+| TS2 | Turnier mit Vorgemerkten aufklappen, „Schulbefreiungen“ | alle Vorgemerkten angekreuzt; vorgeschlagen sind die Turniertage von Montag bis Freitag; am reinen Wochenende leere Felder und der Hinweis auf die Anreise | | |
+| TS3 | Tag eintragen, „Schreiben erstellen“ | je Athlet ein Blatt mit Schule, Turnier, Ort, Termin und Zeitraum; ohne Schule eine leere Linie und ein Hinweis über den Blättern; keine Kontaktdaten | | |
+| TS4 | danach einen Athleten abwählen oder einen Tag ändern | Blätter und Druckknopf verschwinden, bis neu erstellt wird | | |
+| TS5 | als PDF speichern: einmal in Firefox, einmal in Safari auf dem iPad | Dateiname `Schulbefreiung_JJJJ-MM-TT_Turnier` ohne Namen von Athleten | | |
+| TS6 | das PDF ansehen | jedes Schreiben auf einer eigenen Seite, keine Knöpfe und Hinweise | | |
+| TS7 | als `trainer-leitung`, `trainer`, `pruefer`, `kaderpflege` | keine Schaltfläche, die Adresse führt zu „Turniere“ | | |
+| TS8 | ohne Auswahl oder ohne Tag erstellen; abgesagtes Turnier und Turnier ohne Vormerkung aufklappen | Meldung statt Blättern; dort keine Schaltfläche | | |
+
 ## Allgemein
 
 | # | Schritt | Erwartet | Firefox | Safari |

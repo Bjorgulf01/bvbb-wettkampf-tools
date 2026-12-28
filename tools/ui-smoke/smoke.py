@@ -1951,6 +1951,173 @@ def planning_list_readers(browser, bname):
         s.close("turnierplan-" + person.split()[0].lower())
 
 
+def planning_letters(browser, bname):
+    """Schulbefreiungen (Task 2): je Vorgemerktem ein Schreiben, nur mit calendar.school_letters."""
+    year = CAL_YEAR[bname]
+    s = Session(browser, bname, "Ada Verwaltung")
+    pg = s.page
+    days = pg.evaluate("""async () => {
+        const m = await import('/js/school-letter.js');
+        return [m.schoolDays('2027-04-09', '2027-04-12'), m.schoolDays('2027-04-10', '2027-04-11'), m.schoolDays('2027-12-30', '2028-01-02'),
+          m.schoolDays('2027-05-01', '2027-05-04'), m.schoolDays('2027-04-07', '2027-04-07'),
+          m.letterPeriod('2027-04-09', '2027-04-09'), m.letterPeriod('2027-04-08', '2027-04-09')];
+    }""")
+    check(f"{bname} TS1: Schultage und Zeitraum", days == [
+        {"from": "2027-04-09", "to": "2027-04-12"}, None, {"from": "2027-12-30", "to": "2027-12-31"},
+        {"from": "2027-05-03", "to": "2027-05-04"}, {"from": "2027-04-07", "to": "2027-04-07"},
+        "am Freitag, 09.04.2027,", "von Donnerstag, 08.04.2027, bis einschließlich Freitag, 09.04.2027,"], days)
+
+    sat = next(d for d in (datetime.date(year, 6, n) for n in range(1, 8)) if d.weekday() == 5)
+    iso = lambda offset: (sat + datetime.timedelta(days=offset)).isoformat()
+    de = lambda offset: (sat + datetime.timedelta(days=offset)).strftime("%d.%m.%Y")
+    title = "Schul-Cup: Nord/Süd"
+    new = lambda name, start, end, **more: call(pg, "POST", "/api/calendar/events", {"title": name, "start_date": iso(start), "end_date": iso(end), "classes": ["U15"], **more})["id"]
+    weekend = new(title, 0, 1, place="Übungshausen")
+    long = new("Schul-Cup lang", -2, 1)
+    gone = new("Schul-Cup abgesagt", 0, 1)
+    nobody = new("Schul-Cup leer", 0, 1)
+    kids = sorted(call(pg, "GET", f"/api/calendar/athletes?year={year}")["athletes"][:3], key=lambda a: a["player_id"])
+    ids = [k["player_id"] for k in kids]
+    names = [f"{k['first_name']} {k['last_name']}" for k in kids]
+    before = [call(pg, "GET", f"/api/players/{i}")["player"] for i in ids]
+    schools = ["<b>8b</b> & Müßig-Schule", "Ähren-Oberschule, 7c", None]
+    for i, school in zip(ids, schools):
+        call(pg, "PUT", f"/api/players/{i}", {"school": school, "school_contact": "schulkontakt@example.org"})
+        for event in (weekend, long, gone):
+            call(pg, "PUT", f"/api/calendar/events/{event}/nominations/{i}")
+    call(pg, "PUT", f"/api/calendar/events/{gone}", {"cancelled": True})
+    requests = []
+    pg.on("request", lambda q: requests.append(q.url) if q.url.endswith("/school-letters") else None)
+
+    letters = pg.locator(".letter")
+    make = pg.get_by_role("button", name="Schreiben erstellen")
+    printer = pg.get_by_role("button", name="Drucken / Als PDF speichern")
+    first_day, last_day = pg.get_by_label("befreit von"), pg.get_by_label("bis", exact=True)
+    boxes = pg.locator('.letter-form input[type="checkbox"]')
+    form_error = pg.locator(".letter-form .msg.err")
+    button = pg.get_by_role("button", name="Schulbefreiungen", exact=True)
+
+    pg.locator(".tile", has_text="Turnierplanung").click()
+    pg.get_by_role("button", name="Turnierplan", exact=True).click()
+    expect(pg.locator(".cal-list")).to_be_visible()
+    pg.get_by_label("Jahr").select_option(str(year))
+    card = lambda name: pg.locator(".cal-event").filter(has=pg.locator("h3", has_text=re.compile("^" + re.escape(name) + "$")))
+    for name in ("Schul-Cup abgesagt", "Schul-Cup leer"):
+        card(name).locator("button.cal-open-btn").click()
+        expect(card(name).locator(".cal-details .cal-next")).to_be_attached()
+        check(f"{bname} TS8: „{name}“ ohne Schaltfläche", button.count() == 0)
+    card(title).locator("button.cal-open-btn").click()
+    button.click()
+    pg.wait_for_url(f"**/#/planung/schulbefreiung/{weekend}")
+    expect(boxes).to_have_count(3)
+    check(f"{bname} TS2: alle angekreuzt, Wochenende ohne Vorschlag", all(b.is_checked() for b in boxes.all())
+          and [first_day.input_value(), last_day.input_value()] == ["", ""]
+          and pg.get_by_text("Das Turnier liegt am Wochenende. Bitte den Tag der Anreise eintragen.").is_visible())
+    make.click()
+    expect(form_error).to_have_text("Bitte beide Tage eintragen.")
+    first_day.fill(iso(-1))
+    last_day.fill(iso(-2))
+    make.click()
+    expect(form_error).to_contain_text("14 Tage")
+    last_day.fill(iso(-1))
+    for b in boxes.all():
+        b.uncheck()
+    make.click()
+    expect(form_error).to_have_text("Bitte mindestens einen Athleten auswählen.")
+    check(f"{bname} TS8: unvollständige Angaben gehen nicht an den Server", requests == [] and letters.count() == 0 and printer.count() == 0)
+    for b in boxes.all():
+        b.check()
+    make.click()
+    expect(letters).to_have_count(3)
+    texts = letters.all_inner_texts()
+    check(f"{bname} TS3: je Blatt genau ein Athlet", sorted(sum(n in t for t in texts) for n in names) == [1, 1, 1]
+          and all(sum(n in t for n in names) == 1 for t in texts), texts)
+    page_text = "\n".join(texts)
+    check(f"{bname} TS3: Angaben und Zeitraum", all(x in t for t in texts for x in (
+        title, "Übungshausen", f"{sat:%d.%m.}–{de(1)}" if sat.month == (sat + datetime.timedelta(days=1)).month else de(1),
+        f"am Freitag, {de(-1)}, vom Unterricht zu befreien", "Badminton-Verband Berlin-Brandenburg e.V.", "An die Schulleitung", "Name, Funktion",
+        f"Datum: {berlin_today():%d.%m.%Y}")), texts[0])
+    check(f"{bname} TS3: Schule als Text, kein Kontakt", schools[0] in page_text and schools[1] in page_text and "schulkontakt" not in pg.content()
+          and letters.locator("b", has_text="8b").count() == 0)
+    check(f"{bname} TS3: ohne Schule – leere Linie und Hinweis", letters.locator(".letter-blank").count() == 1
+          and pg.locator(".letter-missing").inner_text() == f"Ohne Schule in der Kaderliste: {names[2]}. Bitte auf dem Blatt ergänzen.")
+    check(f"{bname} TS5: Dateiname ohne Namen", pg.title() == f"Schulbefreiung_{iso(0)}_Schul-Cup-Nord-Süd", pg.title())
+    for width in (375, 768):
+        pg.set_viewport_size({"width": width, "height": 900})
+        check(f"{bname} TS8: ohne Überlauf bei {width} px", no_overflow(pg))
+    pg.set_viewport_size({"width": 1280, "height": 900})
+    pg.screenshot(path=os.path.join(OUT, f"{bname}-schulbefreiung.png"), full_page=True)
+    pg.emulate_media(media="print")
+    check(f"{bname} TS6: Druck ohne Bedienelemente und Hinweise", visible_buttons(pg) == [] and not pg.locator(".letter-form").is_visible()
+          and not pg.locator(".letter-missing").is_visible() and all(x.is_visible() for x in letters.all()))
+    if bname == "chromium":
+        pdf = pg.pdf(prefer_css_page_size=True, path=os.path.join(OUT, "schulbefreiung.pdf"))
+        check(f"{bname} TS6: ein Blatt je Seite im PDF", len(re.findall(rb"/Type\s*/Page\b", pdf)) == 3)
+    pg.emulate_media(media="screen")
+
+    boxes.first.uncheck()
+    check(f"{bname} TS4: Abwählen entfernt die Blätter", letters.count() == 0 and printer.count() == 0 and pg.title() == "Turnierplanung · BVBB", pg.title())
+    make.click()
+    expect(letters).to_have_count(2)
+    last_day.fill(iso(0))
+    check(f"{bname} TS4: anderes Datum entfernt die Blätter", letters.count() == 0 and printer.count() == 0)
+    # Eine Antwort, die erst nach einer Änderung ankommt, zeigt keine veralteten Blätter.
+    pg.route("**/school-letters", lambda route: (pg.wait_for_timeout(700), route.continue_()))
+    make.click()
+    last_day.fill(iso(-1))
+    pg.wait_for_timeout(1500)
+    check(f"{bname} TS4: späte Antwort zeigt nichts Veraltetes", letters.count() == 0 and make.is_enabled())
+    pg.unroute("**/school-letters")
+    # Inzwischen nicht mehr vorgemerkt
+    call(pg, "DELETE", f"/api/calendar/events/{weekend}/nominations/{ids[1]}")
+    for b in boxes.all():
+        b.check()
+    make.click()
+    expect(form_error).to_have_text("Die Vormerkungen haben sich geändert. Bitte neu laden.")
+    check(f"{bname} TS4: geänderte Vormerkung ohne Blätter", letters.count() == 0)
+    pg.get_by_role("button", name="Zurück zum Turnierplan").click()
+    pg.wait_for_url("**/#/planung/turniere")
+    expect(pg.locator(".cal-list")).to_be_visible()
+    check(f"{bname} TS5: Titel nach „Zurück“", pg.title() == "Turnierplanung · BVBB", pg.title())
+
+    pg.goto(BASE + f"/#/planung/schulbefreiung/{long}")
+    expect(boxes).to_have_count(3)
+    check(f"{bname} TS2: Vorschlag nur Montag bis Freitag, auch über die Adresse", [first_day.input_value(), last_day.input_value()] == [iso(-2), iso(-1)])
+    make.click()
+    expect(letters).to_have_count(3)
+    check(f"{bname} TS3: ohne Ort", "steht noch nicht fest" in letters.first.inner_text()
+          and f"von Donnerstag, {de(-2)}, bis einschließlich Freitag, {de(-1)}, vom Unterricht" in letters.first.inner_text())
+    pg.goto(BASE + "/#/planung/schulbefreiung/999999")
+    expect(pg.locator("#app .msg.err")).to_contain_text("nicht gefunden")
+
+    for person in ("Lena Leitung", "Tina Training", "Paul Prüfer", "Karl Kaderpflege"):
+        other = Session(browser, bname, person)
+        op = other.page
+        op.goto(BASE + f"/#/planung/schulbefreiung/{long}")
+        op.wait_for_url("**/#/planung/turniere")
+        expect(op.locator(".cal-list")).to_be_visible()
+        opener = op.locator(".cal-event").filter(has=op.locator("h3", has_text="Schul-Cup lang")).locator("button.cal-open-btn")
+        op.get_by_label("Jahr").select_option(str(year))
+        expect(op.locator(".cal-event").filter(has=op.locator("h3", has_text="Schul-Cup lang"))).to_have_count(1)
+        if opener.count():
+            opener.click()
+            expect(op.locator(".cal-details .cal-next")).to_be_attached()
+        check(f"{bname} TS7: {person} ohne Schulbefreiungen", op.get_by_role("button", name="Schulbefreiungen", exact=True).count() == 0
+              and op.locator(".letter-form").count() == 0)
+        other.close("schulbefreiung-" + person.split()[0].lower())
+
+    # Aufräumen, damit die Prüfungen der anderen Browser denselben Stand vorfinden
+    call(pg, "PUT", f"/api/calendar/events/{gone}", {"cancelled": False})
+    for event in (weekend, long, gone, nobody):
+        for i in ids:
+            if event != nobody and (event, i) != (weekend, ids[1]):
+                call(pg, "DELETE", f"/api/calendar/events/{event}/nominations/{i}")
+        call(pg, "DELETE", f"/api/calendar/events/{event}")
+    for i, p in zip(ids, before):
+        call(pg, "PUT", f"/api/players/{i}", {"school": p["school"], "school_contact": p["school_contact"]})
+    s.close("schulbefreiungen")
+
+
 def planning_readers(browser, bname):
     """Rechte nach S10: ohne calendar.import nur „Turnierplan“, ohne calendar Kachel gesperrt."""
     for person in ("Tina Training", "Paul Prüfer", "Karl Kaderpflege"):
@@ -2293,6 +2460,7 @@ def run(p, bname, first):
     s.close("planung-leitung")
     planning_readers(browser, bname)
     planning_list_readers(browser, bname)
+    planning_letters(browser, bname)
 
     # ---- ohne Rolle
     s = Session(browser, bname, "Olga Ohnerolle")
@@ -2328,8 +2496,20 @@ def run(p, bname, first):
 def main():
     os.makedirs(OUT, exist_ok=True)
     only_planning = "--nur-planung" in sys.argv
+    only_letters = "--nur-schule" in sys.argv
     names = [n for n in sys.argv[1:] if not n.startswith("--")] or ["chromium", "firefox", "webkit"]
     with sync_playwright() as p:
+        if only_letters:  # noch kürzer: nur die Schulbefreiungen
+            for name in names:
+                browser = getattr(p, name).launch()
+                try:
+                    planning_players(browser, name)
+                    planning_letters(browser, name)
+                except Exception as e:
+                    check(f"{name}: Schulbefreiungen ohne Abbruch", False, f"{type(e).__name__}: {str(e)[:600]}")
+                browser.close()
+            print(f"\n{len(failures)} Fehler")
+            sys.exit(1 if failures else 0)
         if only_planning:  # schneller Teillauf beim Entwickeln, ersetzt den ganzen Lauf nicht
             for i, name in enumerate(names):
                 browser = getattr(p, name).launch()
@@ -2341,6 +2521,7 @@ def main():
                     s.close("planung-leitung")
                     planning_readers(browser, name)
                     planning_list_readers(browser, name)
+                    planning_letters(browser, name)
                 except Exception as e:
                     check(f"{name}: Planung ohne Abbruch", False, f"{type(e).__name__}: {str(e)[:600]}")
                 browser.close()

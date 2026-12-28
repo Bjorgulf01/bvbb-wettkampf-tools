@@ -166,6 +166,10 @@ $playerId = static function (string $lastName) use ($pdo): int {
     $st->execute([$lastName]);
     return (int) $st->fetchColumn();
 };
+// Erfundene Schulen für die Schulbefreiungen. Clausen bleibt ohne, damit der Hinweis zu sehen ist.
+$school = $pdo->prepare('INSERT INTO player_private (player_id, school) VALUES (?, ?) ON DUPLICATE KEY UPDATE school = VALUES(school)');
+$school->execute([$playerId('Vorschau-Albers'), "Beispiel-Oberschule, Klasse 6a\nFrau Beispiel"]);
+$school->execute([$playerId('Vorschau-Hahn'), 'Muster-Gymnasium, Klasse 7b']);
 $calendar = new App\Repo\CalendarRepo($pdo);
 $tournaments = new App\Repo\TournamentRepo($pdo);
 $planned = [

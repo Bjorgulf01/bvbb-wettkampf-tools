@@ -8,15 +8,16 @@ import { renderPlanningImport } from './planning-import.js';
 import { renderPlanList } from './planning-list.js';
 import { renderPlanAthletes } from './planning-athletes.js';
 import { renderPlanPrint } from './planning-print.js';
+import { renderSchoolLetters } from './planning-letters.js';
 
 /** Altersklassen eines Turniers, wie auf dem Server (RowBuilder::CLASSES). */
 export const CLASSES = ['U09', 'U11', 'U13', 'U15', 'U17', 'U19', 'O19'];
 
 /**
- * sub: 'import', 'turniere', 'athleten', 'druck' oder null (dann entscheidet der Inhalt des Kalenders).
- * playerId: Athlet des persönlichen Plans, nur bei 'druck'.
+ * sub: 'import', 'turniere', 'athleten', 'druck', 'schulbefreiung' oder null (dann entscheidet der Inhalt des Kalenders).
+ * id: bei 'druck' der Athlet des persönlichen Plans, bei 'schulbefreiung' das Turnier.
  */
-export async function renderPlanning(root, sess, sub, playerId = null) {
+export async function renderPlanning(root, sess, sub, id = null) {
   const canImport = sess.can('calendar.import', 'write');
   const box = el('div');
   const page = el('div', { class: 'planning' }, box);
@@ -34,23 +35,26 @@ export async function renderPlanning(root, sess, sub, playerId = null) {
   const views = [['turniere', 'Turniere']];
   if (sess.can('calendar.nominations')) views.push(['athleten', 'Athleten']);
   if (sess.can('calendar.priority')) views.push(['druck', 'Plan für Eltern']);
-  if (sub !== 'import' && !views.some(([key]) => key === sub)) sub = 'turniere';
-  if (sub !== 'druck' || !sess.can('calendar.nominations')) playerId = null;
-  const hash = '#/planung/' + sub + (playerId ? '/' + playerId : '');
+  // Schulbefreiungen: eigene Seite zu einem Turnier, ohne eigenen Knopf unter den Ansichten
+  const letters = sub === 'schulbefreiung' && id !== null && sess.can('calendar.nominations') && sess.can('calendar.school_letters');
+  if (sub !== 'import' && !letters && !views.some(([key]) => key === sub)) sub = 'turniere';
+  if (!(letters || sub === 'druck') || !sess.can('calendar.nominations')) id = null;
+  const hash = '#/planung/' + sub + (id ? '/' + id : '');
   if (location.hash !== hash) history.replaceState(null, '', hash); // ohne eigenen Schritt für „Zurück“
   const tab = (key, text) => el('button', {
     type: 'button', 'aria-selected': String(key === 'import' ? sub === key : sub !== 'import'), onclick: () => { location.hash = '#/planung/' + key; },
   }, text);
   if (sub !== 'import' && views.length > 1) {
     page.prepend(el('div', { class: 'chips cal-views noprint', role: 'group', 'aria-label': 'Ansicht' }, views.map(([key, text]) => el('button', {
-      type: 'button', class: 'chip', 'aria-pressed': String(sub === key), onclick: () => { location.hash = '#/planung/' + key; },
+      type: 'button', class: 'chip', 'aria-pressed': String(sub === key || (sub === 'schulbefreiung' && key === 'turniere')), onclick: () => { location.hash = '#/planung/' + key; },
     }, text))));
   }
   page.prepend(el('nav', { class: 'tabs noprint', 'aria-label': 'Turnierplanung' },
     canImport ? tab('import', 'Turniere importieren') : null, tab('turniere', 'Turnierplan')));
   if (sub === 'import') await renderPlanningImport(box);
   else if (sub === 'athleten') await renderPlanAthletes(box, sess);
-  else if (sub === 'druck') await renderPlanPrint(box, sess, playerId);
+  else if (sub === 'druck') await renderPlanPrint(box, sess, id);
+  else if (sub === 'schulbefreiung') await renderSchoolLetters(box, sess, id);
   else await renderPlanList(box, sess);
 }
 

@@ -77,6 +77,8 @@ docker compose -f tools/dev-env/docker-compose.dev.yml run --rm php php tools/pa
 
 **Von 1.6.0 auf 1.7.0:** keine neue Migration. Neu ist der Turnierplan mit Prioritäten, Vormerkungen, Übergabe an die Turnierabrechnung, Einladungstext und Plan für Eltern (Abschnitt „Turniere planen und bewerten“). `/api/health` meldet danach `"version":"1.7.0"`.
 
+**Von 1.7.0 auf 1.8.0:** zuerst `migrations/009_school_letters.sql` importieren. Sie legt das Recht für die Schulbefreiungen an, zunächst nur für `admin`. Neu ist die Seite „Schulbefreiungen“ im Turnierplan (Abschnitt „Turniere planen und bewerten“). `/api/health` meldet danach `"version":"1.8.0"`.
+
 Gibt es später SSH, ersetzt `php bvbb-app/bin/migrate.php` Schritt 1.
 
 ## Vereine aus nuLiga importieren
@@ -112,6 +114,7 @@ Kachel „Turnierplanung“, Unterpunkt „Turnierplan“ (Plan `docs/superpower
 - **Vormerken:** Turnier aufklappen und Athleten ankreuzen. Über „Ausnahme hinzufügen“ geht auch jeder andere aktive Athlet. Überschneidungen werden angezeigt, verhindern aber nichts.
 - **Übergabe:** „In Turnierabrechnung übernehmen“ legt das Turnier dort in Planung an, mit den vorgemerkten Athleten. Danach führt die Abrechnung, die Vormerkungen sind gesperrt. Wird das Turnier dort gelöscht, ist der Plan wieder frei. Übernehmen kann nur, wer Turniere anlegen und Vormerkungen sehen darf. Trainer brauchen dafür einen mit ihrem Konto verknüpften Eintrag in der Betreuerliste. Athleten ohne Verein werden nur übernommen, wenn der Satz für „anderer Landesverband“ eingetragen ist, sonst nennt die App sie.
 - **Einladungstext für Spond:** zum Bearbeiten und Kopieren, die Namen getrennt davon. Der Text wird nicht gespeichert.
+- **Schulbefreiungen:** Beim aufgeklappten Turnier mit Vorgemerkten. Athleten und Tage wählen, dann entsteht je Athlet ein Schreiben an die Schule zum Drucken oder Speichern als PDF (`Schulbefreiung_JJJJ-MM-TT_Turnier`). Vorgeschlagen sind die Turniertage von Montag bis Freitag, den Tag der Anreise ergänzt man selbst. Ferien und Feiertage kennt die App nicht. Die Schule kommt aus der Kaderliste, fehlt sie, bleibt auf dem Blatt eine Linie. Die Schreiben werden nicht gespeichert, das Protokoll nennt Person, Turnier, Zahl der Athleten und Zeitraum, aber keine Namen.
 - **Athleten:** Wer noch für kein Turnier vorgemerkt ist, steht oben.
 - **Plan für Eltern:** allgemein (Turniere mit Priorität 1 oder 2, ohne Namen) oder persönlich (ein Athlet mit seinen Vormerkungen), über den Browser drucken oder als PDF speichern. Der Dateiname ist `Turnierplan_JJJJ` oder `Turnierplan_JJJJ_Nachname_Vorname`. Athleten und Eltern bekommen keinen Zugang.
 
@@ -123,6 +126,7 @@ Kachel „Turnierplanung“, Unterpunkt „Turnierplan“ (Plan `docs/superpower
 | Athleten vormerken | ja | ja | ja | sehen | – |
 | in die Turnierabrechnung übernehmen | ja | ja | ja | – | – |
 | Plan für Eltern | ja | ja | ja | ja | – |
+| Schulbefreiungen erstellen | ja | – | – | – | – |
 
 `health_staff` und `basic` haben keinen Zugriff. Jeder Trainer bekommt genau eine der beiden Stufen, `coach` oder `lead_coach`.
 
@@ -164,7 +168,7 @@ Lokal prüft `tools/dev-env/check-abnahme.php` die Zeilen zu `/api/health`, zu g
 
 | Prüfung | Erwartet |
 |---|---|
-| `https://…/api/health` | `{"ok":true,"version":"1.7.0"}` (die Version des Pakets). Bei einem Datenbankfehler oder fehlendem Sitzungsordner `{"ok":false}` mit Status 503, ohne Details |
+| `https://…/api/health` | `{"ok":true,"version":"1.8.0"}` (die Version des Pakets). Bei einem Datenbankfehler oder fehlendem Sitzungsordner `{"ok":false}` mit Status 503, ohne Details |
 | `http://…` (ohne s) | leitet auf `https://…` um, **bevor** nach einem Passwort gefragt wird (siehe unten) |
 | `https://…/.htaccess`, `https://…/.user.ini` | 403 |
 | `https://…/src/Config.php`, `https://…/migrations/001_core.sql`, `https://…/config.php`, `https://…/bvbb-app/config.php` | 403 oder 404 |
