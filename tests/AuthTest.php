@@ -198,7 +198,7 @@ return [
                 'player.health_light' => 'read', 'player.roster' => 'read', 'tournaments' => 'write'], []],
             'basis' => [['clubs' => 'read', 'coaches' => 'read', 'player.basic' => 'read'], []],
             'admin' => [['audit' => 'read', 'calendar' => 'read', 'calendar.import' => 'write', 'calendar.nominations' => 'write',
-                'calendar.priority' => 'write', 'clubs' => 'write', 'coaches' => 'write', 'player.basic' => 'write', 'player.health_light' => 'read',
+                'calendar.priority' => 'write', 'calendar.school_letters' => 'read', 'clubs' => 'write', 'coaches' => 'write', 'player.basic' => 'write', 'player.health_light' => 'read',
                 'player.private' => 'write', 'player.roster' => 'write', 'settings.fees' => 'write', 'tournaments' => 'write',
                 'tournaments.all' => 'write', 'users' => 'write'], null],
         ];
