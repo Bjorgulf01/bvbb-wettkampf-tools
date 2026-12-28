@@ -1666,6 +1666,7 @@ def planning_handover(s, bname, card, toggle, change, name):
     nord.get_by_role("button", name="Text kopieren").click()
     expect(pg.locator(".cal-toast")).to_contain_text("markiert")
     change(lambda: nord.get_by_role("button", name=re.compile("^Priorität 3,")).click())
+    expect(nord.get_by_role("button", name=re.compile("^Priorität 3,"))).to_have_attribute("aria-pressed", "true")  # Karte ist neu aufgebaut
     check(f"{bname} TU2: eigener Text übersteht das Neuladen der Liste", area.input_value() == "Eigener Text")
     nord.get_by_role("button", name="Neu erzeugen").click()
     check(f"{bname} TU2: „Neu erzeugen“", "Hallo zusammen" in area.input_value())
@@ -2052,7 +2053,7 @@ def letters_checks(browser, s, bname, made):
         b.check()
     make.click()
     expect(letters).to_have_count(3)
-    check(f"{bname} TS3: Erfolg wird gemeldet", pg.locator('.letters [role="status"]').inner_text() == "3 Schreiben erstellt.")
+    check(f"{bname} TS3: Erfolg wird gemeldet", pg.locator('.letters [role="status"]').all_inner_texts() == ["3 Schreiben erstellt."])
     texts = letters.all_inner_texts()
     check(f"{bname} TS3: je Blatt genau ein Athlet", sorted(sum(n in t for t in texts) for n in names) == [1, 1, 1]
           and all(sum(n in t for n in names) == 1 for t in texts), texts)
@@ -2070,7 +2071,8 @@ def letters_checks(browser, s, bname, made):
         pg.set_viewport_size({"width": width, "height": 900})
         check(f"{bname} TS8: ohne Überlauf bei {width} px", no_overflow(pg))
     pg.set_viewport_size({"width": 1280, "height": 900})
-    pg.screenshot(path=os.path.join(OUT, f"{bname}-schulbefreiung.png"), full_page=True)
+    if bname != "webkit":  # siehe shot() in planning_import
+        pg.screenshot(path=os.path.join(OUT, f"{bname}-schulbefreiung.png"), full_page=True)
     pg.emulate_media(media="print")
     check(f"{bname} TS6: Druck ohne Bedienelemente und Hinweise", visible_buttons(pg) == [] and not pg.locator(".letter-form").is_visible()
           and not pg.locator(".letter-missing").is_visible() and all(x.is_visible() for x in letters.all()))
