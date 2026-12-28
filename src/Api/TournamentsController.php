@@ -122,13 +122,9 @@ final class TournamentsController
         if (($denied = self::denied($body, self::CREATE_FIELDS)) !== null) {
             return $denied;
         }
-        $required = array_fill_keys(array_filter(self::CREATE_FIELDS, static fn(string $f): bool => TournamentInput::RULES[$f][2]), null);
-        [$data, $invalid] = TournamentInput::validate($body + $required, null);
-        if (array_key_exists('account', $data) && $data['account'] !== null && !$this->accountAllowed($data['account'], null)) {
-            $invalid[] = 'account';
-        }
+        [$data, $invalid] = TournamentInput::validateNew($body, self::CREATE_FIELDS, array_column($this->settings->list('account', true), 'label'));
         if ($invalid !== []) {
-            return self::invalid(self::ordered($invalid, self::CREATE_FIELDS));
+            return self::invalid($invalid);
         }
         $data += $this->settings->fees();
         $user = $this->user();

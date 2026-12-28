@@ -1589,11 +1589,146 @@ def planning_list(s, bname):
     if bname != "webkit":
         pg.screenshot(path=os.path.join(OUT, f"{bname}-plan.png"), full_page=True)
 
+    planning_handover(s, bname, card, toggle, change, name)
+
     # Ohne Zugriff auf localStorage läuft die Seite trotzdem
     pg.add_init_script("Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('gesperrt', 'SecurityError'); } })")
     reload()
     organizer("^DBV").check()
     check(f"{bname} TL2: ohne Speicher im Browser nutzbar", 0 < cards.count() < 13)
+
+
+def planning_coach(s, bname):
+    """Die Kaderpflege trägt Lena Leitung als Betreuerin ein, sonst darf sie keine Turniere anlegen."""
+    karl = Session(s.ctx.browser, bname, "Karl Kaderpflege")
+    data = call(karl.page, "GET", "/api/coaches")
+    if not any(c["last_name"] == "Leitung" for c in data["coaches"]):
+        user = next(u["id"] for u in data["users"] if u["name"] == "Lena Leitung")
+        call(karl.page, "POST", "/api/coaches", {"last_name": "Leitung", "first_name": "Lena", "user_id": user})
+    karl.close("planung-betreuer")
+
+
+def planning_handover(s, bname, card, toggle, change, name):
+    """Turnierplanung Task 9: Einladungstext und Übergabe an die Turnierabrechnung. Aufgeklappt ist „1. Muster-RLT Nord“."""
+    pg = s.page
+    nord = card("1. Muster-RLT Nord")
+    texts = pg.evaluate("""async () => { const { inviteText, inviteDeadline } = await import('/js/invite.js');
+        const e = { title: 'Muster-Cup', place: null, country: 'Deutschland', start_date: '2027-02-13', end_date: '2027-02-14', entry_deadline: '2027-01-19',
+          classes: [{ ak: 'U13' }, { ak: 'U15' }], tournament_url: 'https://example.org/t', announcement_url: null };
+        const d = inviteDeadline(e, new Date(2026, 11, 27));
+        return { limit: [d.getFullYear(), d.getMonth() + 1, d.getDate()], late: inviteDeadline(e, new Date(2027, 0, 15)), same: inviteDeadline(e, new Date(2027, 0, 12, 9)),
+          text: inviteText(e, new Date(2026, 11, 27)), lateText: inviteText(e, new Date(2027, 0, 15)), lastDay: inviteText(e, new Date(2027, 0, 19, 22)), past: inviteText(e, new Date(2027, 0, 20)),
+          open: inviteText({ ...e, entry_deadline: null, place: 'Probeburg', country: 'Polen', end_date: e.start_date }, new Date(2027, 0, 15)) }; }""")
+    check(f"{bname} TU1: Frist sieben Tage vor Meldeschluss, nur in der Zukunft", texts["limit"] == [2027, 1, 12] and texts["late"] is None and texts["same"] is None, texts)
+    check(f"{bname} TU1: Text vollständig", texts["text"] == "Hallo zusammen,\n\nwir planen die Teilnahme am Turnier „Muster-Cup“ und möchten euch dazu einladen.\n\n"
+          "Termin: Samstag, 13.02.2027 bis Sonntag, 14.02.2027\nOrt: steht noch nicht fest\nAltersklassen: U13, U15\nTurnierseite: https://example.org/t\n\n"
+          "Bitte sagt bis Dienstag, 12.01.2027 hier in Spond zu oder ab. Meldeschluss ist am Dienstag, 19.01.2027.\n\n"
+          "Treffpunkt, Unterkunft und Eigenanteil teilen wir euch noch mit.\n\nViele Grüße\nEuer Trainerteam", texts["text"])
+    check(f"{bname} TU1: zu spät „so schnell wie möglich“, ohne Meldeschluss „möglichst bald“", "so schnell wie möglich" in texts["lateText"]
+          and "möglichst bald" in texts["open"] and "Meldeschluss" not in texts["open"] and "Ort: Probeburg, Polen" in texts["open"] and "Termin: Samstag, 13.02.2027\n" in texts["open"])
+
+    check(f"{bname} TU1: Meldeschluss am letzten Tag „ist“, danach „war“", "Meldeschluss ist am Dienstag, 19.01.2027" in texts["lastDay"]
+          and "Meldeschluss war am Dienstag, 19.01.2027" in texts["past"], texts["past"])
+
+    if nord.locator(".cal-details").count() == 0:
+        toggle("1. Muster-RLT Nord").click()
+    box = nord.get_by_label(re.compile("^" + re.escape(name)))
+    expect(box).to_be_visible()
+    if not box.is_checked():
+        change(box.check)
+    expect(nord.locator(".cal-nominated")).to_have_text("1 vorgemerkt")
+    nord.get_by_role("button", name="Einladungstext für Spond").click()
+    area = nord.get_by_label("Einladungstext", exact=True)
+    check(f"{bname} TU2: Text nennt das Turnier, aber keinen Namen", "1. Muster-RLT Nord" in area.input_value() and name.split(",")[0] not in area.input_value(), area.input_value())
+    names = nord.locator(".cal-names > div").all_inner_texts()
+    check(f"{bname} TU2: Namen getrennt vom Text", names == [name], (names, nord.locator(".cal-names").inner_text(), name))
+    pg.evaluate("window.copied = []; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => { window.copied.push(t); } } })")
+    area.fill("Eigener Text")
+    nord.get_by_role("button", name="Text kopieren").click()
+    expect(pg.locator(".cal-toast")).to_have_text("Text kopiert.")
+    nord.get_by_role("button", name="Namen kopieren").click()
+    expect(pg.locator(".cal-toast")).to_have_text("Namen kopiert.")
+    check(f"{bname} TU2: geänderter Text und Namen getrennt kopiert", pg.evaluate("window.copied") == ["Eigener Text", name])
+    pg.evaluate("Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined })")
+    nord.get_by_role("button", name="Text kopieren").click()
+    expect(pg.locator(".cal-toast")).to_contain_text("markiert")
+    change(lambda: nord.get_by_role("button", name=re.compile("^Priorität 3,")).click())
+    check(f"{bname} TU2: eigener Text übersteht das Neuladen der Liste", area.input_value() == "Eigener Text")
+    nord.get_by_role("button", name="Neu erzeugen").click()
+    check(f"{bname} TU2: „Neu erzeugen“", "Hallo zusammen" in area.input_value())
+    for width in (768, 390):
+        pg.set_viewport_size({"width": width, "height": 900})
+        check(f"{bname} TU2: Einladungstext bei {width} px ohne Überlauf", no_overflow(pg))
+    pg.set_viewport_size({"width": 1280, "height": 900})
+    if bname != "webkit":
+        nord.screenshot(path=os.path.join(OUT, f"{bname}-einladung.png"))
+
+    # Übergabe
+    title = nord.locator("h3").inner_text()
+    held = []
+    pg.route("**/api/tournaments", lambda r: held.append(r))
+    start = nord.get_by_role("button", name="In Turnierabrechnung übernehmen")
+    start.dblclick()
+    pg.wait_for_timeout(300)
+    requests = len(held)
+    for request in held:
+        request.continue_()
+    dlg = pg.locator("dialog[open]")
+    expect(dlg.first).to_be_visible()
+    pg.wait_for_timeout(300)
+    check(f"{bname} TU3: Doppelklick öffnet nur einen Dialog", requests == 1 and dlg.count() == 1, (requests, dlg.count()))
+    pg.unroute("**/api/tournaments")
+    check(f"{bname} TU3: Dialog nennt die Zahl der Vorgemerkten", "Vorgemerkte Athleten: 1." in dlg.inner_text())
+    year = CAL_YEAR[bname]
+    field = lambda f: dlg.locator(f'label[data-field="{f}"]').locator("input, select")
+    before = [field(f).input_value() for f in ("title", "place", "start_date", "end_date")]
+    event = next(e for e in call(pg, "GET", f"/api/calendar/events?year={year}")["events"] if e["title"] == title)
+    check(f"{bname} TU3: Dialog mit Name, Ort und Termin gefüllt", before == [event[f] or "" for f in ("title", "place", "start_date", "end_date")], before)
+    dlg.get_by_role("button", name="Übernehmen").click()
+    expect(dlg.locator(".msg.err")).to_be_visible()
+    check(f"{bname} TU3: ohne Eigenanteil nicht angelegt", "bad" in (dlg.locator('label[data-field="base_fee"]').get_attribute("class") or ""))
+    field("base_fee").fill("45,50")
+    field("place").fill("Übungshausen")
+    # Wie auf dem Server, wenn die Person nicht in der Betreuerliste steht (dort mit Servertest geprüft)
+    pg.route("**/tournament", lambda r: r.fulfill(status=409, content_type="application/json", body='{"error":"no_coach_link"}'))
+    dlg.get_by_role("button", name="Übernehmen").click()
+    expect(dlg.locator(".msg.err")).to_contain_text("mit keinem Betreuer verknüpft")
+    pg.unroute("**/tournament")
+    planning_coach(s, bname)
+    field("place").fill("")
+    dlg.get_by_role("button", name="Übernehmen").click()
+    expect(dlg.locator('label[data-field="place"].bad')).to_be_visible()
+    check(f"{bname} TU3: Ort ist Pflicht", True)
+    field("place").fill("Übungshausen")
+    with pg.expect_response(lambda r: r.url.endswith("/tournament") and r.request.method == "POST") as res:
+        dlg.get_by_role("button", name="Übernehmen").click()
+    result = res.value.json()
+    done = pg.locator("dialog[open]", has=pg.locator("h2", has_text="Turnier angelegt"))
+    expect(done).to_be_visible()
+    check(f"{bname} TU4: Ergebnis genannt", res.value.status == 201 and result["added"] + len(result["skipped"]) == 1
+          and all(x["name"] in done.inner_text() for x in result["skipped"]), result)
+    expect(nord).to_contain_text("In die Turnierabrechnung übernommen")
+    done.get_by_role("button", name="Schließen").click()
+    expect(nord.locator("h3")).to_be_focused()
+    check(f"{bname} TU4: Fokus danach auf dem Turnier", True)
+    expect(nord).to_contain_text("In die Turnierabrechnung übernommen")
+    expect(nord.get_by_role("link", name="Turnier öffnen")).to_be_visible()
+    check(f"{bname} TU4: Vormerkungen gesperrt, keine zweite Übergabe", box.is_disabled() and nord.get_by_label("Ausnahme hinzufügen").count() == 0
+          and nord.get_by_role("button", name="In Turnierabrechnung übernehmen").count() == 0)
+    nord.get_by_role("link", name="Turnier öffnen").click()
+    expect(pg.locator("body")).to_contain_text("Übungshausen")
+    t = call(pg, "GET", f"/api/tournaments/{result['tournament_id']}")["tournament"]
+    check(f"{bname} TU4: Link führt in das Turnier", pg.url.endswith(f"#/turniere/{result['tournament_id']}") and t["status"] == "planning"
+          and t["title"] == title and t["base_fee_cents"] == 4550 and len(t["participants"]) == result["added"], t["title"])
+
+    # Löschen in der Abrechnung gibt den Plan wieder frei
+    call(pg, "DELETE", f"/api/tournaments/{result['tournament_id']}")
+    pg.goto(pg.url.split("#")[0] + "#/planung/turniere")
+    expect(pg.locator(".cal-list")).to_be_visible()
+    if pg.get_by_label("Jahr").input_value() != str(year):
+        pg.get_by_label("Jahr").select_option(str(year))
+    expect(nord).to_have_count(1)
+    check(f"{bname} TU5: nach dem Löschen frei, Vormerkung noch da", "übernommen" not in nord.inner_text() and nord.locator(".cal-nominated").inner_text() == "1 vorgemerkt")
 
 
 def planning_list_readers(browser, bname):
@@ -1619,6 +1754,8 @@ def planning_list_readers(browser, bname):
             box = card.locator('.cal-details li input[type="checkbox"]').first
             expect(box).to_be_visible()
             check(f"{bname} TL12: {person} – Vormerken {'frei' if may_nominate else 'gesperrt'}", box.is_enabled() == may_nominate
+                  and card.get_by_role("button", name="In Turnierabrechnung übernehmen").count() == int(may_nominate)
+                  and card.get_by_role("button", name="Einladungstext für Spond").count() == int(may_nominate)
                   and card.get_by_label("Ausnahme hinzufügen").count() == int(may_nominate) and card.locator(".cal-details select").count() == (2 if may_rate else 0))
         s.close("turnierplan-" + person.split()[0].lower())
 

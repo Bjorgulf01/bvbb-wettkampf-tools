@@ -3,8 +3,10 @@
 // weil sich Überschneidungen anderer Turniere mit ändern. Prioritäten fehlen in den Daten ohne calendar.priority.
 import { api, errorText, query, ApiError } from './api.js';
 import { el, clear, flash, formatDate, formatDateTime } from './dom.js';
+import { inviteText } from './invite.js';
 import { formatTerm } from './money.js';
 import { CLASSES, defaultYear, eventDialog, showError } from './planning.js';
+import { tournamentDialog } from './tournaments.js';
 
 const PRIORITIES = ['offen', 'sehr interessant', 'interessant', 'möglich für einzelne', 'uninteressant', 'ausgeblendet'];
 const ORGANIZERS = { DBV: 'DBV', GRN: 'Gruppe Nord', GRW: 'Gruppe West', GRM: 'Gruppe Mitte', GRSO: 'Gruppe Süd-Ost' };
@@ -72,6 +74,7 @@ export async function renderPlanList(box, sess) {
     rate: sess.can('calendar.priority', 'write'),
     athletes: sess.can('calendar.nominations'),
     nominate: sess.can('calendar.nominations', 'write'),
+    handover: sess.can('tournaments', 'write') || sess.can('tournaments.all', 'write'),
   };
   const filter = state.filter ??= loadFilter();
   // Verlangte Auswahl. Angezeigt wird sie erst, wenn der Server geantwortet hat (shownYear, filter.aks).
@@ -83,7 +86,9 @@ export async function renderPlanList(box, sess) {
   let open = null; // aufgeklapptes Turnier
   let athletes = null; // seine Athleten, null solange sie laden
   let search = ''; // Suche nach einer Ausnahme
+  let invite = null; // Einladungstext des aufgeklappten Turniers, null solange er zu ist. Wird nicht gespeichert.
   let saving = Promise.resolve();
+  let handingOver = false;
   let waiting = 0;
   let errors = []; // Fehler beim Speichern, bis zur nächsten Anzeige
   const rated = new Map(); // seit der letzten Anzeige bewertet: Schlüssel zu { id, path, before }
@@ -145,7 +150,7 @@ export async function renderPlanList(box, sess) {
     wanted = { year, aks };
     ({ years, events, roster_counts: rosterCounts } = data);
     if (open === id) athletes = loaded;
-    else if (!events.some((e) => e.id === open)) { open = null; athletes = null; } // sonst lädt toggleOpen gerade die Athleten
+    else if (!events.some((e) => e.id === open)) { open = null; athletes = null; invite = null; } // sonst lädt toggleOpen gerade die Athleten
     if (!page.isConnected) clear(box).append(page);
     clear(yearSelect).append(...(years.length ? years : [shownYear]).map((y) => el('option', { value: String(y), selected: y === shownYear }, String(y))));
     draw();
@@ -375,6 +380,7 @@ export async function renderPlanList(box, sess) {
     open = open === id ? null : id;
     athletes = null;
     search = '';
+    invite = null;
     draw();
     if (open === null) return;
     try {
@@ -413,7 +419,66 @@ export async function renderPlanList(box, sess) {
       el('section', {}, el('h4', {}, `Ausnahmen: ${athletes.exceptions.length}`), athleteList(e, athletes.exceptions),
         can.nominate && !e.linked ? exceptionSearch(e) : null),
       el('p', { class: 'cal-links' }, link(e.tournament_url, 'Turnierseite') || 'Noch kein Link zur Turnierseite', e.announcement_url ? ' · ' : null, link(e.announcement_url, 'Ausschreibung')),
-      by ? el('p', { class: 'hint' }, 'Priorität ' + by) : null);
+      by ? el('p', { class: 'hint' }, 'Priorität ' + by) : null,
+      el('div', { class: 'cal-next' },
+        can.handover && !e.linked ? el('button', { type: 'button', dataset: { key: 'handover' }, onclick: () => handover(e) }, 'In Turnierabrechnung übernehmen') : null,
+        can.nominate && !e.cancelled ? el('button', { type: 'button', 'aria-expanded': String(invite !== null), dataset: { key: 'invite' },
+          onclick: () => { invite = invite === null ? inviteText(e, new Date()) : null; draw(); } }, 'Einladungstext für Spond') : null),
+      invite !== null && !e.cancelled ? inviteBox(e) : null);
+  }
+
+  /** Text zum Bearbeiten und Kopieren. Die Namen stehen getrennt darunter, nie im Text. */
+  function inviteBox(e) {
+    const names = [...athletes.own, ...athletes.up, ...athletes.exceptions].filter((a) => a.nominated).map(fullName);
+    const area = el('textarea', { rows: '16', value: invite, 'aria-label': 'Einladungstext', dataset: { key: 'invite-text' }, oninput: () => { invite = area.value; } });
+    const list = el('div', { class: 'cal-names' }, names.map((n) => el('div', {}, n)));
+    return el('section', { class: 'cal-invite' }, area,
+      el('div', { class: 'cal-next' },
+        el('button', { type: 'button', onclick: () => copy(area.value, 'Text', () => { area.focus(); area.select(); }) }, 'Text kopieren'),
+        el('button', { type: 'button', dataset: { key: 'invite-new' }, onclick: () => { invite = inviteText(e, new Date()); draw(); } }, 'Neu erzeugen')),
+      names.length ? [el('p', {}, 'Einladen (die Namen stehen nicht im Text):'), list,
+        el('button', { type: 'button', onclick: () => copy(names.join('\n'), 'Namen', () => getSelection().selectAllChildren(list)) }, 'Namen kopieren')]
+        : el('p', {}, 'Noch niemand vorgemerkt.'));
+  }
+
+  /** Ohne HTTPS oder Erlaubnis gibt es keine Zwischenablage, dann ist der Inhalt markiert. */
+  async function copy(text, what, select) {
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast(what + ' kopiert.');
+    } catch {
+      select();
+      showToast(what + ' markiert. Bitte mit Strg+C oder ⌘C kopieren.');
+    }
+  }
+
+  /** Fragt Eigenanteil und Konto ab und legt das Turnier der Abrechnung an. */
+  async function handover({ id }) {
+    if (handingOver) return; // ein Doppelklick öffnet nur einen Dialog
+    handingOver = true;
+    let options;
+    try {
+      await saving; // erst laufende Vormerkungen speichern, der Dialog nennt ihre Zahl
+      ({ options } = await api('GET', '/api/tournaments'));
+    } catch (err) {
+      if (!(err instanceof ApiError && err.status === 401)) showToast(errorText(err));
+      return;
+    } finally {
+      handingOver = false;
+    }
+    const e = events.find((x) => x.id === id);
+    if (!page.isConnected || !e || e.linked) return;
+    const reload = () => { if (page.isConnected) load(); };
+    tournamentDialog({
+      accounts: options.accounts, title: 'In Turnierabrechnung übernehmen', button: 'Übernehmen', path: `/api/calendar/events/${e.id}/tournament`,
+      intro: `Vorgemerkte Athleten: ${e.nominated}. Danach sind die Vormerkungen im Turnierplan gesperrt, geändert wird im Turnier der Abrechnung.`,
+      values: { title: e.title, place: e.place, start_date: e.start_date, end_date: e.end_date },
+      onCreated: (res) => {
+        reload();
+        handoverDone(res, () => list.querySelector(`[data-id="${id}"] h3`)?.focus());
+      },
+      onError: (err) => { if (err.body?.error === 'linked') reload(); }, // jemand war schneller, der Plan zeigt es dann
+    });
   }
 
   const describe = (a) => [a.ak || 'Jahrgang fehlt', a.ak ? a.birth_year : null, a.roster_status, a.club_short].filter(Boolean).join(', ');
@@ -444,6 +509,22 @@ export async function renderPlanList(box, sess) {
     show();
     return el('div', { class: 'cal-exception' }, el('label', {}, 'Ausnahme hinzufügen', input), found);
   }
+}
+
+/** Ergebnis der Übergabe. Nicht übernommene Athleten müssen in der Abrechnung von Hand dazu. */
+function handoverDone(res, onClose) {
+  const dlg = el('dialog', {}, el('h2', {}, 'Turnier angelegt'),
+    el('p', {}, res.added === 1 ? '1 Athlet übernommen.' : `${res.added} Athleten übernommen.`),
+    res.skipped.length ? [
+      el('p', {}, 'Nicht übernommen, weil kein Verein der Vereinsliste zugeordnet ist und es keinen Satz für Gäste gibt. Bitte im Turnier von Hand mit Eigenanteil hinzufügen:'),
+      el('ul', {}, res.skipped.map((s) => el('li', {}, s.name))),
+    ] : null,
+    el('div', { class: 'actions' },
+      el('button', { type: 'button', onclick: () => dlg.close() }, 'Schließen'),
+      el('button', { type: 'button', class: 'p', onclick: () => { dlg.close(); location.hash = '#/turniere/' + res.tournament_id; } }, 'Turnier öffnen')));
+  dlg.addEventListener('close', () => { dlg.remove(); onClose(); });
+  document.body.append(dlg);
+  dlg.showModal();
 }
 
 function saveError(e) {
