@@ -1894,7 +1894,7 @@ def planning_views(s, bname, name):
     expect(paper).to_contain_text("Noch für kein Turnier vorgemerkt.")
     check(f"{bname} TE6: Athlet ohne Vormerkung", titles() == [] and free["last_name"] in paper.inner_text())
     pg.goto(BASE + "/#/planung/druck/999999")
-    expect(pg.locator(".msg.err")).to_contain_text("nicht gefunden")
+    expect(pg.locator("#app .msg.err")).to_contain_text("nicht gefunden")
     check(f"{bname} TE6: unbekannte Nummer ohne Blatt", paper.count() == 0)
     view("Turniere").click()
     expect(pg.locator(".cal-list")).to_be_visible()
