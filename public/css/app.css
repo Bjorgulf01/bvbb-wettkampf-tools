@@ -299,12 +299,21 @@ dialog .hint { color: var(--muted); font-size: 13.5px; }
 .cal-found { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .cal-next { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
 .cal-invite textarea { width: 100%; box-sizing: border-box; font: inherit; }
+.cal-views { padding: 8px 12px 0; }
+.cal-athlete { display: grid; grid-template-columns: minmax(0, 17em) minmax(0, 1fr) auto; gap: 4px 14px; align-items: center; padding: 8px 12px;
+  border: 1px solid var(--bd); border-bottom-width: 0; background: var(--bar); font-size: 14px; overflow-wrap: anywhere; }
+.cal-athlete:last-child { border-bottom-width: 1px; }
+.cal-athlete h3 { font-size: 15px; margin: 0; }
+.cal-athlete a { color: var(--ac); }
+.cal-marks { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; }
+.cal-marks .cal-mark:last-of-type { margin-right: 6px; }
 .cal-toast { position: fixed; left: 12px; right: 12px; bottom: 16px; z-index: 12; width: fit-content; margin: 0 auto; display: flex; flex-wrap: wrap;
   gap: 8px 14px; align-items: center; padding: 10px 14px; border: 1px solid var(--ac); border-radius: 8px; background: var(--bar);
   box-shadow: 0 2px 14px rgba(0,0,0,.3); overflow-wrap: anywhere; }
 @media (max-width: 820px) {
   .cal-event { grid-template-columns: minmax(0, 1fr) auto; }
   .cal-term, .cal-prio { grid-column: 1 / -1; }
+  .cal-athlete { grid-template-columns: minmax(0, 1fr); }
   .cal-prio button { flex: 1; }
 }
 @media (max-width: 560px) { .cal-year { gap: 0 1px; } .cal-month { font-size: 9px; } }

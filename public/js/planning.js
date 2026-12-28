@@ -6,32 +6,52 @@ import { formatTerm } from './money.js';
 import { END_BEFORE_START } from './tournaments.js';
 import { renderPlanningImport } from './planning-import.js';
 import { renderPlanList } from './planning-list.js';
+import { renderPlanAthletes } from './planning-athletes.js';
+import { renderPlanPrint } from './planning-print.js';
 
 /** Altersklassen eines Turniers, wie auf dem Server (RowBuilder::CLASSES). */
 export const CLASSES = ['U09', 'U11', 'U13', 'U15', 'U17', 'U19', 'O19'];
 
-/** sub: 'import', 'turniere' oder null (dann entscheidet der Inhalt des Kalenders). */
-export async function renderPlanning(root, sess, sub) {
+/**
+ * sub: 'import', 'turniere', 'athleten', 'druck' oder null (dann entscheidet der Inhalt des Kalenders).
+ * playerId: Athlet des persönlichen Plans, nur bei 'druck'.
+ */
+export async function renderPlanning(root, sess, sub, playerId = null) {
   const canImport = sess.can('calendar.import', 'write');
   const box = el('div');
   const page = el('div', { class: 'planning' }, box);
   clear(root).append(page);
   try {
-    if (!canImport) sub = 'turniere';
+    if ((sub === 'import' || !sub) && !canImport) sub = 'turniere';
     else if (!sub) sub = (await api('GET', '/api/calendar/events')).years.length ? 'turniere' : 'import';
   } catch (e) {
     showError(box, e);
     return;
   }
   if (!page.isConnected) return; // inzwischen auf einer anderen Seite
-  const hash = '#/planung/' + sub;
+  // Drei Ansichten des Turnierplans (S1). Der Plan für Eltern zeigt die Turniere mit Priorität 1 oder 2, das darf nur
+  // erfahren, wer Prioritäten lesen darf. Namen nur mit calendar.nominations.
+  const views = [['turniere', 'Turniere']];
+  if (sess.can('calendar.nominations')) views.push(['athleten', 'Athleten']);
+  if (sess.can('calendar.priority')) views.push(['druck', 'Plan für Eltern']);
+  if (sub !== 'import' && !views.some(([key]) => key === sub)) sub = 'turniere';
+  if (sub !== 'druck' || !sess.can('calendar.nominations')) playerId = null;
+  const hash = '#/planung/' + sub + (playerId ? '/' + playerId : '');
   if (location.hash !== hash) history.replaceState(null, '', hash); // ohne eigenen Schritt für „Zurück“
   const tab = (key, text) => el('button', {
-    type: 'button', 'aria-selected': String(sub === key), onclick: () => { location.hash = '#/planung/' + key; },
+    type: 'button', 'aria-selected': String(key === 'import' ? sub === key : sub !== 'import'), onclick: () => { location.hash = '#/planung/' + key; },
   }, text);
-  page.prepend(el('nav', { class: 'tabs', 'aria-label': 'Turnierplanung' },
+  if (sub !== 'import' && views.length > 1) {
+    page.prepend(el('div', { class: 'chips cal-views noprint', role: 'group', 'aria-label': 'Ansicht' }, views.map(([key, text]) => el('button', {
+      type: 'button', class: 'chip', 'aria-pressed': String(sub === key), onclick: () => { location.hash = '#/planung/' + key; },
+    }, text))));
+  }
+  page.prepend(el('nav', { class: 'tabs noprint', 'aria-label': 'Turnierplanung' },
     canImport ? tab('import', 'Turniere importieren') : null, tab('turniere', 'Turnierplan')));
-  await (sub === 'import' ? renderPlanningImport(box) : renderPlanList(box, sess));
+  if (sub === 'import') await renderPlanningImport(box);
+  else if (sub === 'athleten') await renderPlanAthletes(box, sess);
+  else if (sub === 'druck') await renderPlanPrint(box, sess, playerId);
+  else await renderPlanList(box, sess);
 }
 
 export function showError(box, e) {

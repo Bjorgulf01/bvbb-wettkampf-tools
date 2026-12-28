@@ -8,7 +8,7 @@ import { formatTerm } from './money.js';
 import { CLASSES, defaultYear, eventDialog, showError } from './planning.js';
 import { tournamentDialog } from './tournaments.js';
 
-const PRIORITIES = ['offen', 'sehr interessant', 'interessant', 'möglich für einzelne', 'uninteressant', 'ausgeblendet'];
+export const PRIORITIES = ['offen', 'sehr interessant', 'interessant', 'möglich für einzelne', 'uninteressant', 'ausgeblendet'];
 const ORGANIZERS = { DBV: 'DBV', GRN: 'Gruppe Nord', GRW: 'Gruppe West', GRM: 'Gruppe Mitte', GRSO: 'Gruppe Süd-Ost' };
 const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
 const SORTS = { date: 'Termin', deadline: 'Meldeschluss', fit: 'Zahl der Athleten' };
@@ -43,6 +43,38 @@ function saveFilter(f) {
 /** Jahr und Filter bleiben beim Wechsel der Unterpunkte erhalten. run: nur die letzte Anfrage zählt. */
 const state = { year: null, run: 0, filter: null };
 
+/** Gewähltes Jahr und Altersklassen, gemeinsam für die drei Ansichten des Turnierplans. */
+export const planChoice = {
+  get year() { return state.year; },
+  set year(year) { state.year = year; },
+  get aks() { return (state.filter ??= loadFilter()).aks; },
+  set aks(aks) { this.aks; state.filter.aks = aks; saveFilter(state.filter); },
+};
+
+/** Turniere des Jahres; ohne Jahr oder ohne Turniere darin die des voreingestellten. */
+export async function fetchEvents(year, aks = []) {
+  const get = (y) => api('GET', '/api/calendar/events' + query({ year: y, ak: aks.join(',') }));
+  let data = year ? await get(year) : null;
+  if (!data || !data.years.includes(year)) {
+    year = defaultYear((data || await api('GET', '/api/calendar/events')).years);
+    data = await get(year);
+  }
+  return { ...data, year };
+}
+
+/** Auswahl der Altersklassen mit der Zahl der aktiven Athleten im Kader. onPick bekommt die AK oder null für „Alle“. */
+export function akGroup(aks, rosterCounts, onPick) {
+  const chip = (ak, pressed, ...text) => el('button', { type: 'button', class: 'chip', 'aria-pressed': String(pressed), dataset: { key: 'ak-' + (ak || 'all') }, onclick: () => onPick(ak) }, ...text);
+  return el('div', { class: 'chips', role: 'group', 'aria-label': 'Altersklasse' }, el('span', { class: 'chips-label' }, 'Altersklasse'),
+    chip(null, !aks.length, 'Alle'),
+    CLASSES.map((ak) => chip(ak, aks.includes(ak), ak, ' ', el('small', { title: `${rosterCounts[ak]} aktive Athleten im Kader` }, String(rosterCounts[ak])))));
+}
+
+/** Neue Auswahl nach einem Klick auf eine AK, null hebt sie auf. */
+export const pickAk = (aks, ak) => (ak ? toggle(aks, ak) : []);
+
+const toggle = (values, v) => (values.includes(v) ? values.filter((x) => x !== v) : [...values, v]);
+
 /** Kalendertag als Zahl, unabhängig von Uhrzeit und Sommerzeit. */
 const dayNumber = (iso) => Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10))) / DAY;
 
@@ -57,7 +89,7 @@ export function deadlineText(iso, today = new Date()) {
 }
 
 /** Wirksame Prioritäten (0 = offen) der gefilterten Altersklassen, ohne Altersklasse die des Turniers. */
-function effective(e, aks) {
+export function effective(e, aks) {
   const classes = aks.length ? e.classes.filter((c) => aks.includes(c.ak)) : e.classes;
   return classes.length ? classes.map((c) => c.priority ?? e.priority ?? 0) : [e.priority ?? 0];
 }
@@ -65,7 +97,7 @@ function effective(e, aks) {
 /** Farbe eines Turniers: die beste vergebene Priorität, sonst offen. */
 const bestPriority = (e, aks) => Math.min(...effective(e, aks).map((p) => p || 9)) % 9;
 
-const fullName = (a) => `${a.last_name}, ${a.first_name}`;
+export const fullName = (a) => `${a.last_name}, ${a.first_name}`;
 
 export async function renderPlanList(box, sess) {
   const can = {
@@ -127,17 +159,11 @@ export async function renderPlanList(box, sess) {
   async function load() {
     const run = ++state.run;
     const { aks } = wanted;
-    const params = (year) => query({ year, ak: aks.join(',') });
-    let year = wanted.year;
     let data;
     let id;
     let loaded;
     try {
-      data = year ? await api('GET', '/api/calendar/events' + params(year)) : null;
-      if (!data || !data.years.includes(year)) {
-        year = defaultYear((data || await api('GET', '/api/calendar/events')).years);
-        data = await api('GET', '/api/calendar/events' + params(year));
-      }
+      data = await fetchEvents(wanted.year, aks);
       id = data.events.some((e) => e.id === open) ? open : null;
       loaded = id && can.athletes ? await api('GET', `/api/calendar/events/${id}/athletes`) : null;
     } catch (e) {
@@ -145,9 +171,9 @@ export async function renderPlanList(box, sess) {
       return;
     }
     if (run !== state.run || waiting > 0) return;
-    state.year = shownYear = year;
+    state.year = shownYear = data.year;
     filter.aks = aks;
-    wanted = { year, aks };
+    wanted = { year: shownYear, aks };
     ({ years, events, roster_counts: rosterCounts } = data);
     if (open === id) athletes = loaded;
     else if (!events.some((e) => e.id === open)) { open = null; athletes = null; invite = null; } // sonst lädt toggleOpen gerade die Athleten
@@ -242,16 +268,12 @@ export async function renderPlanList(box, sess) {
 
   function drawFilters() {
     const chip = (key, pressed, onclick, ...text) => el('button', { type: 'button', class: 'chip', 'aria-pressed': String(pressed), dataset: { key }, onclick }, ...text);
-    const toggle = (values, v) => (values.includes(v) ? values.filter((x) => x !== v) : [...values, v]);
     const group = (name, ...children) => el('div', { class: 'chips', role: 'group', 'aria-label': name }, el('span', { class: 'chips-label' }, name), ...children);
-    const setAks = (aks) => { wanted.aks = aks; load(); };
     const matching = events.filter(matches);
     // Gemerkte Veranstalter bleiben sichtbar, auch wenn sie in diesem Jahr nicht vorkommen, sonst ließe sich der Filter nicht lösen.
     const orgs = [...new Set([...Object.keys(ORGANIZERS).filter((o) => events.some((e) => e.organizer === o)), ...events.map((e) => e.organizer), ...filter.orgs])];
     clear(chips).append(
-      group('Altersklasse', chip('ak-all', !filter.aks.length, () => setAks([]), 'Alle'),
-        CLASSES.map((ak) => chip('ak-' + ak, filter.aks.includes(ak), () => setAks(toggle(wanted.aks, ak)), ak, ' ',
-          el('small', { title: `${rosterCounts[ak]} aktive Athleten im Kader` }, String(rosterCounts[ak]))))),
+      akGroup(filter.aks, rosterCounts, (ak) => { wanted.aks = pickAk(wanted.aks, ak); load(); }),
       can.priority ? group('Priorität', PRIORITIES.map((text, i) => chip('prio-' + i, filter.prios.includes(i),
         () => { filter.prios = toggle(filter.prios, i); draw(); }, el('i', { class: 'cal-mark p' + i }), i ? `${i} ${text}` : text, ' ',
         el('small', {}, String(matching.filter((e) => effective(e, filter.aks).includes(i)).length))))) : '',
