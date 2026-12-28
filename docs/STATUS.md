@@ -7,7 +7,7 @@ Diese Datei ist das gemeinsame Gedächtnis für beide Entwicklungsrechner. Claud
 | Zuletzt bearbeitet | 28.12.2026, MacBook (Claude Code), Zweig turnierplanung-4-oberflaeche |
 | Aktueller Zweig | turnierplanung-4-oberflaeche (Turnierplanung Task 4: Oberfläche Import, Version 1.6.0) |
 | Letzte fertige Aufgabe | Turnierplanung Task 3 (28.12.2026, Abschnitt „Turnierplanung“); davor Version 1.5.0 lokal abgenommen (16.12.2026, Projektinhaber, Apache-Vorschau, alles in Ordnung); davor lokale Abnahme mit Apache (Pull-Requests #46, #47) und Kaderliste: Oberfläche (Pull-Requests #43, #44) |
-| In Arbeit | Turnierplanung Task 4 fertig, Zweig `turnierplanung-4-oberflaeche`, Pull-Request #PRNR, wartet auf Freigabe. **Nächster Schritt danach:** Paket 1.6.0 auf `main` bauen, Teil A lokal in der Apache-Vorschau abnehmen (Projektinhaber, Schritt 7 von Task 4 im Plan), dann Task 6. Stufe 2c der Turnierabrechnung ist zurückgestellt |
+| In Arbeit | Turnierplanung Task 4 fertig, Zweig `turnierplanung-4-oberflaeche`, Pull-Request #53, wartet auf Freigabe. **Nächster Schritt danach:** Paket 1.6.0 auf `main` bauen, Teil A lokal in der Apache-Vorschau abnehmen (Projektinhaber, Schritt 7 von Task 4 im Plan), dann Task 6. Stufe 2c der Turnierabrechnung ist zurückgestellt |
 
 ## Aufgabenstand (Etappe 1)
 
@@ -341,7 +341,7 @@ Plan: `docs/superpowers/plans/2026-12-27-turnierplanung.md` (freigegeben am 27.1
 | 1 Migrationen und Rechte | fertig, Zweig `turnierplanung-1-schema`, Pull-Request #50 | `007_calendar.sql` (fünf Tabellen `calendar_…`), `008_seed_calendar.sql` (Rolle `lead_coach`, Rechte nach S10), Testperson `trainer-leitung` |
 | 2 Dateien lesen und abgleichen | fertig, Pull-Request #51 am 28.12.2026 zusammengeführt | `src/Calendar/`, ohne Datenbank. Ausnahme im pre-commit nur für `tests/fixtures/calendar/dbv.csv` und `turnierliste.csv` (erfunden) |
 | 3 Importschnittstelle | fertig, Pull-Request #52 am 28.12.2026 zusammengeführt | `CalendarImportController`, `CalendarController`, `CalendarRepo`; Rechenlogik ohne Datenbank in `EventMerge`, `ImportPlan`, `CalendarInput` |
-| 4 Oberfläche Import, Auslieferung Teil A | fertig, Zweig `turnierplanung-4-oberflaeche`, Pull-Request #PRNR; Abnahme Teil A offen | `planning.js`, `planning-import.js`, Version 1.6.0; README „Turniere importieren“ und „Von 1.5.0 auf 1.6.0“ (007, 008). Paket und Abnahme erst nach dem Zusammenführen |
+| 4 Oberfläche Import, Auslieferung Teil A | fertig, Zweig `turnierplanung-4-oberflaeche`, Pull-Request #53; Abnahme Teil A offen | `planning.js`, `planning-import.js`, Version 1.6.0; README „Turniere importieren“ und „Von 1.5.0 auf 1.6.0“ (007, 008). Paket und Abnahme erst nach dem Zusammenführen |
 | 6 bis 11 Teil B | offen | |
 
 - **Tests (27.12.2026, Windows-PC, PHP 8.4, `bvbb_test_pc`):** alle Tests grün, 0 übersprungen. (Anzahl am 28.12.2026 berichtigt: Der Stand nach Task 1 enthält 460 Tests, davon 249 mit Datenbank; hier standen 479 und 268, je 19 zu viel.) Im Gesamtlauf waren zwei Tests rot, weil sie die alten Rechte und genau sechs Migrationen erwarteten (`AuthTest`, `SqlMigrationsTest`). Erwartungen angepasst, beide Dateien danach vollständig grün. Kein Rauchtest: In der Oberfläche ändert sich nur der Anzeigename der neuen Rolle.
