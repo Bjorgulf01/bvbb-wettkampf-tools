@@ -6,8 +6,9 @@ declare(strict_types=1);
  * spielt die Migrationen ein und legt erfundene Vereine an (Namen wie in testdata/Testkaderliste_fiktiv.xlsx,
  * Kürzel leer). Spieler kommen über den Import in der Oberfläche dazu. Für die Turnierabrechnung (Plan 2b, Task 6) gibt es
  * zusätzlich den Abnahmefall Friedrichsdorf mit neun erfundenen Athleten und dem Betreuer „Glimmer, Jost“ ohne Konto.
- * Ohne --ohne-spieler kommen danach die drei Beispielturniere aus testdata/beispielturniere.sql dazu (5 Turniere insgesamt)
- * und drei von Hand angelegte Turniere im Kalender der Turnierplanung (Sommerpause 2027, damit sie echten Listen nicht in die Quere kommen).
+ * Ohne --ohne-spieler kommen danach die drei Beispielturniere aus testdata/beispielturniere.sql dazu und im Kalender der
+ * Turnierplanung sechs von Hand angelegte Turniere (Sommerpause 2027, damit sie echten Listen nicht in die Quere kommen) mit
+ * Prioritäten, Vormerkungen und einem schon in die Abrechnung übernommenen Turnier (6 Turniere der Abrechnung insgesamt).
  * Aufruf: docker compose -f tools/dev-env/docker-compose.dev.yml run --rm php php tools/dev-env/seed-preview.php [--ohne-spieler]
  * --ohne-spieler: ohne den Abnahmefall, ohne Beispielturniere, mit leerem Kalender und ohne Spieler (für den Rauchtest, der den Import mit 59 neuen Spielern prüft).
  * --migrationen=<Ordner>: Schema aus den SQL-Dateien dieses Ordners als reines SQL (wie phpMyAdmin) statt über den Migrator,
@@ -151,19 +152,58 @@ foreach ([
 require_once __DIR__ . '/sql-file.php';
 runSqlFile($pdo, __DIR__ . '/../../testdata/beispielturniere.sql');
 
-// Turnierplanung: erfundene Turniere, gespeichert wie über „Turnier von Hand anlegen“.
+// Turnierplanung: erfundene Turniere, gespeichert wie über „Turnier von Hand anlegen“, bewertet von „Lena Leitung“,
+// vorgemerkt von „Tina Training“. Altersklasse 2027: Jahrgang 2015 und 2016 U13, Jahrgang 2014 U15.
+[$name, $email, $roles] = $personas['trainer-leitung'];
+$user->execute(['test:trainer-leitung', $name, $email]);
+$lead = (int) $pdo->lastInsertId();
+foreach ($roles as $r) {
+    $role->execute([$lead, $r]);
+}
+$playerId = static function (string $lastName) use ($pdo): int {
+    $st = $pdo->prepare('SELECT id FROM players WHERE last_name = ?');
+    $st->execute([$lastName]);
+    return (int) $st->fetchColumn();
+};
 $calendar = new App\Repo\CalendarRepo($pdo);
+$tournaments = new App\Repo\TournamentRepo($pdo);
 $planned = [
-    ['Beispiel: Sommercup U13/U15', 'Musterstadt', '2027-07-17', '2027-07-18', '2027-06-25', ['U13', 'U15'], false],
-    ['Beispiel: Sommer-Open O19', null, '2027-07-24', '2027-07-25', null, ['O19'], false],
-    ['Beispiel: Ferienturnier U17/U19', 'Beispielhafen', '2027-08-14', '2027-08-15', '2027-07-23', ['U17', 'U19'], true],
+    // Titel, Ort, Beginn, Ende, Meldeschluss, Altersklassen, abgesagt, Priorität, Abweichung je AK, vorgemerkt
+    ['Beispiel: Vorbereitungsturnier U15', 'Übungshausen', '2027-07-03', '2027-07-04', '2027-06-11', ['U15'], false, 1, [],
+        ['Vorschau-Brandt', 'Vorschau-Dorn']], // wird unten in die Abrechnung übernommen
+    ['Beispiel: Sommercup U13/U15', 'Musterstadt', '2027-07-17', '2027-07-18', '2027-06-25', ['U13', 'U15'], false, 1, ['U15' => 3],
+        ['Vorschau-Albers', 'Vorschau-Clausen']],
+    // Überschneidung mit dem Sommercup: gemeinsame AK U13, Ada Vorschau-Albers ist für beide vorgemerkt
+    ['Beispiel: Sommer-Rangliste U13', 'Beispielhafen', '2027-07-18', '2027-07-18', '2027-07-02', ['U13'], false, 2, [], ['Vorschau-Albers']],
+    ['Beispiel: Sommer-Open O19', null, '2027-07-24', '2027-07-25', null, ['O19'], false, null, [], []],
+    // Ausnahme: Hanna Vorschau-Hahn ist 2027 noch U13
+    ['Beispiel: Nachwuchspokal U17/U19', 'Musterstadt', '2027-08-07', '2027-08-08', '2027-07-16', ['U17', 'U19'], false, 2, [], ['Vorschau-Hahn']],
+    ['Beispiel: Ferienturnier U17/U19', 'Beispielhafen', '2027-08-14', '2027-08-15', '2027-07-23', ['U17', 'U19'], true, null, [], []],
 ];
-foreach ($planned as [$title, $place, $start, $end, $deadline, $classes, $cancelled]) {
+foreach ($planned as $i => [$title, $place, $start, $end, $deadline, $classes, $cancelled, $priority, $deviations, $nominated]) {
     $data = ['title' => $title, 'place' => $place, 'country' => 'Deutschland', 'start_date' => $start, 'end_date' => $end,
         'entry_deadline' => $deadline, 'organizer' => 'BVBB', 'cancelled' => $cancelled, 'classes' => array_fill_keys($classes, null)];
-    $calendar->saveSource(null, $calendar->create($data, null, $userIds['trainer']), 'manual', null,
+    $eventId = $calendar->create($data, null, $userIds['trainer']);
+    $calendar->saveSource(null, $eventId, 'manual', null,
         App\Calendar\CalendarMatcher::sourceKey($start, 'BVBB', $title),
         App\Calendar\EventMerge::sourceValues($data + array_fill_keys(App\Calendar\EventMerge::FIELDS, null)), null);
+    if ($priority !== null) {
+        $calendar->setPriority($eventId, null, $priority, $lead);
+    }
+    foreach ($deviations as $ak => $p) {
+        $calendar->setPriority($eventId, $ak, $p, $lead);
+    }
+    foreach ($nominated as $lastName) {
+        $calendar->nominate($eventId, $playerId($lastName), $userIds['trainer']);
+    }
+    if ($i === 0) { // wie „In Turnierabrechnung übernehmen“
+        $handedOver = $tournaments->create(['title' => $title, 'place' => $place, 'start_date' => $start, 'end_date' => $end, 'base_fee_cents' => 6000,
+            'account' => 'Wettkämpfe BER/BRA'] + $fees, $userIds['trainer'], $tina);
+        foreach ($calendar->nominees($eventId) as $p) {
+            $tournaments->addParticipant($handedOver, $p['id'], ['fee_case' => 'normal', 'fee_cents' => 6000, 'fee_overridden' => false, 'fee_reason' => null]);
+        }
+        $calendar->linkTournament($eventId, $handedOver);
+    }
 }
 
 $in = (new App\Repo\TournamentRepo($pdo))->settlementInputs($fid);
@@ -172,7 +212,9 @@ $eur = static fn(int $c): string => number_format($c / 100, 2, ',', '.') . ' €
 $countOf = static fn(string $sql): int => (int) $pdo->query($sql)->fetchColumn();
 echo 'Vorschau bereit: ', count($clubs), ' erfundene Vereine, ', $countOf('SELECT COUNT(*) FROM coaches'), ' Betreuer, ',
     $countOf('SELECT COUNT(*) FROM tournaments'), ' Turniere, ', $countOf('SELECT COUNT(*) FROM players'), " erfundene Spieler.\n";
-echo 'Turnierplanung: ', count($planned), " erfundene Turniere im Jahr 2027\n";
+echo 'Turnierplanung: ', count($planned), " erfundene Turniere im Jahr 2027, ",
+    $countOf('SELECT COUNT(*) FROM calendar_nominations'), ' Vormerkungen, ',
+    $countOf('SELECT COUNT(*) FROM calendar_events WHERE tournament_id IS NOT NULL'), " in die Abrechnung übernommen\n";
 echo 'Abnahmefall Friedrichsdorf: Zuschuss ', $eur($s['subsidy_cents']), ' (Berlin ', $eur($s['split']['subsidy']['ber']),
     ', Brandenburg ', $eur($s['split']['subsidy']['bra']), ")\n";
 

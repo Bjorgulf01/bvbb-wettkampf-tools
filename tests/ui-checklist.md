@@ -172,7 +172,7 @@ Jeder Punkt in Firefox und Safari. Für „Netzwerk“ die Entwicklerwerkzeuge �
 | P6 | Turnier nur mit einer Absage: Druckansicht | Berlin und Brandenburg „–“ mit Hinweis | | |
 | P7 | als `trainer-kaderpflege` ohne Zuordnung: `#/turniere/{id}/druck` | „Turnier nicht gefunden.“ | | |
 
-## Turnierplanung, Teil A (1.6.0)
+## Turnierplanung (Teil A ab 1.6.0: TP; Teil B ab 1.7.0: TL, TU, TA, TE)
 
 Als `trainer-leitung` („Lena Leitung“), soweit nichts anderes dasteht.
 
