@@ -12,7 +12,7 @@ final class CalendarRepo
     /** Quellen, die immer angeboten werden. */
     private const KNOWN_SOURCES = ['dbv', 'bec'];
 
-    private const LOCK_SECONDS = 10;
+    private const LOCK_SECONDS = 5;
 
     public function __construct(private PDO $pdo)
     {

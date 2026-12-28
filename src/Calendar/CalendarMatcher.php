@@ -29,7 +29,7 @@ final class CalendarMatcher
      *
      * @param list<array<string, mixed>> $rows CalendarRow
      * @param list<array<string, mixed>> $existing je Turnier: id, title, place, start_date, end_date, organizer,
-     *     classes (Liste), sources (Liste aus source, external_id, source_key)
+     *     classes (Liste), sources (Liste aus source, external_id, source_key, values: zuletzt gelesene Werte der Quelle)
      * @return list<array{row: array<string, mixed>, result: string, event_id: ?int, suspects: list<int>}>
      *     result: new, match, suspect oder duplicate_in_file
      */
@@ -143,7 +143,7 @@ final class CalendarMatcher
     {
         $ids = [];
         foreach ($events as $id => $event) {
-            if ($sameDate && !self::sameDate($row, $event)) {
+            if ($sameDate && !self::sameDate($row, self::asRead($source, $event) ?? $event)) {
                 continue;
             }
             foreach ($event['sources'] as $s) {
@@ -157,7 +157,29 @@ final class CalendarMatcher
         return $ids;
     }
 
+    /**
+     * Kennt die Quelle das Turnier schon, zählt auch, was sie selbst zuletzt gemeldet hat: Die gespeicherten Werte
+     * können von einer anderen Quelle oder von Hand stammen, dann fiele eine Umbenennung nicht auf.
+     */
     private static function looksSame(string $source, array $row, array $event): bool
+    {
+        $read = self::asRead($source, $event);
+        return self::resembles($row, $event, $read !== null) || ($read !== null && self::resembles($row, $read, true));
+    }
+
+    /** Das Turnier mit den zuletzt gelesenen Werten dieser Quelle, null wenn sie es nicht kennt. */
+    private static function asRead(string $source, array $event): ?array
+    {
+        foreach ($event['sources'] as $s) {
+            if ($s['source'] === $source) {
+                $values = $s['values'] ?? null;
+                return $values === null ? $event : ['classes' => array_keys($values['classes'])] + $values;
+            }
+        }
+        return null;
+    }
+
+    private static function resembles(array $row, array $event, bool $sameSource): bool
     {
         if (!self::sameDate($row, $event)) {
             return false;
@@ -169,7 +191,7 @@ final class CalendarMatcher
         if ($common === 0 || ($rowPlace !== '' && $eventPlace !== '' && $rowPlace !== $eventPlace)) {
             return false;
         }
-        if (!in_array($source, array_column($event['sources'], 'source'), true)) {
+        if (!$sameSource) {
             return true;
         }
         // Dieselbe Quelle: nur eine Umbenennung, also gleicher Veranstalter und genau dieselben Altersklassen.

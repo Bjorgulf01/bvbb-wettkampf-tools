@@ -156,6 +156,37 @@ return [
         assertSame([], ImportPlan::build('dbv', [$row(['title' => 'Umbenannt', 'start_date' => '2027-05-01', 'end_date' => '2027-05-02'])],
             [$stored[0]], [])['missing'], 'ein Turnier unter Verdacht fehlt nicht');
     },
+    'Plan: Umbenennung wird auch nach Zusammenführen oder Handänderung erkannt, nie still ein Doppel' => function () use ($row, $event, $results): void {
+        $list = ['title' => 'YONEX Cup', 'organizer' => 'BE', 'place' => null, 'classes' => ['U15' => null, 'U17' => null]];
+        $both = $event(5, ['dbv' => [], 'bec' => $list]);
+        assertSame([2 => 'suspect'], $results(ImportPlan::build('dbv', [$row(['title' => 'Cup neu'])], [$both], [])), 'DBV benennt um');
+        assertSame([2 => 'suspect'], $results(ImportPlan::build('bec', [$row(['title' => 'BE neu'] + $list)], [$both], [])), 'BEC benennt um');
+        foreach ([['place' => 'Handort'], ['classes' => ['U19' => null]], ['start_date' => '2027-03-29']] as $manual) {
+            $e = $event(5, ['dbv' => []], $manual + ['manual_fields' => array_keys($manual)]);
+            assertSame([2 => 'suspect'], $results(ImportPlan::build('dbv', [$row(['title' => 'Cup neu'])], [$e], [])), 'von Hand: ' . key($manual));
+        }
+        // Holt die Quelle die Handänderung nach und benennt zugleich um, wird ebenfalls gefragt.
+        $e = $event(5, ['dbv' => []], ['place' => 'Handort', 'manual_fields' => ['place']]);
+        assertSame([2 => 'suspect'], $results(ImportPlan::build('dbv', [$row(['title' => 'Cup neu', 'place' => 'Handort'])], [$e], [])));
+    },
+    'Plan: gleichnamige Turniere einer Liste bleiben zugeordnet, wenn der DBV eines verschiebt' => function () use ($row, $event): void {
+        $april = ['title' => 'BE Cup', 'organizer' => 'BE'];
+        $may = ['start_date' => '2027-05-01', 'end_date' => '2027-05-02'] + $april;
+        // Der DBV legt das April-Turnier genau auf den Termin des Mai-Turniers.
+        $stored = [$event(5, ['dbv' => ['start_date' => '2027-05-01', 'end_date' => '2027-05-02'], 'bec' => $april]), $event(6, ['bec' => $may])];
+        $plan = ImportPlan::build('bec', [$row($april), $row(['line' => 3] + $may)], $stored, []);
+        assertSame([5, 6], array_column($plan['items'], 'event_id'));
+    },
+    'Plan: eine Zeile mit falschem Datum fehlt nicht zusätzlich' => function () use ($row, $event): void {
+        $b = $event(6, ['dbv' => ['title' => 'Cup B', 'start_date' => '2027-05-01', 'end_date' => '2027-05-02']]);
+        assertSame(1, count(ImportPlan::build('dbv', [$row()], [$b], [])['missing']));
+        assertSame([], ImportPlan::build('dbv', [$row()], [$b], [], [['organizer' => 'dbv', 'title' => ' cup  b']])['missing']);
+    },
+    'Plan: leeres „Abgesagt“ nimmt eine Absage nicht zurück' => function () use ($row, $event): void {
+        $plan = ImportPlan::build('bec', [$row(['cancelled' => null])], [$event(5, ['bec' => ['cancelled' => true]])], []);
+        assertSame([], $plan['items'][0]['changes']);
+        assertSame(true, $plan['writes'][0]['values']['cancelled']);
+    },
     'CalendarInput: Pflicht, Grenzen und Schreibweisen' => function (): void {
         [$data, $invalid] = CalendarInput::validate(['title' => ' Muster-Cup ', 'start_date' => '2027-05-01', 'end_date' => '2027-05-02',
             'classes' => ['O19', 'U15'], 'place' => ' ', 'cancelled' => true, 'tournament_url' => 'https://muster.example/a'], null);

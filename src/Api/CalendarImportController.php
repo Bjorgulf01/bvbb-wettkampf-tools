@@ -82,12 +82,12 @@ final class CalendarImportController
             return Response::json(['error' => 'too_large'], 413);
         }
         try {
-            $csv = CsvReader::read($bytes);
-            if (count($csv['rows']) + count($csv['broken']) > self::MAX_ROWS) {
-                return Response::json(['error' => 'too_large'], 413);
-            }
+            $csv = CsvReader::read($bytes, self::MAX_ROWS);
             $format = FormatDetector::detect($csv['header'], $csv['rows']);
         } catch (CalendarFileException $e) {
+            if ($e->reason === 'too_many_rows') {
+                return Response::json(['error' => 'too_large'], 413);
+            }
             return Response::json(['error' => 'bad_file', 'reason' => $e->reason] + ($e->columns === [] ? [] : ['columns' => $e->columns]), 422);
         }
         $file = $format->parse($csv['header'], $csv['rows']);
@@ -103,7 +103,7 @@ final class CalendarImportController
             'source_is_new' => !array_key_exists($file['source'], $this->calendar->lastImports()),
         ];
         if ($dryRun) {
-            $plan = ImportPlan::build($file['source'], $file['rows'], $this->calendar->events(), $decisions);
+            $plan = ImportPlan::build($file['source'], $file['rows'], $this->calendar->events(), $decisions, $file['dropped']);
         } else {
             $result = $this->save($head, $file, $decisions);
             if ($result instanceof Response) {
@@ -130,7 +130,7 @@ final class CalendarImportController
         }
         try {
             $this->pdo->beginTransaction();
-            $plan = ImportPlan::build($head['source'], $file['rows'], $this->calendar->events(lock: true), $decisions);
+            $plan = ImportPlan::build($head['source'], $file['rows'], $this->calendar->events(lock: true), $decisions, $file['dropped']);
             if ($plan['bad_decisions'] !== [] || $plan['undecided'] !== []) {
                 $this->pdo->rollBack();
                 return $plan['bad_decisions'] !== [] ? self::badDecisions($plan)

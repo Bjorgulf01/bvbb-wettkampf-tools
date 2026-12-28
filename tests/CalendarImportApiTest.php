@@ -215,6 +215,14 @@ return [
         $res = $env->import($list, false);
         assertSame(['new' => 0, 'updated' => 0, 'unchanged' => 6, 'merged' => 0, 'suspect' => 0, 'skipped' => 1], $res->body['counts']);
         assertSame(2, $env->event('Muster International')['priority']);
+
+        // Der DBV benennt das zusammengeführte Turnier um: Rückfrage statt Doppel, danach wieder ohne Rückfrage.
+        $renamed = str_replace('12. Int. Muster-Cup U15', '12. Muster-Pokal U15', $dbv);
+        assertSame([409, [2]], [($res = $env->import($renamed, false))->status, $res->body['lines']]);
+        $env->import($renamed, false, $merge);
+        assertSame([$cup, ['dbv', 'bec']], [$env->event('12. Muster-Pokal')['id'], $env->event('12. Muster-Pokal')['sources']]);
+        assertSame(2, $env->one("SELECT COUNT(*) FROM calendar_event_sources WHERE event_id = $cup"));
+        assertSame(9, $env->import($renamed, false)->body['counts']['unchanged']);
     },
     'Turnierliste: „ist ein anderes Turnier“ gilt auch beim nächsten Import; neue Quelle; Übersicht der Quellen' => function () use ($setup, $dbv, $list, $replace): void {
         $env = $setup();
@@ -252,7 +260,7 @@ return [
         assertSame($bad('empty'), $file(''));
         assertSame($bad('missing_columns', ['columns' => ['Beginn']]), $file($replace($list, ';Beginn;', ';Start;')));
         assertSame([413, ['error' => 'too_large']], $file(str_repeat('x', 2 * 1024 * 1024 + 1)));
-        assertSame([413, ['error' => 'too_large']], $file("Name;Ort\n" . str_repeat("a;b\n", 2001)));
+        assertSame([413, ['error' => 'too_large']], $file("Name;Ort\n" . str_repeat("a;b\n", 400000)));
 
         $post = static function (array $body) use ($env): array {
             $res = $env->send('trainer-leitung', 'POST', '/api/calendar/import', $body);
@@ -273,6 +281,25 @@ return [
         $res = $env->import($dbv . '01.08.2027;02.08.2027;Zu viele Werte' . str_repeat(';x', 40) . "\n01.02.2027;31.02.2027;Falsches Datum;;;DE" . str_repeat(';', 23) . "\n", true);
         assertSame(['broken_row', 'bad_date'], array_values(array_intersect(array_column($res->body['issues'], 'code'), ['broken_row', 'bad_date'])));
         assertSame(9, $res->body['counts']['new']);
+    },
+    'Alles oder nichts: Fehler beim Schreiben und gleichzeitiger Import' => function () use ($setup, $dbv): void {
+        $env = $setup();
+        $env->send('trainer-leitung', 'GET', '/api/calendar/sources');
+        $before = $env->snapshot();
+        // Das Protokoll wird zuletzt geschrieben. Passt es nicht hinein, sind alle Turniere schon angelegt.
+        $env->pdo->exec('ALTER TABLE audit_log MODIFY summary VARCHAR(60) NOT NULL DEFAULT \'\'');
+        assertSame(500, $env->import($dbv, false)->status);
+        assertSame($before, $env->snapshot());
+        $env->pdo->exec('ALTER TABLE audit_log MODIFY summary VARCHAR(500) NOT NULL DEFAULT \'\'');
+
+        $other = App\Db::connect(new Config(['db' => ['dsn' => getenv('TEST_DB_DSN'), 'user' => getenv('TEST_DB_USER'), 'pass' => getenv('TEST_DB_PASS')]]));
+        $lock = new App\Repo\CalendarRepo($other);
+        assertTrue($lock->lockImport());
+        $res = $env->import($dbv, false);
+        assertSame([409, ['error' => 'busy']], [$res->status, $res->body]);
+        assertSame($before, $env->snapshot());
+        $lock->unlockImport();
+        assertSame(200, $env->import($dbv, false)->status, 'Sperre nach dem Fehler wieder frei');
     },
     'Rechte: nur lead_coach und admin importieren und ändern, Priorität nur mit Recht sichtbar' => function () use ($setup, $dbv): void {
         $env = $setup();
@@ -334,6 +361,10 @@ return [
         $env->pdo->exec("INSERT INTO calendar_nominations (event_id, player_id) VALUES ($id, 1)");
         assertSame(409, $send('DELETE', "/$id")->status, 'mit Vormerkung');
         $env->pdo->exec('DELETE FROM calendar_nominations');
+        $env->pdo->exec("INSERT INTO tournaments (id, title, place, start_date, end_date, base_fee_cents, sibling_pct, cancel_pct) VALUES (1, 'X', 'Y', '2027-12-30', '2028-01-02', 0, 0, 0)");
+        $env->pdo->exec("UPDATE calendar_events SET tournament_id = 1 WHERE id = $id");
+        assertSame(409, $send('DELETE', "/$id")->status, 'mit Abrechnung');
+        $env->pdo->exec('DELETE FROM tournaments');
         assertSame([200, ['deleted' => true]], [($res = $send('DELETE', "/$id"))->status, $res->body]);
         assertSame(null, $env->event('Lehrgang'));
         assertSame(['create|fields: title, place, start_date, end_date, classes, organizer', 'update|fields: title, classes', 'delete|calendar_event'],

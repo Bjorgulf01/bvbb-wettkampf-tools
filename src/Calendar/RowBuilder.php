@@ -20,10 +20,19 @@ final class RowBuilder
     /** @var list<array{line: int, code: string, detail: string}> */
     private array $issues = [];
 
+    /** @var list<array{organizer: string, title: string}> */
+    private array $dropped = [];
+
     /** @return list<array{line: int, code: string, detail: string}> */
     public function issues(): array
     {
         return $this->issues;
+    }
+
+    /** @return list<array{organizer: string, title: string}> Turniere, deren Zeile wegen des Datums entfällt */
+    public function dropped(): array
+    {
+        return $this->dropped;
     }
 
     public function issue(int $line, string $code, string $detail): void
@@ -66,6 +75,7 @@ final class RowBuilder
         $end = self::date($text['end']);
         if ($start === null || $end === null || $end < $start) {
             $this->issue($line, 'bad_date', $text['start'] . ' – ' . $text['end']);
+            $this->dropped[] = ['organizer' => $text['organizer'], 'title' => $text['title']];
             return null;
         }
         foreach (self::LIMITS as $field => $limit) {
@@ -106,10 +116,11 @@ final class RowBuilder
      * Ergänzt die Zeile um die Felder, die vom Format abhängen.
      *
      * @param array<string, mixed> $row aus build()
+     * @param bool|null $cancelled null: Die Datei sagt es nicht
      * @param array<string, ?string> $classes Altersklasse zu Disziplinen
      * @return array<string, mixed>
      */
-    public function finish(array $row, bool $cancelled, array $classes, string $externalId, bool $inScope, ?int $priority): array
+    public function finish(array $row, ?bool $cancelled, array $classes, string $externalId, bool $inScope, ?int $priority): array
     {
         $externalId = mb_strtoupper(self::clean($externalId), 'UTF-8');
         // Nur ASCII: Die Datenbank unterscheidet zum Beispiel „Ä1“ und „A1“ nicht.
