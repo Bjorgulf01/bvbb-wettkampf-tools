@@ -83,24 +83,24 @@ return [
         assertSame(200, $env->send('trainer', 'PUT', '/api/calendar/events/1/nominations/4')->status);
         assertSame(201, $handover($env)->status);
     },
-    'Übergabe: wartet auf eine gleichzeitige Anfrage, statt doppelt anzulegen' => function () use ($setup): void {
+    'Übergabe: wartet auf eine gleichzeitige Anfrage und legt vorher nichts an' => function () use ($setup, $handover): void {
         $env = $setup();
         $other = testConnection();
         $other->beginTransaction();
         $other->query('SELECT id FROM calendar_events WHERE id = 1 FOR UPDATE')->fetchAll();
         $env->pdo->exec('SET SESSION innodb_lock_wait_timeout = 1');
-        // Die Übergabe lädt das Turnier mit dieser Sperre, bevor sie die Verknüpfung prüft und etwas anlegt.
-        $calendar = new App\Repo\CalendarRepo($env->pdo);
-        $env->pdo->beginTransaction();
-        $code = null;
-        try {
-            $calendar->events(id: 1, lock: true);
-        } catch (PDOException $e) {
-            $code = $e->errorInfo[1];
-        }
-        $env->pdo->rollBack();
+        $status = $handover($env)->status;
         $other->rollBack();
-        assertSame(1205, $code, 'gesperrt, solange die andere Anfrage läuft');
+        assertSame(500, $status, 'gesperrt, solange die andere Anfrage läuft');
+        // Hätte die Anfrage vor der Sperre schon ein Turnier angelegt, wäre die Nummer 1 trotz Rücknahme verbraucht.
+        assertSame([201, 1], (static fn(Response $r): array => [$r->status, $r->body['tournament_id']])($handover($env)));
+    },
+    'Übergabe: abgesagtes Turnier und inzwischen passive Vorgemerkte gehen mit' => function () use ($setup, $handover): void {
+        $env = $setup();
+        $env->pdo->exec('UPDATE calendar_events SET cancelled = 1');
+        $env->pdo->exec('UPDATE players SET active = 0 WHERE id = 2');
+        $res = $handover($env);
+        assertSame([201, 2, [3]], [$res->status, $res->body['added'], array_column($res->body['skipped'], 'player_id')]);
     },
     'Übergabe: linked für alle, die Nummer nur für Berechtigte' => function () use ($setup, $handover): void {
         $env = $setup();

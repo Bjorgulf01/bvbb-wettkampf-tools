@@ -88,6 +88,7 @@ export async function renderPlanList(box, sess) {
   let search = ''; // Suche nach einer Ausnahme
   let invite = null; // Einladungstext des aufgeklappten Turniers, null solange er zu ist. Wird nicht gespeichert.
   let saving = Promise.resolve();
+  let handingOver = false;
   let waiting = 0;
   let errors = []; // Fehler beim Speichern, bis zur nächsten Anzeige
   const rated = new Map(); // seit der letzten Anzeige bewertet: Schlüssel zu { id, path, before }
@@ -433,7 +434,7 @@ export async function renderPlanList(box, sess) {
     const list = el('div', { class: 'cal-names' }, names.map((n) => el('div', {}, n)));
     return el('section', { class: 'cal-invite' }, area,
       el('div', { class: 'cal-next' },
-        el('button', { type: 'button', onclick: () => copy(area.value, 'Text', () => area.select()) }, 'Text kopieren'),
+        el('button', { type: 'button', onclick: () => copy(area.value, 'Text', () => { area.focus(); area.select(); }) }, 'Text kopieren'),
         el('button', { type: 'button', dataset: { key: 'invite-new' }, onclick: () => { invite = inviteText(e, new Date()); draw(); } }, 'Neu erzeugen')),
       names.length ? [el('p', {}, 'Einladen (die Namen stehen nicht im Text):'), list,
         el('button', { type: 'button', onclick: () => copy(names.join('\n'), 'Namen', () => getSelection().selectAllChildren(list)) }, 'Namen kopieren')]
@@ -452,20 +453,31 @@ export async function renderPlanList(box, sess) {
   }
 
   /** Fragt Eigenanteil und Konto ab und legt das Turnier der Abrechnung an. */
-  async function handover(e) {
+  async function handover({ id }) {
+    if (handingOver) return; // ein Doppelklick öffnet nur einen Dialog
+    handingOver = true;
     let options;
     try {
+      await saving; // erst laufende Vormerkungen speichern, der Dialog nennt ihre Zahl
       ({ options } = await api('GET', '/api/tournaments'));
     } catch (err) {
       if (!(err instanceof ApiError && err.status === 401)) showToast(errorText(err));
       return;
+    } finally {
+      handingOver = false;
     }
-    if (!page.isConnected) return;
+    const e = events.find((x) => x.id === id);
+    if (!page.isConnected || !e || e.linked) return;
+    const reload = () => { if (page.isConnected) load(); };
     tournamentDialog({
       accounts: options.accounts, title: 'In Turnierabrechnung übernehmen', button: 'Übernehmen', path: `/api/calendar/events/${e.id}/tournament`,
       intro: `Vorgemerkte Athleten: ${e.nominated}. Danach sind die Vormerkungen im Turnierplan gesperrt, geändert wird im Turnier der Abrechnung.`,
       values: { title: e.title, place: e.place, start_date: e.start_date, end_date: e.end_date },
-      onCreated: (res) => { load(); handoverDone(res); },
+      onCreated: (res) => {
+        reload();
+        handoverDone(res, () => list.querySelector(`[data-id="${id}"] h3`)?.focus());
+      },
+      onError: (err) => { if (err.body?.error === 'linked') reload(); }, // jemand war schneller, der Plan zeigt es dann
     });
   }
 
@@ -500,7 +512,7 @@ export async function renderPlanList(box, sess) {
 }
 
 /** Ergebnis der Übergabe. Nicht übernommene Athleten müssen in der Abrechnung von Hand dazu. */
-function handoverDone(res) {
+function handoverDone(res, onClose) {
   const dlg = el('dialog', {}, el('h2', {}, 'Turnier angelegt'),
     el('p', {}, res.added === 1 ? '1 Athlet übernommen.' : `${res.added} Athleten übernommen.`),
     res.skipped.length ? [
@@ -510,7 +522,7 @@ function handoverDone(res) {
     el('div', { class: 'actions' },
       el('button', { type: 'button', onclick: () => dlg.close() }, 'Schließen'),
       el('button', { type: 'button', class: 'p', onclick: () => { dlg.close(); location.hash = '#/turniere/' + res.tournament_id; } }, 'Turnier öffnen')));
-  dlg.addEventListener('close', () => dlg.remove());
+  dlg.addEventListener('close', () => { dlg.remove(); onClose(); });
   document.body.append(dlg);
   dlg.showModal();
 }

@@ -82,9 +82,10 @@ export async function renderTournaments(root, sess) {
 
 /**
  * Dialog zum Anlegen eines Turniers, auch aus der Turnierplanung. Sätze kommen auf dem Server aus der Verwaltung.
- * values: vorausgefüllte Felder; intro: Absatz über den Feldern; onCreated bekommt die Antwort des Servers.
+ * values: vorausgefüllte Felder; intro: Absatz über den Feldern; onCreated bekommt die Antwort des Servers,
+ * onError den Fehler, den der Dialog schon anzeigt.
  */
-export function tournamentDialog({ accounts, title, button, path, values = {}, intro = null, onCreated }) {
+export function tournamentDialog({ accounts, title, button, path, values = {}, intro = null, onCreated, onError = () => {} }) {
   const inputs = {
     title: el('input', { type: 'text', maxlength: '190' }),
     place: el('input', { type: 'text', maxlength: '190' }),
@@ -140,6 +141,7 @@ export function tournamentDialog({ accounts, title, button, path, values = {}, i
         : e.body && e.body.error === 'linked' ? 'Das Turnier ist schon in die Turnierabrechnung übernommen.'
         : fields.includes('end_date') ? END_BEFORE_START : errorText(e);
       msg.hidden = false;
+      onError(e);
       return;
     }
     dlg.close();

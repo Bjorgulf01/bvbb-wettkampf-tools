@@ -1639,8 +1639,9 @@ def planning_handover(s, bname, card, toggle, change, name):
     expect(nord.locator(".cal-nominated")).to_have_text("1 vorgemerkt")
     nord.get_by_role("button", name="Einladungstext für Spond").click()
     area = nord.get_by_label("Einladungstext", exact=True)
-    check(f"{bname} TU2: Text ohne Namen, Namen getrennt", "1. Muster-RLT Nord" in area.input_value() and name.split(",")[0] not in area.input_value()
-          and nord.locator(".cal-names").inner_text() == name, area.input_value())
+    check(f"{bname} TU2: Text nennt das Turnier, aber keinen Namen", "1. Muster-RLT Nord" in area.input_value() and name.split(",")[0] not in area.input_value(), area.input_value())
+    names = nord.locator(".cal-names > div").all_inner_texts()
+    check(f"{bname} TU2: Namen getrennt vom Text", names == [name], (names, nord.locator(".cal-names").inner_text(), name))
     pg.evaluate("window.copied = []; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => { window.copied.push(t); } } })")
     area.fill("Eigener Text")
     nord.get_by_role("button", name="Text kopieren").click()
@@ -1664,8 +1665,20 @@ def planning_handover(s, bname, card, toggle, change, name):
 
     # Übergabe
     title = nord.locator("h3").inner_text()
-    nord.get_by_role("button", name="In Turnierabrechnung übernehmen").click()
+    held = []
+    pg.route("**/api/tournaments", lambda r: held.append(r))
+    start = nord.get_by_role("button", name="In Turnierabrechnung übernehmen")
+    start.dblclick()
+    pg.wait_for_timeout(300)
+    requests = len(held)
+    for request in held:
+        request.continue_()
     dlg = pg.locator("dialog[open]")
+    expect(dlg.first).to_be_visible()
+    pg.wait_for_timeout(300)
+    check(f"{bname} TU3: Doppelklick öffnet nur einen Dialog", requests == 1 and dlg.count() == 1, (requests, dlg.count()))
+    pg.unroute("**/api/tournaments")
+    check(f"{bname} TU3: Dialog nennt die Zahl der Vorgemerkten", "Vorgemerkte Athleten: 1." in dlg.inner_text())
     year = CAL_YEAR[bname]
     field = lambda f: dlg.locator(f'label[data-field="{f}"]').locator("input, select")
     before = [field(f).input_value() for f in ("title", "place", "start_date", "end_date")]
@@ -1694,7 +1707,10 @@ def planning_handover(s, bname, card, toggle, change, name):
     expect(done).to_be_visible()
     check(f"{bname} TU4: Ergebnis genannt", res.value.status == 201 and result["added"] + len(result["skipped"]) == 1
           and all(x["name"] in done.inner_text() for x in result["skipped"]), result)
+    expect(nord).to_contain_text("In die Turnierabrechnung übernommen")
     done.get_by_role("button", name="Schließen").click()
+    expect(nord.locator("h3")).to_be_focused()
+    check(f"{bname} TU4: Fokus danach auf dem Turnier", True)
     expect(nord).to_contain_text("In die Turnierabrechnung übernommen")
     expect(nord.get_by_role("link", name="Turnier öffnen")).to_be_visible()
     check(f"{bname} TU4: Vormerkungen gesperrt, keine zweite Übergabe", box.is_disabled() and nord.get_by_label("Ausnahme hinzufügen").count() == 0
