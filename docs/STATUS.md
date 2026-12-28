@@ -4,10 +4,10 @@ Diese Datei ist das gemeinsame Gedächtnis für beide Entwicklungsrechner. Claud
 
 | Feld | Wert |
 |---|---|
-| Zuletzt bearbeitet | 28.12.2026, MacBook (Claude Code), Zweig turnierplanung-3-import |
-| Aktueller Zweig | turnierplanung-3-import (Turnierplanung Task 3: Importschnittstelle) |
-| Letzte fertige Aufgabe | Turnierplanung Task 1 (27.12.2026, Abschnitt „Turnierplanung“); davor Version 1.5.0 lokal abgenommen (16.12.2026, Projektinhaber, Apache-Vorschau, alles in Ordnung); davor lokale Abnahme mit Apache (Pull-Requests #46, #47) und Kaderliste: Oberfläche (Pull-Requests #43, #44) |
-| In Arbeit | Turnierplanung Task 3 fertig, Zweig `turnierplanung-3-import`, Pull-Request #52, wartet auf Freigabe. **Nächster Schritt danach:** Task 4 (Oberfläche Import, Auslieferung Teil A). Stufe 2c der Turnierabrechnung ist zurückgestellt |
+| Zuletzt bearbeitet | 28.12.2026, MacBook (Claude Code), Zweig turnierplanung-4-oberflaeche |
+| Aktueller Zweig | turnierplanung-4-oberflaeche (Turnierplanung Task 4: Oberfläche Import, Version 1.6.0) |
+| Letzte fertige Aufgabe | Turnierplanung Task 3 (28.12.2026, Abschnitt „Turnierplanung“); davor Version 1.5.0 lokal abgenommen (16.12.2026, Projektinhaber, Apache-Vorschau, alles in Ordnung); davor lokale Abnahme mit Apache (Pull-Requests #46, #47) und Kaderliste: Oberfläche (Pull-Requests #43, #44) |
+| In Arbeit | Turnierplanung Task 4 fertig, Zweig `turnierplanung-4-oberflaeche`, Pull-Request #PRNR, wartet auf Freigabe. **Nächster Schritt danach:** Paket 1.6.0 auf `main` bauen, Teil A lokal in der Apache-Vorschau abnehmen (Projektinhaber, Schritt 7 von Task 4 im Plan), dann Task 6. Stufe 2c der Turnierabrechnung ist zurückgestellt |
 
 ## Aufgabenstand (Etappe 1)
 
@@ -340,8 +340,8 @@ Plan: `docs/superpowers/plans/2026-12-27-turnierplanung.md` (freigegeben am 27.1
 | 0 Ausgangslage, Dokumente | fertig (Pull-Request #49) | Punkt 19 unten |
 | 1 Migrationen und Rechte | fertig, Zweig `turnierplanung-1-schema`, Pull-Request #50 | `007_calendar.sql` (fünf Tabellen `calendar_…`), `008_seed_calendar.sql` (Rolle `lead_coach`, Rechte nach S10), Testperson `trainer-leitung` |
 | 2 Dateien lesen und abgleichen | fertig, Pull-Request #51 am 28.12.2026 zusammengeführt | `src/Calendar/`, ohne Datenbank. Ausnahme im pre-commit nur für `tests/fixtures/calendar/dbv.csv` und `turnierliste.csv` (erfunden) |
-| 3 Importschnittstelle | fertig, Zweig `turnierplanung-3-import`, Pull-Request #52 | `CalendarImportController`, `CalendarController`, `CalendarRepo`; Rechenlogik ohne Datenbank in `EventMerge`, `ImportPlan`, `CalendarInput` |
-| 4 Oberfläche Import, Auslieferung Teil A | offen | README „Von 1.5.0 auf …“ mit 007 und 008 |
+| 3 Importschnittstelle | fertig, Pull-Request #52 am 28.12.2026 zusammengeführt | `CalendarImportController`, `CalendarController`, `CalendarRepo`; Rechenlogik ohne Datenbank in `EventMerge`, `ImportPlan`, `CalendarInput` |
+| 4 Oberfläche Import, Auslieferung Teil A | fertig, Zweig `turnierplanung-4-oberflaeche`, Pull-Request #PRNR; Abnahme Teil A offen | `planning.js`, `planning-import.js`, Version 1.6.0; README „Turniere importieren“ und „Von 1.5.0 auf 1.6.0“ (007, 008). Paket und Abnahme erst nach dem Zusammenführen |
 | 6 bis 11 Teil B | offen | |
 
 - **Tests (27.12.2026, Windows-PC, PHP 8.4, `bvbb_test_pc`):** alle Tests grün, 0 übersprungen. (Anzahl am 28.12.2026 berichtigt: Der Stand nach Task 1 enthält 460 Tests, davon 249 mit Datenbank; hier standen 479 und 268, je 19 zu viel.) Im Gesamtlauf waren zwei Tests rot, weil sie die alten Rechte und genau sechs Migrationen erwarteten (`AuthTest`, `SqlMigrationsTest`). Erwartungen angepasst, beide Dateien danach vollständig grün. Kein Rauchtest: In der Oberfläche ändert sich nur der Anzeigename der neuen Rolle.
@@ -355,6 +355,11 @@ Plan: `docs/superpowers/plans/2026-12-27-turnierplanung.md` (freigegeben am 27.1
 - **Entscheidung (Projektinhaber, 28.12.2026):** Streicht eine Quelle eine Altersklasse, geht deren eigene Priorität verloren, auch wenn die Altersklasse später zurückkommt. Das bleibt so.
 - **Bekannt, vertretbar:** Bei mehreren gleichnamigen Turnieren am selben Termin fragt die Vorschau bei einer Zeile ohne Kennung jedes Mal nach, und `missing` kann das jeweils andere nennen.
 - **Für Task 4 beachten:** Eine zusammengeführte Zeile trägt als `result` `updated` oder `unchanged`. Nach einer Entscheidung ist `suspects` leer, die Oberfläche muss sich die Auswahl merken. Weitere Fehler: 409 `undecided` mit `lines`, 409 `busy`, 413 `too_large`, 422 `invalid` mit `fields` und `lines` bei falschen Entscheidungen. Befund `broken_row` (Zeile nicht lesbar): Solche Turniere können in `missing` stehen, darauf hinweisen. Eine geänderte Disziplin steht in `changes` als Feld `disciplines`. `unsupported_version` nennt die gelesene Nummer nicht, der Text im Plan sieht sie vor.
+- **Tests Task 4 (28.12.2026, MacBook, PHP 8.4, `bvbb_test_mac`):** alle 513 Tests grün, 0 fehlgeschlagen, 0 übersprungen (vorhandene Tests erweitert, keine neuen dazu).
+- **Rauchtest Task 4 (28.12.2026, MacBook):** 943 Prüfungen grün in Chromium, Firefox und WebKit, neu TP1 bis TP14. `smoke.py --nur-planung` prüft nur die Turnierplanung. Bildschirmfotos macht er dabei nicht in WebKit: Playwright setzt dort einen Stil ein, den unsere CSP ablehnt, das ergab einen falschen Konsolenfehler.
+- **Review Task 4 (28.12.2026):** keine kritischen Befunde. Behoben: Beim Speichern sind Entscheidungen, Dateifeld und „Übernehmen“ gesperrt (vorher war ein zweiter Import möglich); bei abgebrochener Verbindung steht „Unklar, ob gespeichert wurde“; Jahre nur von 2000 bis 2100 (Oberfläche, Schnittstelle und Dateien), weil ein zweistellig getipptes Jahr den Turnierplan blockierte; ein halb ausgefülltes Datum wird gemeldet statt still gelöscht; späte Antworten beim Jahreswechsel werden verworfen; „ist ein anderes Turnier“ gilt nicht weiter, wenn beim erneuten Prüfen ein neuer Verdacht dazukommt. Offen (klein): schwacher Kontrast gedrückter Schaltflächen im dunklen Modus, betrifft die ganze App.
+- **Bekannte Grenze:** Kommt zwischen Vorschau und Übernehmen ein weiteres ähnliches Turnier dazu und ist die Zeile schon mit „ist ein anderes Turnier“ entschieden, nimmt der Server das ohne neue Rückfrage an.
+- **Abweichungen vom Plan, Task 4:** „Bearbeiten“ und „Löschen“ gibt es auch im Turnierplan, sonst ließe sich ein falsch angelegtes Turnier nicht korrigieren. `bad_file` liefert bei `unsupported_version` zusätzlich `detail` mit der gelesenen Nummer. Der Seed legt nur drei von Hand angelegte Turniere an (Juli und August 2027), damit sie die Zahlen der Abnahme mit den echten Listen nicht verfälschen; der Turnierplan zeigt dadurch drei Turniere mehr.
 - **Entscheidung (Projektinhaber, 27.12.2026):** Zwei Turniere mit gleichem Namen, aber verschiedenen Terminen sind eigene Turniere, auch ohne Kennung. Doppelt ist nur derselbe Name am selben Termin. Der Plan ist angepasst, die Projektfassung ist nachzuziehen.
 - **Rollen:** Die Verwaltung erlaubt `coach` und `lead_coach` gleichzeitig. Das schadet nicht (Vereinigung der Rechte); „genau eine Stufe“ ist nur eine Absprache.
 - **Dauer:** Datenbanktests auf dem NAS brauchen etwa 8 Sekunden je Test, ein ganzer Lauf rund 55 Minuten. Der Projektinhaber möchte dafür kein weiteres Docker-Image laden (`mariadb:10.11`, Profil `local`). Tests ohne Datenbank laufen in Sekunden und dürfen parallel dazu laufen.
