@@ -468,8 +468,8 @@ final class TournamentRepo
         ];
     }
 
-    /** @return array<int, list<int>> */
-    private function coachIdsByTournament(): array
+    /** @return array<int, list<int>> Turnier zu seinen Betreuern */
+    public function coachIdsByTournament(): array
     {
         $out = [];
         foreach ($this->pdo->query('SELECT tournament_id, coach_id FROM tournament_coaches ORDER BY coach_id')->fetchAll(PDO::FETCH_NUM) as [$t, $c]) {

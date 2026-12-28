@@ -7,18 +7,27 @@ use App\Auth\AuthGuard;
 use App\Calendar\CalendarInput;
 use App\Calendar\CalendarMatcher;
 use App\Calendar\EventMerge;
+use App\Calendar\RowBuilder;
+use App\Domain\SeasonAge;
+use App\Domain\TournamentAccess;
 use App\Http\Request;
 use App\Http\Response;
 use App\Http\Router;
 use App\Rbac\Permissions;
 use App\Repo\AuditRepo;
 use App\Repo\CalendarRepo;
+use App\Repo\CoachRepo;
+use App\Repo\PlayerRepo;
+use App\Repo\TournamentRepo;
 use Closure;
+use DateTimeImmutable;
+use DateTimeZone;
 use PDO;
 use Throwable;
 
 /**
- * Turniere im Kalender: Liste, von Hand anlegen, ändern, löschen (Plan Turnierplanung, Task 3).
+ * Turniere im Kalender: Liste mit passenden Kaderathleten, von Hand anlegen, ändern, löschen, bewerten und
+ * Athleten vormerken (Plan Turnierplanung, Task 3 und 7). Namen von Athleten nur mit calendar.nominations.
  * Protokoll mit object_type calendar_event, nur Feldnamen.
  */
 final class CalendarController
@@ -28,7 +37,12 @@ final class CalendarController
     private const CREATE_FIELDS = [...self::UPDATE_FIELDS, 'organizer'];
     private const DEFAULT_ORGANIZER = 'BVBB';
 
+    /** Einzige Spielerfelder der Turnierplanung (S10), dazu die berechnete AK. */
+    private const PLAYER_FIELDS = ['last_name', 'first_name', 'club_short', 'gender', 'birth_year', 'roster_status'];
+    private const TZ = 'Europe/Berlin';
+
     private CalendarRepo $calendar;
+    private PlayerRepo $players;
     private AuditRepo $audit;
     private Closure $clock;
 
@@ -40,6 +54,7 @@ final class CalendarController
         ?callable $clock = null,
     ) {
         $this->calendar = new CalendarRepo($pdo);
+        $this->players = new PlayerRepo($pdo);
         $this->audit = new AuditRepo($pdo);
         $this->clock = $clock !== null ? Closure::fromCallable($clock) : time(...);
     }
@@ -50,20 +65,66 @@ final class CalendarController
         $router->add('POST', '/api/calendar/events', $this->create(...));
         $router->add('PUT', '/api/calendar/events/{id}', $this->update(...));
         $router->add('DELETE', '/api/calendar/events/{id}', $this->delete(...));
+        $router->add('PUT', '/api/calendar/events/{id}/priority', $this->setPriority(...));
+        $router->add('GET', '/api/calendar/events/{id}/athletes', $this->eventAthletes(...));
+        $router->add('PUT', '/api/calendar/events/{id}/nominations/{player_id}', $this->nominate(...));
+        $router->add('DELETE', '/api/calendar/events/{id}/nominations/{player_id}', $this->removeNomination(...));
+        $router->add('GET', '/api/calendar/athletes', $this->athletes(...));
     }
 
-    /** Turniere, die im Jahr beginnen. Ohne calendar.priority fehlen die Prioritäten ganz. */
+    /** Turniere, die im Jahr beginnen, mit ?ak= nur die mit einer dieser Altersklassen. */
     private function list(Request $r, array $params): Response
     {
         if (!$this->can('calendar', Permissions::READ)) {
             return self::forbidden();
         }
-        $year = $r->query['year'] ?? gmdate('Y', ($this->clock)());
-        if (!is_string($year) || preg_match('/^[1-9]\d{3}$/D', $year) !== 1) {
+        $year = $this->year($r);
+        if ($year === null) {
             return self::invalid(['year']);
         }
+        $aks = null;
+        if (isset($r->query['ak'])) {
+            $aks = is_string($r->query['ak']) ? explode(',', $r->query['ak']) : [''];
+            if (array_diff($aks, RowBuilder::CLASSES) !== []) {
+                return self::invalid(['ak']);
+            }
+        }
+        [$events, $rosterCounts] = $this->plan($year, $aks);
+        return Response::json(['years' => $this->calendar->years(), 'roster_counts' => $rosterCounts, 'events' => $events]);
+    }
+
+    /**
+     * Turniere eines Jahres mit Zahlen, aber ohne Namen von Athleten. Ohne calendar.priority fehlen die Prioritäten
+     * und die Überschneidungen, aus denen sie sich ableiten ließen.
+     *
+     * @param list<string>|null $aks begrenzt Turniere, passende Athleten und Überschneidungen
+     * @return array{list<array<string, mixed>>, array<string, int>} Turniere und Zahl der aktiven Athleten je AK
+     */
+    private function plan(int $year, ?array $aks): array
+    {
+        // Spieler nur einmal laden und je Turnier in PHP zählen.
+        $rosterCounts = array_fill_keys(RowBuilder::CLASSES, 0);
+        $ages = [];
+        foreach ($this->players->list(['birth_year'], true) as $p) {
+            $ages[] = $age = SeasonAge::classes($p['birth_year'], $year);
+            foreach ($age['own'] as $ak) {
+                $rosterCounts[$ak]++;
+            }
+        }
         $showPriority = $this->can('calendar.priority', Permissions::READ);
-        $events = array_map(static function (array $e) use ($showPriority): array {
+        $details = $this->calendar->planDetails($year);
+        $clashes = $showPriority ? $this->calendar->clashes($year, $aks) : [];
+        $user = $this->guard->currentUser();
+        $access = new TournamentAccess($this->permissions, $user?->roles ?? [], $user === null ? null : (new CoachRepo($this->pdo))->idForUser($user->id));
+        $coachIds = (new TournamentRepo($this->pdo))->coachIdsByTournament();
+
+        $events = [];
+        foreach ($this->calendar->events($year) as $e) {
+            $counted = $aks === null ? $e['classes'] : array_values(array_intersect($e['classes'], $aks));
+            if ($aks !== null && $counted === []) {
+                continue;
+            }
+            $fits = array_count_values(array_filter(array_map(static fn(array $age): ?string => SeasonAge::fit($age, $counted), $ages)));
             $out = ['id' => $e['id']];
             foreach (EventMerge::FIELDS as $field) {
                 $out[$field] = $e[$field];
@@ -71,9 +132,184 @@ final class CalendarController
             $out['sources'] = array_column($e['sources'], 'source');
             $out['classes'] = array_map(static fn(string $ak): array => ['ak' => $ak, 'disciplines' => $e['disciplines'][$ak]]
                 + ($showPriority ? ['priority' => $e['class_priorities'][$ak]] : []), $e['classes']);
-            return $out + ($showPriority ? ['priority' => $e['priority']] : []);
-        }, $this->calendar->events((int) $year));
-        return Response::json(['years' => $this->calendar->years(), 'events' => $events]);
+            if ($showPriority) {
+                $out += ['priority' => $e['priority'], 'priority_by_name' => $details[$e['id']]['priority_by_name'],
+                    'priority_at' => $details[$e['id']]['priority_at'], 'clashes' => $clashes[$e['id']] ?? []];
+            }
+            $tid = $e['tournament_id'];
+            $events[] = $out + [
+                'fit_own' => $fits['own'] ?? 0,
+                'fit_up' => $fits['up'] ?? 0,
+                'nominated' => $details[$e['id']]['nominated'],
+                'linked' => $tid !== null,
+                'tournament_id_visible' => $tid !== null && $access->visible($coachIds[$tid] ?? []) ? $tid : null,
+            ];
+        }
+        return [$events, $rosterCounts];
+    }
+
+    /** Priorität des Turniers oder mit ak die Abweichung einer Altersklasse. null heißt offen beziehungsweise wie das Turnier. */
+    private function setPriority(Request $r, array $params): Response
+    {
+        $body = $this->input($r, ['ak', 'priority'], 'calendar.priority');
+        if ($body instanceof Response) {
+            return $body;
+        }
+        return $this->transaction(function () use ($body, $params): Response {
+            $event = $this->load($params);
+            if ($event === null) {
+                return self::notFound();
+            }
+            $ak = $body['ak'] ?? null;
+            $invalid = array_key_exists('ak', $body) && !in_array($ak, $event['classes'], true) ? ['ak'] : [];
+            $priority = $body['priority'] ?? null;
+            if (!array_key_exists('priority', $body) || !in_array($priority, [null, 1, 2, 3, 4, 5], true)) {
+                $invalid[] = 'priority';
+            }
+            if ($invalid !== []) {
+                return self::invalid($invalid);
+            }
+            if ($priority !== ($ak === null ? $event['priority'] : $event['class_priorities'][$ak])) {
+                $userId = $this->guard->currentUser()?->id;
+                $this->calendar->setPriority($event['id'], $ak, $priority, $userId);
+                $this->audit->log($userId, 'priority', 'calendar_event', $event['id'], 'fields: priority' . ($ak === null ? '' : " ($ak)"));
+            }
+            [$events] = $this->plan((int) substr($event['start_date'], 0, 4), null);
+            return Response::json(array_column($events, null, 'id')[$event['id']]);
+        });
+    }
+
+    /** Alle aktiven Athleten zu einem Turnier, dazu Vorgemerkte, die inzwischen passiv sind (unter exceptions). */
+    private function eventAthletes(Request $r, array $params): Response
+    {
+        if (!$this->can('calendar.nominations', Permissions::READ)) {
+            return self::forbidden();
+        }
+        $event = $this->load($params, lock: false);
+        if ($event === null) {
+            return self::notFound();
+        }
+        $year = (int) substr($event['start_date'], 0, 4);
+        $nominated = array_flip($this->calendar->nominatedPlayers($event['id']));
+        $parallel = $this->calendar->parallelNominations($event['id']);
+        $out = ['own' => [], 'up' => [], 'exceptions' => [], 'others' => []];
+        foreach ($this->players->list([...self::PLAYER_FIELDS, 'active']) as $p) {
+            $isNominated = isset($nominated[$p['id']]);
+            if (!$p['active'] && !$isNominated) {
+                continue;
+            }
+            $age = SeasonAge::classes($p['birth_year'], $year);
+            $group = ($p['active'] ? SeasonAge::fit($age, $event['classes']) : null) ?? ($isNominated ? 'exceptions' : 'others');
+            $out[$group][] = self::player($p, $age) + ['nominated' => $isNominated, 'other_events' => $parallel[$p['id']] ?? []];
+        }
+        return Response::json($out);
+    }
+
+    private function nominate(Request $r, array $params): Response
+    {
+        return $this->changeNomination($params, function (array $event, array $player, ?int $userId): Response {
+            if (!$player['active']) {
+                return self::invalid(['player_id']);
+            }
+            if ($this->calendar->nominate($event['id'], $player['id'], $userId)) {
+                $this->audit->log($userId, 'nomination_add', 'calendar_event', $event['id'], 'player: ' . $player['id']);
+            }
+            return Response::json(['nominated' => true]);
+        });
+    }
+
+    private function removeNomination(Request $r, array $params): Response
+    {
+        return $this->changeNomination($params, function (array $event, array $player, ?int $userId): Response {
+            if ($this->calendar->removeNomination($event['id'], $player['id'])) {
+                $this->audit->log($userId, 'nomination_remove', 'calendar_event', $event['id'], 'player: ' . $player['id']);
+            }
+            return Response::json(['nominated' => false]);
+        });
+    }
+
+    /**
+     * Gemeinsame Prüfung beim Vormerken und Entfernen. Nach der Übergabe führt das Turnier der Abrechnung.
+     * @param callable(array<string, mixed>, array<string, mixed>, ?int): Response $change Turnier, Athlet, handelnde Person
+     */
+    private function changeNomination(array $params, callable $change): Response
+    {
+        if (!$this->can('calendar.nominations', Permissions::WRITE)) {
+            return self::forbidden();
+        }
+        return $this->transaction(function () use ($params, $change): Response {
+            $event = $this->load($params);
+            $playerId = self::id($params['player_id'] ?? '');
+            $player = $playerId === null ? null : $this->players->find($playerId, ['active']);
+            if ($event === null || $player === null) {
+                return self::notFound();
+            }
+            if ($event['tournament_id'] !== null) {
+                return Response::json(['error' => 'linked'], 409);
+            }
+            return $change($event, $player, $this->guard->currentUser()?->id);
+        });
+    }
+
+    /** Aktive Athleten eines Jahres. Wer noch nirgends vorgemerkt ist, steht oben, darin wer die wenigsten passenden Turniere hat. */
+    private function athletes(Request $r, array $params): Response
+    {
+        if (!$this->can('calendar.nominations', Permissions::READ)) {
+            return self::forbidden();
+        }
+        $year = $this->year($r);
+        if ($year === null) {
+            return self::invalid(['year']);
+        }
+        // Turniere je AK mit wirksamer Priorität 1 oder 2, ohne abgesagte. Nur mit Leserecht für Prioritäten.
+        $showPriority = $this->can('calendar.priority', Permissions::READ);
+        $matching = [];
+        $cancelled = [];
+        foreach ($this->calendar->events($year) as $e) {
+            if ($e['cancelled']) {
+                $cancelled[] = $e['id'];
+                continue;
+            }
+            foreach ($e['classes'] as $ak) {
+                if ($showPriority && in_array($e['class_priorities'][$ak] ?? $e['priority'], [1, 2], true)) {
+                    $matching[$ak][] = $e['id'];
+                }
+            }
+        }
+        $nominated = $this->calendar->nominationsByPlayer($year);
+        $rows = [];
+        foreach ($this->players->list(self::PLAYER_FIELDS, true) as $p) {
+            $age = SeasonAge::classes($p['birth_year'], $year);
+            $row = self::player($p, $age);
+            $rows[] = $row + ['up_class' => $age['up'][0] ?? null, 'matching' => $matching[$row['ak']] ?? [], 'nominated' => $nominated[$p['id']] ?? []];
+        }
+        // Vormerkungen für abgesagte Turniere zählen für die Reihenfolge nicht. Bei Gleichstand bleibt die Reihenfolge nach Name (usort ist stabil). Ohne AK zuletzt.
+        $rank = array_flip([...RowBuilder::CLASSES, '']);
+        $key = static fn(array $a): array => [count(array_diff($a['nominated'], $cancelled)), count($a['matching']), $rank[$a['ak']]];
+        usort($rows, static fn(array $a, array $b): int => $key($a) <=> $key($b));
+        return Response::json(['athletes' => $rows]);
+    }
+
+    /**
+     * Stammfelder eines Athleten, genau die nach S10 erlaubten.
+     * @param array{own: list<string>, up: list<string>} $age
+     */
+    private static function player(array $p, array $age): array
+    {
+        return ['player_id' => $p['id'], 'last_name' => $p['last_name'], 'first_name' => $p['first_name'], 'club_short' => $p['club_short'],
+            'gender' => $p['gender'], 'birth_year' => $p['birth_year'], 'ak' => $age['own'][0] ?? '', 'roster_status' => $p['roster_status']];
+    }
+
+    /** Jahr der Anfrage, null wenn ungültig. Ohne Angabe das laufende, ab Oktober das folgende, wenn es dort Turniere gibt. */
+    private function year(Request $r): ?int
+    {
+        if (isset($r->query['year'])) {
+            $year = $r->query['year'];
+            return is_string($year) && preg_match('/^[1-9]\d{3}$/D', $year) === 1 ? (int) $year : null;
+        }
+        $today = (new DateTimeImmutable('@' . ($this->clock)()))->setTimezone(new DateTimeZone(self::TZ));
+        $year = (int) $today->format('Y');
+        return (int) $today->format('n') >= 10 && in_array($year + 1, $this->calendar->years(), true) ? $year + 1 : $year;
     }
 
     private function create(Request $r, array $params): Response
@@ -159,9 +395,9 @@ final class CalendarController
      * @param list<string> $allowed
      * @return array<string, mixed>|Response
      */
-    private function input(Request $r, array $allowed): array|Response
+    private function input(Request $r, array $allowed, string $group = 'calendar.import'): array|Response
     {
-        if (!$this->can('calendar.import', Permissions::WRITE)) {
+        if (!$this->can($group, Permissions::WRITE)) {
             return self::forbidden();
         }
         $body = $r->json;
@@ -172,11 +408,16 @@ final class CalendarController
         return $denied === [] ? $body : Response::json(['error' => 'forbidden', 'fields' => $denied], 403);
     }
 
-    /** Turnier aus dem Pfad, bis zum Ende der Transaktion gesperrt. */
-    private function load(array $params): ?array
+    /** Turnier aus dem Pfad, mit $lock bis zum Ende der Transaktion gesperrt. */
+    private function load(array $params, bool $lock = true): ?array
     {
-        $id = $params['id'] ?? '';
-        return preg_match('/^[1-9]\d{0,9}$/D', $id) === 1 ? ($this->calendar->events(id: (int) $id, lock: true)[0] ?? null) : null;
+        $id = self::id($params['id'] ?? '');
+        return $id === null ? null : ($this->calendar->events(id: $id, lock: $lock)[0] ?? null);
+    }
+
+    private static function id(string $raw): ?int
+    {
+        return preg_match('/^[1-9]\d{0,9}$/D', $raw) === 1 ? (int) $raw : null;
     }
 
     private function can(string $group, string $mode): bool
