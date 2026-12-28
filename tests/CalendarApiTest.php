@@ -120,6 +120,7 @@ return [
 
         $res = $prio($env, 1, ['ak' => 'U13', 'priority' => 4]);
         assertSame([1, [4, null], 'Lena Leitung'], [$res->body['priority'], array_column($res->body['classes'], 'priority'), $res->body['priority_by_name']]);
+        assertSame('Lena Leitung', $prio($env, 1, ['ak' => 'U13', 'priority' => 4], 'pruefer')->body['priority_by_name'], 'gleicher Wert');
         assertSame([null, null], array_column($prio($env, 1, ['ak' => 'U13', 'priority' => null])->body['classes'], 'priority'));
         assertSame(null, $prio($env, 1, ['priority' => null])->body['priority']);
         assertSame(['fields: priority', 'fields: priority', 'fields: priority (U13)', 'fields: priority (U13)', 'fields: priority'],
@@ -195,6 +196,9 @@ return [
         assertSame([['id' => 2, 'title' => 'Turnier 2']], $athletes($env, 1)['own'][1]['other_events']);
         assertSame([['id' => 1, 'title' => 'Turnier 1']], $athletes($env, 2)['up'][0]['other_events']);
         assertSame([], $athletes($env, 3)['others'][1]['other_events'], 'anderer Termin');
+        $env->pdo->exec('UPDATE calendar_events SET cancelled = 1 WHERE id = 2');
+        assertSame([], $athletes($env, 1)['own'][1]['other_events'], 'abgesagt');
+        $env->pdo->exec('UPDATE calendar_events SET cancelled = 0 WHERE id = 2');
 
         assertSame([200, ['nominated' => false]], [($res = $nominate($env, 2, 2, 'DELETE'))->status, $res->body]);
         assertSame(200, $nominate($env, 2, 2, 'DELETE')->status);
@@ -264,6 +268,11 @@ return [
         assertSame([[2], [], null], [$rows[1]['matching'], $rows[1]['nominated'], $rows[1]['up_class']]);
         assertSame(['', null, [], [1]], [$rows[5]['ak'], $rows[5]['up_class'], $rows[5]['matching'], $rows[5]['nominated']]);
         assertSame('O19', $rows[6]['up_class']);
+
+        // Nur für ein abgesagtes Turnier vorgemerkt: zählt in der Reihenfolge wie nirgends vorgemerkt.
+        $nominate($env, 4, 8);
+        $athletes = $env->send('pruefer', 'GET', '/api/calendar/athletes?year=2027')->body['athletes'];
+        assertSame([8, [4]], [$athletes[0]['player_id'], $athletes[0]['nominated']]);
     },
     'Namen und geschützte Daten (Review Focus 5)' => function () use ($setup, $event, $prio, $nominate): void {
         $env = $setup();

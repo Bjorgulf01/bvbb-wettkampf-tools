@@ -262,10 +262,16 @@ final class CalendarController
             return self::invalid(['year']);
         }
         // Turniere je AK mit wirksamer Priorität 1 oder 2, ohne abgesagte. Nur mit Leserecht für Prioritäten.
+        $showPriority = $this->can('calendar.priority', Permissions::READ);
         $matching = [];
-        foreach ($this->can('calendar.priority', Permissions::READ) ? $this->calendar->events($year) : [] as $e) {
-            foreach ($e['cancelled'] ? [] : $e['classes'] as $ak) {
-                if (in_array($e['class_priorities'][$ak] ?? $e['priority'], [1, 2], true)) {
+        $cancelled = [];
+        foreach ($this->calendar->events($year) as $e) {
+            if ($e['cancelled']) {
+                $cancelled[] = $e['id'];
+                continue;
+            }
+            foreach ($e['classes'] as $ak) {
+                if ($showPriority && in_array($e['class_priorities'][$ak] ?? $e['priority'], [1, 2], true)) {
                     $matching[$ak][] = $e['id'];
                 }
             }
@@ -277,9 +283,9 @@ final class CalendarController
             $row = self::player($p, $age);
             $rows[] = $row + ['up_class' => $age['up'][0] ?? null, 'matching' => $matching[$row['ak']] ?? [], 'nominated' => $nominated[$p['id']] ?? []];
         }
-        // Bei Gleichstand bleibt die Reihenfolge nach Name (usort ist stabil). Ohne AK zuletzt.
+        // Vormerkungen für abgesagte Turniere zählen für die Reihenfolge nicht. Bei Gleichstand bleibt die Reihenfolge nach Name (usort ist stabil). Ohne AK zuletzt.
         $rank = array_flip([...RowBuilder::CLASSES, '']);
-        $key = static fn(array $a): array => [count($a['nominated']), count($a['matching']), $rank[$a['ak']]];
+        $key = static fn(array $a): array => [count(array_diff($a['nominated'], $cancelled)), count($a['matching']), $rank[$a['ak']]];
         usort($rows, static fn(array $a, array $b): int => $key($a) <=> $key($b));
         return Response::json(['athletes' => $rows]);
     }
