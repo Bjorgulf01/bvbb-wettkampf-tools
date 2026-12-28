@@ -46,7 +46,7 @@ final class CalendarRepo
         $args = [];
         if ($year !== null) {
             $where[] = 'e.start_date BETWEEN ? AND ?';
-            array_push($args, sprintf('%04d-01-01', $year), sprintf('%04d-12-31', $year));
+            array_push($args, ...self::range($year));
         }
         if ($id !== null) {
             $where[] = 'e.id = ?';
@@ -151,6 +151,111 @@ final class CalendarRepo
             [$externalId, $key, $json, $importId, $sourceId]);
     }
 
+    /**
+     * Wer die Priorität zuletzt geändert hat, wann, und wie viele Athleten vorgemerkt sind, für alle Turniere eines Jahres.
+     * @return array<int, array{priority_by_name: ?string, priority_at: ?string, nominated: int}>
+     */
+    public function planDetails(int $year): array
+    {
+        $out = [];
+        foreach ($this->all('SELECT e.id, u.name, e.priority_at, (SELECT COUNT(*) FROM calendar_nominations n WHERE n.event_id = e.id) AS nominated
+            FROM calendar_events e LEFT JOIN users u ON u.id = e.priority_by WHERE e.start_date BETWEEN ? AND ?', self::range($year)) as $r) {
+            $out[$r['id']] = [
+                'priority_by_name' => $r['name'],
+                'priority_at' => $r['priority_at'] === null ? null : str_replace(' ', 'T', $r['priority_at']) . 'Z',
+                'nominated' => $r['nominated'],
+            ];
+        }
+        return $out;
+    }
+
+    /**
+     * Überschneidungen: gemeinsamer Tag und eine gemeinsame AK, in der beide Turniere die wirksame Priorität 1 oder 2 haben.
+     * Das andere Turnier darf in einem anderen Jahr beginnen. Abgesagte Turniere zählen nicht.
+     *
+     * @param list<string>|null $aks nur diese Altersklassen
+     * @return array<int, list<int>> Turnier, das im Jahr beginnt, zu den anderen Turnieren
+     */
+    public function clashes(int $year, ?array $aks = null): array
+    {
+        $out = [];
+        foreach ($this->all('SELECT DISTINCT a.id, b.id AS other, b.start_date FROM calendar_events a
+            JOIN calendar_events b ON b.id <> a.id AND b.start_date <= a.end_date AND b.end_date >= a.start_date
+            JOIN calendar_event_classes ca ON ca.event_id = a.id
+            JOIN calendar_event_classes cb ON cb.event_id = b.id AND cb.ak = ca.ak
+            WHERE a.start_date BETWEEN ? AND ? AND a.cancelled = 0 AND b.cancelled = 0
+              AND COALESCE(ca.priority, a.priority) IN (1, 2) AND COALESCE(cb.priority, b.priority) IN (1, 2)'
+            . ($aks === null ? '' : ' AND ca.ak IN (' . self::marks($aks) . ')')
+            . ' ORDER BY a.id, b.start_date, b.id', [...self::range($year), ...($aks ?? [])]) as $r) {
+            $out[$r['id']][] = $r['other'];
+        }
+        return $out;
+    }
+
+    /** Priorität des Turniers oder, mit $ak, die Abweichung für diese Altersklasse. Merkt sich, wer geändert hat. */
+    public function setPriority(int $id, ?string $ak, ?int $priority, ?int $userId): void
+    {
+        if ($ak === null) {
+            $this->run('UPDATE calendar_events SET priority = ? WHERE id = ?', [$priority, $id]);
+        } else {
+            $this->run('UPDATE calendar_event_classes SET priority = ? WHERE event_id = ? AND ak = ?', [$priority, $id, $ak]);
+        }
+        $this->run('UPDATE calendar_events SET priority_by = ?, priority_at = CURRENT_TIMESTAMP WHERE id = ?', [$userId, $id]);
+    }
+
+    /** @return list<int> Athleten, die für das Turnier vorgemerkt sind */
+    public function nominatedPlayers(int $id): array
+    {
+        return array_column($this->all('SELECT player_id FROM calendar_nominations WHERE event_id = ?', [$id]), 'player_id');
+    }
+
+    /** @return array<int, list<int>> Athlet zu den Turnieren des Jahres, für die er vorgemerkt ist, nach Termin */
+    public function nominationsByPlayer(int $year): array
+    {
+        $out = [];
+        foreach ($this->all('SELECT n.player_id, n.event_id FROM calendar_nominations n JOIN calendar_events e ON e.id = n.event_id
+            WHERE e.start_date BETWEEN ? AND ? ORDER BY e.start_date, e.end_date, e.id', self::range($year)) as $r) {
+            $out[$r['player_id']][] = $r['event_id'];
+        }
+        return $out;
+    }
+
+    /**
+     * Vormerkungen für andere, nicht abgesagte Turniere, die sich mit diesem zeitlich überschneiden.
+     * @return array<int, list<array{id: int, title: string}>> je Athlet
+     */
+    public function parallelNominations(int $id): array
+    {
+        $out = [];
+        foreach ($this->all('SELECT n.player_id, b.id, b.title FROM calendar_events a
+            JOIN calendar_events b ON b.id <> a.id AND b.start_date <= a.end_date AND b.end_date >= a.start_date AND b.cancelled = 0
+            JOIN calendar_nominations n ON n.event_id = b.id
+            WHERE a.id = ? ORDER BY b.start_date, b.id', [$id]) as $r) {
+            $out[$r['player_id']][] = ['id' => $r['id'], 'title' => $r['title']];
+        }
+        return $out;
+    }
+
+    /** @return bool false, wenn der Athlet schon vorgemerkt war */
+    public function nominate(int $id, int $playerId, ?int $userId): bool
+    {
+        if (in_array($playerId, $this->nominatedPlayers($id), true)) {
+            return false;
+        }
+        $this->run('INSERT INTO calendar_nominations (event_id, player_id, created_by) VALUES (?, ?, ?)', [$id, $playerId, $userId]);
+        return true;
+    }
+
+    /** @return bool false, wenn der Athlet nicht vorgemerkt war */
+    public function removeNomination(int $id, int $playerId): bool
+    {
+        if (!in_array($playerId, $this->nominatedPlayers($id), true)) {
+            return false;
+        }
+        $this->run('DELETE FROM calendar_nominations WHERE event_id = ? AND player_id = ?', [$id, $playerId]);
+        return true;
+    }
+
     public function hasNominations(int $id): bool
     {
         return $this->all('SELECT 1 FROM calendar_nominations WHERE event_id = ? LIMIT 1', [$id]) !== [];
@@ -192,6 +297,12 @@ final class CalendarRepo
             ];
         }
         return $out;
+    }
+
+    /** @return array{string, string} erster und letzter Tag des Jahres */
+    private static function range(int $year): array
+    {
+        return [sprintf('%04d-01-01', $year), sprintf('%04d-12-31', $year)];
     }
 
     private static function marks(array $values): string
