@@ -230,7 +230,7 @@ async function showNoClass(box, onSaved) {
     el('p', { class: 'hint' }, 'Diese Turniere passen zu keinem Athleten, bis eine Altersklasse eingetragen ist.'),
     el('div', { class: 'sc' }, el('table', {},
       el('thead', {}, el('tr', {}, ['Termin', 'Name', 'Ort', 'AK', 'Meldeschluss', ''].map((h) => el('th', {}, h)))),
-      el('tbody', {}, events.map((e) => eventRow(e, true, onSaved)))))));
+      el('tbody', {}, events.map((e) => eventRow(e, onSaved)))))));
 }
 
 /** Vorschau (on.apply gesetzt) oder Ergebnis nach dem Übernehmen. decisions wird durch die Schaltflächen gefüllt. */

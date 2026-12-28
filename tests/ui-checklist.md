@@ -182,7 +182,7 @@ Als `trainer-leitung` („Lena Leitung“), soweit nichts anderes dasteht.
 | TP2 | „Turniere importieren“ | Anleitung für den DBV (mit Hinweis zu den Turnieren des BVBB) und für die BVBB-Turnierliste, je mit letztem Import (Datum, Person, Zahl der Turniere) | | |
 | TP3 | falsche Datei hochladen (Kaderliste als CSV, leere Datei, Excel-Datei; lässt sie sich nicht auswählen, vorher in `.csv` umbenennen) | verständliche Meldung, keine Vorschau, nichts gespeichert | | |
 | TP4 | DBV-Export hochladen | „Erkannt: DBV-Export“, Zahlen, Filter; erst „Übernehmen“ speichert | | |
-| TP5 | „Turnierplan“ | Termin, Name, Ort, AK, Meldeschluss; Auswahl des Jahres | | |
+| TP5 | „Turnierplan“ | Termin, Name, Ort, AK, Meldeschluss; Auswahl des Jahres; Turniere mit Priorität 5 sind anfangs ausgeblendet | | |
 | TP6 | BVBB-Turnierliste hochladen | „Erkannt: BVBB-Turnierliste-1, Quelle …, Stand …“; mögliche Dubletten mit beiden Turnieren nebeneinander; „Übernehmen“ gesperrt und nennt die Zahl der offenen Entscheidungen; nach der Entscheidung frei | | |
 | TP7 | „Altersklasse fehlt“: Bearbeiten, AK ankreuzen, speichern | das Turnier verschwindet aus dieser Liste und steht mit AK im Turnierplan | | |
 | TP8 | „Turnier von Hand anlegen“, danach im Turnierplan bearbeiten und löschen | Pflichtfelder werden markiert; Löschen nur bei von Hand angelegten Turnieren, mit Rückfrage | | |
@@ -192,6 +192,17 @@ Als `trainer-leitung` („Lena Leitung“), soweit nichts anderes dasteht.
 | TP12 | `basis`, `nada` | Kachel gesperrt | | |
 | TP13 | Vorschau öffnen, in einem zweiten Fenster ein Turnier mit gleichem Termin und gleicher AK anlegen, dann „Übernehmen“ | nichts gespeichert, neue Vorschau mit Hinweis und Rückfrage | | |
 | TP14 | Turnier bearbeiten: Meldeschluss nur halb ausfüllen; Jahr zweistellig eingeben | Meldung am Feld, nichts gespeichert | | |
+| TL1 | „Turnierplan“: Altersklasse U13 wählen | nur Turniere mit U13, die Zahl der Athleten („8 +5“) gilt nur für U13 | | |
+| TL2 | Häkchen bei DBV und Gruppe Nord, Seite neu laden, dann „Alle“ | Turniere beider zusammen; die Auswahl bleibt nach dem Neuladen; „Alle“ entfernt die Häkchen | | |
+| TL3 | Priorität 5 vergeben, „Rückgängig“; Filter „5 ausgeblendet“; zweiter Klick auf dieselbe Zahl; Klick in die Jahresleiste | Turnier verschwindet aus Liste und Leiste und kommt zurück; zweiter Klick setzt auf offen; die Leiste springt zum Turnier | | |
+| TL4 | Turnier aufklappen, Athlet vormerken, Seite neu laden | „1 vorgemerkt“, Häkchen noch da | | |
+| TL5 | denselben Athleten beim zeitgleichen Turnier ansehen | „Zeitgleich vorgemerkt: …“ am Namen | | |
+| TL6 | „Ausnahme hinzufügen“, Namen suchen und anklicken | steht unter „Ausnahmen“, die Zahl der passenden Athleten bleibt gleich | | |
+| TL7 | zwei zeitgleiche Turniere mit gemeinsamer AK auf 1 oder 2 setzen, dann bei einem die Priorität nur für diese AK auf 4 | „Überschneidung mit: …“ erscheint bei beiden und verschwindet wieder | | |
+| TL8 | Suche und Sortierung | Suche in Name und Ort; ohne Meldeschluss stehen Turniere bei „Meldeschluss“ zuletzt | | |
+| TL9 | Meldeschluss in den nächsten 21 Tagen | hervorgehoben mit „noch n Tage“, danach „(vorbei)“ | | |
+| TL11 | schmales Fenster, iPad hochkant, mit aufgeklapptem Turnier | nichts läuft über den Rand | | |
+| TL12 | `trainer`, `pruefer`, `kaderpflege` | Trainer merkt vor, bewertet nicht; Prüfer bewertet, merkt nicht vor; Kaderpflege sieht nur Zahlen | | |
 
 ## Allgemein
 
