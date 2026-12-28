@@ -150,13 +150,18 @@ final class RowBuilder
         return $classes;
     }
 
-    /** Nur http und https, alles andere (zum Beispiel javascript:) wird nicht gespeichert. */
+    /** Nur http und https, alles andere (zum Beispiel javascript:) ist kein Link. */
+    public static function isUrl(string $value): bool
+    {
+        return preg_match('~^https?://[^\s<>"]+$~iuD', $value) === 1;
+    }
+
     private function url(int $line, string $value): ?string
     {
         if ($value === '') {
             return null;
         }
-        if (preg_match('~^https?://[^\s<>"]+$~iuD', $value) !== 1 || mb_strlen($value, 'UTF-8') > self::URL_LIMIT) {
+        if (!self::isUrl($value) || mb_strlen($value, 'UTF-8') > self::URL_LIMIT) {
             $this->issue($line, 'bad_url', $value);
             return null;
         }
