@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 
+use App\Config;
 use App\Http\Response;
 
 require_once __DIR__ . '/support/calendar.php';
