@@ -354,7 +354,7 @@ Die Kaderpflege entscheidet je Fall, ob sie den Wert in die App übernimmt oder 
 
 **Warum:** Spart wiederkehrende Handarbeit, sobald Veranstaltungen und Teilnehmer in der App sind.
 
-**Nächster Schritt:** Plan freigeben. Vorlage des heutigen Schreibens besorgen (hält die Umsetzung nicht auf).
+**Nächster Schritt:** Plan ist freigegeben, in Umsetzung. Vorlage des heutigen Schreibens besorgen (hält die Umsetzung nicht auf).
 
 ### Weitere Ideen aus der Recherche (nicht ausgewählt, zur Erinnerung)
 
