@@ -14,6 +14,8 @@ declare(strict_types=1);
 
 use App\Api\AuditController;
 use App\Api\AuthController;
+use App\Api\CalendarController;
+use App\Api\CalendarImportController;
 use App\Api\ClubsController;
 use App\Api\CoachesController;
 use App\Api\HealthController;
@@ -153,6 +155,8 @@ try {
     (new SettingsController($pdo, $permissions, $guard))->routes($router);
     (new CoachesController($pdo, $permissions, $guard))->routes($router);
     (new TournamentsController($pdo, $permissions, $guard))->routes($router);
+    (new CalendarImportController($pdo, $permissions, $guard))->routes($router);
+    (new CalendarController($pdo, $permissions, $guard))->routes($router);
     (new UsersController($pdo, $permissions, $guard))->routes($router);
     (new AuditController($pdo, $permissions, $guard))->routes($router);
 

@@ -75,14 +75,15 @@ final class TournamentList implements CalendarFormat
             }
             $classes = RowBuilder::classes($found);
 
-            $cancelled = RowBuilder::clean($row['Abgesagt']);
-            if ($cancelled !== 'ja' && $cancelled !== 'nein') {
-                $builder->issue($line, 'bad_cancelled', $cancelled);
+            $text = RowBuilder::clean($row['Abgesagt']);
+            $cancelled = ['ja' => true, 'nein' => false][$text] ?? null;
+            if ($cancelled === null) {
+                $builder->issue($line, 'bad_cancelled', $text);
             }
             $inScope = (self::AREAS[$area] ?? false) && ($classes !== [] || !array_key_exists('O35', $found));
             // Reine O19-Turniere beginnen ausgeblendet, sonst überdecken sie die Jugendturniere (S5).
             $priority = array_keys($classes) === ['O19'] ? 5 : null;
-            $result[] = $builder->finish($built, $cancelled === 'ja', $classes, $row['Kennung'], $inScope, $priority);
+            $result[] = $builder->finish($built, $cancelled, $classes, $row['Kennung'], $inScope, $priority);
         }
         $first = reset($rows);
         return [
@@ -90,6 +91,7 @@ final class TournamentList implements CalendarFormat
             'list_date' => $listDate,
             'rows' => $result,
             'issues' => $builder->issues(),
+            'dropped' => $builder->dropped(),
             'unknown' => array_values(array_diff($header, self::REQUIRED, [''])),
         ];
     }

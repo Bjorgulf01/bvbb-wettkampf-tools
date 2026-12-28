@@ -4,10 +4,10 @@ Diese Datei ist das gemeinsame Gedächtnis für beide Entwicklungsrechner. Claud
 
 | Feld | Wert |
 |---|---|
-| Zuletzt bearbeitet | 28.12.2026, MacBook (Claude Code), Zweig turnierplanung-2-formate |
-| Aktueller Zweig | turnierplanung-2-formate (Turnierplanung Task 2: Dateien lesen und abgleichen) |
+| Zuletzt bearbeitet | 28.12.2026, MacBook (Claude Code), Zweig turnierplanung-3-import |
+| Aktueller Zweig | turnierplanung-3-import (Turnierplanung Task 3: Importschnittstelle) |
 | Letzte fertige Aufgabe | Turnierplanung Task 1 (27.12.2026, Abschnitt „Turnierplanung“); davor Version 1.5.0 lokal abgenommen (16.12.2026, Projektinhaber, Apache-Vorschau, alles in Ordnung); davor lokale Abnahme mit Apache (Pull-Requests #46, #47) und Kaderliste: Oberfläche (Pull-Requests #43, #44) |
-| In Arbeit | Turnierplanung Task 2 fertig, Zweig `turnierplanung-2-formate`, Pull-Request #51, wartet auf Freigabe. **Nächster Schritt danach:** Task 3 (Importschnittstelle). Stufe 2c der Turnierabrechnung ist zurückgestellt |
+| In Arbeit | Turnierplanung Task 3 fertig, Zweig `turnierplanung-3-import`, Pull-Request #52, wartet auf Freigabe. **Nächster Schritt danach:** Task 4 (Oberfläche Import, Auslieferung Teil A). Stufe 2c der Turnierabrechnung ist zurückgestellt |
 
 ## Aufgabenstand (Etappe 1)
 
@@ -339,8 +339,8 @@ Plan: `docs/superpowers/plans/2026-12-27-turnierplanung.md` (freigegeben am 27.1
 |---|---|---|
 | 0 Ausgangslage, Dokumente | fertig (Pull-Request #49) | Punkt 19 unten |
 | 1 Migrationen und Rechte | fertig, Zweig `turnierplanung-1-schema`, Pull-Request #50 | `007_calendar.sql` (fünf Tabellen `calendar_…`), `008_seed_calendar.sql` (Rolle `lead_coach`, Rechte nach S10), Testperson `trainer-leitung` |
-| 2 Dateien lesen und abgleichen | fertig, Zweig `turnierplanung-2-formate`, Pull-Request #51 | `src/Calendar/`, ohne Datenbank. Ausnahme im pre-commit nur für `tests/fixtures/calendar/dbv.csv` und `turnierliste.csv` (erfunden) |
-| 3 Importschnittstelle | offen | |
+| 2 Dateien lesen und abgleichen | fertig, Pull-Request #51 am 28.12.2026 zusammengeführt | `src/Calendar/`, ohne Datenbank. Ausnahme im pre-commit nur für `tests/fixtures/calendar/dbv.csv` und `turnierliste.csv` (erfunden) |
+| 3 Importschnittstelle | fertig, Zweig `turnierplanung-3-import`, Pull-Request #52 | `CalendarImportController`, `CalendarController`, `CalendarRepo`; Rechenlogik ohne Datenbank in `EventMerge`, `ImportPlan`, `CalendarInput` |
 | 4 Oberfläche Import, Auslieferung Teil A | offen | README „Von 1.5.0 auf …“ mit 007 und 008 |
 | 6 bis 11 Teil B | offen | |
 
@@ -349,7 +349,12 @@ Plan: `docs/superpowers/plans/2026-12-27-turnierplanung.md` (freigegeben am 27.1
 - **Tests Task 2 (28.12.2026, MacBook, PHP 8.4, `bvbb_test_mac`):** alle 486 Tests grün, 0 fehlgeschlagen, 0 übersprungen, davon 249 mit Datenbank und 26 neu (Dauer 50 Minuten). Damit ist der am 27.12.2026 auf dem PC nach 45 Tests abgebrochene Datenbanklauf vollständig nachgeholt.
 - **Review Task 2:** zwei wichtige Fehler im Abgleich, beide behoben und mit Tests abgesichert: Bei gleichnamigen Turnieren hing das Ergebnis von der Zeilenreihenfolge ab. Jetzt wird nur zugeordnet, was eindeutig ist, sonst fragt die Vorschau. Die Nachprüfung fand eine dritte Lücke (gespeichertes Turnier rutscht still auf einen falschen Termin), ebenfalls behoben, mit Tests und 40.000 Zufallsfällen geprüft. Der Reviewer hat den Abgleich danach freigegeben; sein letzter kleiner Punkt (Zeile, die über die Kennung zu einem anderen Turnier gehört) ist auch behoben. Gegenprobe mit den 144 öffentlichen Turnieren des Prototyps: keine falschen Dubletten, beim zweiten Import alle wiedererkannt.
 - **Ergänzungen zum Plan, Task 2:** `CsvReader` liefert zusätzlich `broken` (nicht lesbare Zeilen), Schlüssel von `rows` ist die Zeile in Excel. Hilfsklasse `RowBuilder`. Weitere Befunde: `missing_name`, `missing_organizer`, `bad_deadline`, `bad_area`, `bad_cancelled`, `bad_id`, `bad_list_date`, `too_long`.
-- **Für Task 3 beachten:** `broken` in die Befunde übernehmen. Zeilen mit `in_scope` false **vor** `CalendarMatcher::match` herausnehmen. Zwei Zeilen können dieselbe mögliche Dublette haben, zweimal „ist dasselbe Turnier“ für ein Turnier ablehnen. `duplicate_in_file` in der Vorschau mit Zeile und Grund nennen (bei gleicher Kennung mit verschiedenem Inhalt gilt die erste Zeile). Terminänderungen deutlich zeigen: Ein gleichnamiges Turnier an einem anderen Termin gilt als verschoben, wenn das alte in der Datei fehlt.
+- **Tests Task 3 (28.12.2026, MacBook, PHP 8.4, `bvbb_test_mac`):** alle 513 Tests grün, 0 fehlgeschlagen, 0 übersprungen, davon 27 neu (8 mit Datenbank). Kein Rauchtest: Die Oberfläche folgt mit Task 4.
+- **Review Task 3 (28.12.2026):** keine kritischen Befunde. Behoben, mit Tests: (1) Ein zusammengeführtes oder von Hand geändertes Turnier, das die Quelle umbenennt, wurde still doppelt angelegt. `CalendarMatcher` vergleicht jetzt auch mit den zuletzt gelesenen Werten der Quelle und fragt nach. (2) Eine Datei mit sehr vielen Zeilen ergab 500. `CsvReader` bricht jetzt beim Lesen ab (413). (3) Turniere aus Zeilen mit falschem Datum standen zusätzlich in `missing`. (4) Ein leeres oder ungültiges „Abgesagt“ nahm eine Absage zurück. Etwa 75.000 zufällige Importfolgen liefen ohne Verletzung der Datenbankregeln.
+- **Auslegungen, Task 3:** Abgesagt gilt, sobald eine Quelle es meldet (der DBV-Export kennt keine Absage). Je Quelle bleibt je Feld der letzte nicht leere Wert. Ist Anfang oder Ende von Hand geändert, bleiben beide. `counts` zählt jede Zeile einmal, zusammengeführte nur unter `merged`. Ohne Recht `calendar.priority` (Kaderpflege) fehlen die Prioritäten in der Liste. Die Liste liefert zusätzlich `postal_code`. Läuft schon ein Import, antwortet der Server nach fünf Sekunden mit 409 `busy`.
+- **Entscheidung (Projektinhaber, 28.12.2026):** Streicht eine Quelle eine Altersklasse, geht deren eigene Priorität verloren, auch wenn die Altersklasse später zurückkommt. Das bleibt so.
+- **Bekannt, vertretbar:** Bei mehreren gleichnamigen Turnieren am selben Termin fragt die Vorschau bei einer Zeile ohne Kennung jedes Mal nach, und `missing` kann das jeweils andere nennen.
+- **Für Task 4 beachten:** Eine zusammengeführte Zeile trägt als `result` `updated` oder `unchanged`. Nach einer Entscheidung ist `suspects` leer, die Oberfläche muss sich die Auswahl merken. Weitere Fehler: 409 `undecided` mit `lines`, 409 `busy`, 413 `too_large`, 422 `invalid` mit `fields` und `lines` bei falschen Entscheidungen. Befund `broken_row` (Zeile nicht lesbar): Solche Turniere können in `missing` stehen, darauf hinweisen. Eine geänderte Disziplin steht in `changes` als Feld `disciplines`. `unsupported_version` nennt die gelesene Nummer nicht, der Text im Plan sieht sie vor.
 - **Entscheidung (Projektinhaber, 27.12.2026):** Zwei Turniere mit gleichem Namen, aber verschiedenen Terminen sind eigene Turniere, auch ohne Kennung. Doppelt ist nur derselbe Name am selben Termin. Der Plan ist angepasst, die Projektfassung ist nachzuziehen.
 - **Rollen:** Die Verwaltung erlaubt `coach` und `lead_coach` gleichzeitig. Das schadet nicht (Vereinigung der Rechte); „genau eine Stufe“ ist nur eine Absprache.
 - **Dauer:** Datenbanktests auf dem NAS brauchen etwa 8 Sekunden je Test, ein ganzer Lauf rund 55 Minuten. Der Projektinhaber möchte dafür kein weiteres Docker-Image laden (`mariadb:10.11`, Profil `local`). Tests ohne Datenbank laufen in Sekunden und dürfen parallel dazu laufen.

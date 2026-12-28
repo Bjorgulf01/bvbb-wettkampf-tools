@@ -215,4 +215,30 @@ return [
         $res = $parse($list([['Stand' => 'heute']]));
         assertSame([null, ['2 bad_list_date']], [$res['list_date'], $codes($res)]);
     },
+    'Zeilengrenze greift beim Lesen, nicht erst danach' => function (): void {
+        $reason = static function (string $bytes): string {
+            try {
+                CsvReader::read($bytes, 2000);
+            } catch (CalendarFileException $e) {
+                return $e->reason;
+            }
+            return 'gelesen';
+        };
+        assertSame('gelesen', $reason("Name;Ort\n" . str_repeat("a;b\n", 2000)));
+        assertSame('too_many_rows', $reason("Name;Ort\n" . str_repeat("a;b\n", 2001)));
+        assertSame('too_many_rows', $reason("Name;Ort\n" . str_repeat("a;b;c\n", 2001)), 'auch nicht lesbare Zeilen zählen');
+        memory_reset_peak_usage();
+        $before = memory_get_usage();
+        assertSame('too_many_rows', $reason("Name;Ort\n" . str_repeat("a;b\n", 500000)));
+        assertSame('unknown_format', $reason(str_repeat('a;', 1000000)));
+        assertTrue(memory_get_peak_usage() - $before < 64 * 1024 * 1024, 'Speicher: ' . (memory_get_peak_usage() - $before));
+    },
+    'Zeilen mit falschem Datum und ungültiges „Abgesagt“ gehen in den Abgleich ein' => function (): void {
+        $csv = str_replace(['12.03.2027;14.03.2027', 'U19;;ja;'], ['12.03.2027;31.02.2027', 'U19;;;'],
+            (string) file_get_contents(__DIR__ . '/fixtures/calendar/turnierliste.csv'));
+        $read = CsvReader::read($csv);
+        $file = FormatDetector::detect($read['header'], $read['rows'])->parse($read['header'], $read['rows']);
+        assertSame([['organizer' => 'Badminton Europe', 'title' => 'Muster Youth Festival 2027']], $file['dropped']);
+        assertSame(null, array_column($file['rows'], 'cancelled', 'line')[8]);
+    },
 ];

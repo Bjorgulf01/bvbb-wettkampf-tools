@@ -6,15 +6,19 @@ namespace App\Calendar;
 /** Liest eine CSV-Datei mit Kopfzeile, Trennzeichen „;“ und Zeichensatz UTF-8. */
 final class CsvReader
 {
+    /** Mehr Spalten hat keine der bekannten Dateien. Die Grenze schützt den Speicher. */
+    private const MAX_COLUMNS = 200;
+
     /**
      * Zeilennummern zählen wie in Excel: Die Kopfzeile ist 1, ein Zeilenumbruch in Anführungszeichen zählt nicht mit.
      * Leere Zeilen fehlen im Ergebnis. broken: nicht gelesene Zeilen, mit mehr Werten als Spalten oder mit einem Wert,
      * der Zeilenumbruch und „;“ enthält (ein falsches Anführungszeichen hat dann weitere Zeilen verschluckt).
      *
+     * @param int $maxRows Bei mehr Zeilen bricht das Lesen ab, bevor der Speicher voll ist.
      * @return array{header: list<string>, rows: array<int, array<string, string>>, broken: list<int>}
      * @throws CalendarFileException
      */
-    public static function read(string $bytes): array
+    public static function read(string $bytes, int $maxRows = PHP_INT_MAX): array
     {
         if (str_starts_with($bytes, "\xEF\xBB\xBF")) {
             $bytes = substr($bytes, 3);
@@ -53,6 +57,9 @@ final class CsvReader
                 if ($start >= strlen($bytes) && self::hasOpenQuote(substr($bytes, $recordStart))) {
                     throw new CalendarFileException('not_csv');
                 }
+                if (count($values) > self::MAX_COLUMNS) {
+                    throw new CalendarFileException('unknown_format');
+                }
                 $values = array_map(static fn(?string $v): string => $v ?? '', $values);
                 if (trim(implode('', $values)) === '') {
                     continue;
@@ -63,6 +70,9 @@ final class CsvReader
                         throw new CalendarFileException('not_csv');
                     }
                     continue;
+                }
+                if (count($rows) + count($broken) >= $maxRows) {
+                    throw new CalendarFileException('too_many_rows');
                 }
                 $swallowed = array_filter($values, static fn(string $v): bool => str_contains($v, "\n") && str_contains($v, ';'));
                 if ($swallowed !== [] || trim(implode('', array_slice($values, count($header)))) !== '') {

@@ -69,6 +69,7 @@ final class DbvExport implements CalendarFormat
             'list_date' => null,
             'rows' => $result,
             'issues' => $builder->issues(),
+            'dropped' => $builder->dropped(),
             'unknown' => array_values(array_diff($header, self::REQUIRED, self::IGNORED, [''])),
         ];
     }
