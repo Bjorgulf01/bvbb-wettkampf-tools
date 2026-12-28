@@ -22,8 +22,9 @@ final class FormatDetector
         $formats = in_array('Format', $header, true) ? self::values($rows, 'Format') : [];
         $lists = array_filter($formats, static fn(string $f): bool => str_starts_with($f, TournamentList::PREFIX));
         if ($lists !== []) {
-            if (array_diff($lists, [TournamentList::NAME]) !== []) {
-                throw new CalendarFileException('unsupported_version');
+            $unknown = array_diff($lists, [TournamentList::NAME]);
+            if ($unknown !== []) {
+                throw new CalendarFileException('unsupported_version', detail: mb_substr((string) reset($unknown), 0, 60, 'UTF-8'));
             }
             if (count($formats) > 1) {
                 throw new CalendarFileException('unknown_format');

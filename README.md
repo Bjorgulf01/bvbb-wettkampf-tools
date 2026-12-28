@@ -73,6 +73,8 @@ docker compose -f tools/dev-env/docker-compose.dev.yml run --rm php php tools/pa
 
 **Von 1.4.0 auf 1.5.0:** keine neue Migration. Neu ist die Oberfläche der Kaderliste: Reiter für Ansichten, Klick-Filter für AK und Kaderstatus und eine Seitenleiste zum Lesen und Bearbeiten statt des Dialogs (neue Datei `webseiten/js/roster-panel.js`). `/api/health` meldet danach `"version":"1.5.0"`.
 
+**Von 1.5.0 auf 1.6.0:** zuerst `migrations/007_calendar.sql`, dann `migrations/008_seed_calendar.sql` importieren. 007 legt die Tabellen für den Turnierkalender an, 008 die Rolle „Verantwortlicher Trainer“ und die Rechte. Neu ist die Kachel „Turnierplanung“ (Abschnitt „Turniere importieren“). Danach in der Verwaltung den verantwortlichen Trainern die neue Rolle geben. `/api/health` meldet danach `"version":"1.6.0"`.
+
 Gibt es später SSH, ersetzt `php bvbb-app/bin/migrate.php` Schritt 1.
 
 ## Vereine aus nuLiga importieren
@@ -85,6 +87,19 @@ Im Reiter „Vereine“ der Kaderliste (Rolle `kaderpflege` oder `admin`) über 
 - **Was passiert:** Die DBV-Nummer (`08-` plus vierstellige Vereinsnummer) wird Mitgliedsnummer. Fehlt sie, wird sie aus der Vereinsnummer gebildet. Archiv-Vereine kommen als inaktiv dazu, Verbände nicht. Kurz- und Druckname werden Aliasnamen. Kürzel und Bundesland ändert der Import nie. Von Hand angelegte Vereine ohne Mitgliedsnummer werden über den Namen verknüpft.
 - **Ablauf:** Zuerst zeigt eine Vorschau, was neu, geändert, unverändert und übersprungen ist, mit Hinweisen (zum Beispiel „umbenannt: alt → neu“). Bei einer Umbenennung bleibt der alte Name als Alias erhalten, damit Spieler mit diesem Vereinstext beim Verein bleiben. Erst „Übernehmen“ speichert. Danach bei allen aktiven Vereinen das Bundesland pflegen (Kästchen „nur ohne Bundesland“) und die Datenprüfung der Kaderliste aufrufen.
 - Die echte Exportdatei gehört nie ins Repository. Zum Ausprobieren gibt es die erfundene Datei `tests/fixtures/nuliga/vereine-test.csv`.
+
+## Turniere importieren
+
+Kachel „Turnierplanung“, Unterpunkt „Turniere importieren“ (Rolle `lead_coach` oder `admin`). Alle mit Zugriff auf den Kalender sehen den „Turnierplan“, bis Teil B eine einfache Tabelle je Jahr.
+
+- **DBV-Turnierkalender:** https://turniere.badminton.de/ öffnen, Jahr und Filter wählen, „Download Liste“, die Datei unverändert hochladen. Der voreingestellte JWS-Kalender enthält keine Turniere des BVBB. Dafür den großen Turnierkalender wählen und ein zweites Mal exportieren.
+- **Badminton Europe und andere Webseiten:** Liste im Format `BVBB-Turnierliste-1` (`docs/turnierliste-format.md`) im Projekt-Chat von Claude erstellen lassen, höchstens einmal im Quartal, dann hochladen.
+- **Ein Feld für beide Dateien:** Die App erkennt das Format am Inhalt, nicht am Dateinamen. Höchstens 2 MB und 2000 Turniere.
+- **Vorschau:** Nichts wird ohne „Übernehmen“ gespeichert. Sieht ein Turnier wie ein vorhandenes aus, stehen beide nebeneinander, und die Schaltfläche bleibt gesperrt, bis entschieden ist, ob es dasselbe ist.
+- **Was der Import nie tut:** von Hand geänderte Felder überschreiben, Turniere löschen, Prioritäten eines Turniers oder Vormerkungen ändern.
+- **Altersklasse fehlt:** Solche Turniere stehen oben auf der Importseite und lassen sich dort bearbeiten.
+- **Von Hand:** „Turnier von Hand anlegen“ für alles, was in keiner Liste steht. Nur solche Turniere lassen sich wieder löschen.
+- Die echten Listen gehören nicht ins Repository. Zum Ausprobieren gibt es `tests/fixtures/calendar/dbv.csv` und `turnierliste.csv` (erfunden).
 
 ## Turniere planen
 
@@ -159,7 +174,7 @@ Eine neue Version wird lokal in einer Apache-Vorschau abgenommen, nicht mehr nac
 
 1. **Paket bauen** (Abschnitt „Paket bauen“): `docker compose -f tools/dev-env/docker-compose.dev.yml run --rm php php tools/package.php`
 2. **Paket bereitstellen:** `docker compose -f tools/dev-env/docker-compose.dev.yml run --rm php php tools/dev-env/abnahme-vorbereiten.php` (ohne Angabe das neueste Paket in `dist/`, sonst die Version dahinter, zum Beispiel `1.5.0`). Das Paket muss zum Repository passen, Datei für Datei (auch bei gleicher Versionsnummer), sonst kommt „Paket neu bauen“ mit den geänderten Dateien. Kopiert wird nach `tools/dev-env/abnahme/` (nicht im Repository). Das geht auch, während die Vorschau läuft.
-3. **Datenbank füllen:** `docker compose -f tools/dev-env/docker-compose.dev.yml run --rm php php tools/dev-env/seed-preview.php --migrationen=tools/dev-env/abnahme/bvbb-app/migrations`. Die Migrationen des Pakets laufen dabei als reines SQL wie beim Import in phpMyAdmin, jede muss sich selbst in `schema_migrations` eintragen. Die Beispielturniere sind dabei. **Löscht alle Tabellen der Test-Datenbank dieses Rechners**, ebenso jeder Testlauf: Danach diesen Schritt wiederholen.
+3. **Datenbank füllen:** `docker compose -f tools/dev-env/docker-compose.dev.yml run --rm php php tools/dev-env/seed-preview.php --migrationen=tools/dev-env/abnahme/bvbb-app/migrations`. Die Migrationen des Pakets laufen dabei als reines SQL wie beim Import in phpMyAdmin, jede muss sich selbst in `schema_migrations` eintragen. Die Beispielturniere sind dabei, ebenso drei erfundene Turniere im Kalender der Turnierplanung (Juli und August 2027). **Löscht alle Tabellen der Test-Datenbank dieses Rechners**, ebenso jeder Testlauf: Danach diesen Schritt wiederholen.
 4. **Starten:** `docker compose -f tools/dev-env/docker-compose.dev.yml up -d abnahme`
 5. **Technik prüfen:** `docker compose -f tools/dev-env/docker-compose.dev.yml run --rm php php tools/dev-env/check-abnahme.php`. Erwartet: nur „OK“-Zeilen und „Alles in Ordnung.“
 6. **Durchklicken:** http://localhost:8090 öffnen, über die Testanmeldung anmelden und `tests/ui-checklist.md` durchgehen (Firefox und Safari). Wer an diesem Rechner sitzt, kann das übernehmen; von anderen Geräten ist die Vorschau nicht erreichbar.

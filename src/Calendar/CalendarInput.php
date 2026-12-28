@@ -81,7 +81,7 @@ final class CalendarInput
     private static function isDate(mixed $value): bool
     {
         return is_string($value) && preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $value, $m) === 1
-            && checkdate((int) $m[2], (int) $m[3], (int) $m[1]);
+            && RowBuilder::isDay((int) $m[1], (int) $m[2], (int) $m[3]);
     }
 
     private static function isClassList(mixed $value): bool

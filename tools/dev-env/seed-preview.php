@@ -6,9 +6,10 @@ declare(strict_types=1);
  * spielt die Migrationen ein und legt erfundene Vereine an (Namen wie in testdata/Testkaderliste_fiktiv.xlsx,
  * Kürzel leer). Spieler kommen über den Import in der Oberfläche dazu. Für die Turnierabrechnung (Plan 2b, Task 6) gibt es
  * zusätzlich den Abnahmefall Friedrichsdorf mit neun erfundenen Athleten und dem Betreuer „Glimmer, Jost“ ohne Konto.
- * Ohne --ohne-spieler kommen danach die drei Beispielturniere aus testdata/beispielturniere.sql dazu (5 Turniere insgesamt).
+ * Ohne --ohne-spieler kommen danach die drei Beispielturniere aus testdata/beispielturniere.sql dazu (5 Turniere insgesamt)
+ * und drei von Hand angelegte Turniere im Kalender der Turnierplanung (Sommerpause 2027, damit sie echten Listen nicht in die Quere kommen).
  * Aufruf: docker compose -f tools/dev-env/docker-compose.dev.yml run --rm php php tools/dev-env/seed-preview.php [--ohne-spieler]
- * --ohne-spieler: ohne den Abnahmefall, ohne Beispielturniere und ohne Spieler (für den Rauchtest, der den Import mit 59 neuen Spielern prüft).
+ * --ohne-spieler: ohne den Abnahmefall, ohne Beispielturniere, mit leerem Kalender und ohne Spieler (für den Rauchtest, der den Import mit 59 neuen Spielern prüft).
  * --migrationen=<Ordner>: Schema aus den SQL-Dateien dieses Ordners als reines SQL (wie phpMyAdmin) statt über den Migrator,
  *   für die Apache-Vorschau: --migrationen=tools/dev-env/abnahme/bvbb-app/migrations
  * Nur für Datenbanken, deren Name mit bvbb_test beginnt.
@@ -150,12 +151,28 @@ foreach ([
 require_once __DIR__ . '/sql-file.php';
 runSqlFile($pdo, __DIR__ . '/../../testdata/beispielturniere.sql');
 
+// Turnierplanung: erfundene Turniere, gespeichert wie über „Turnier von Hand anlegen“.
+$calendar = new App\Repo\CalendarRepo($pdo);
+$planned = [
+    ['Beispiel: Sommercup U13/U15', 'Musterstadt', '2027-07-17', '2027-07-18', '2027-06-25', ['U13', 'U15'], false],
+    ['Beispiel: Sommer-Open O19', null, '2027-07-24', '2027-07-25', null, ['O19'], false],
+    ['Beispiel: Ferienturnier U17/U19', 'Beispielhafen', '2027-08-14', '2027-08-15', '2027-07-23', ['U17', 'U19'], true],
+];
+foreach ($planned as [$title, $place, $start, $end, $deadline, $classes, $cancelled]) {
+    $data = ['title' => $title, 'place' => $place, 'country' => 'Deutschland', 'start_date' => $start, 'end_date' => $end,
+        'entry_deadline' => $deadline, 'organizer' => 'BVBB', 'cancelled' => $cancelled, 'classes' => array_fill_keys($classes, null)];
+    $calendar->saveSource(null, $calendar->create($data, null, $userIds['trainer']), 'manual', null,
+        App\Calendar\CalendarMatcher::sourceKey($start, 'BVBB', $title),
+        App\Calendar\EventMerge::sourceValues($data + array_fill_keys(App\Calendar\EventMerge::FIELDS, null)), null);
+}
+
 $in = (new App\Repo\TournamentRepo($pdo))->settlementInputs($fid);
 $s = App\Domain\Settlement::compute($in['participants'], $in['expenses'], $in['incomes'], $in['coaches']);
 $eur = static fn(int $c): string => number_format($c / 100, 2, ',', '.') . ' €';
 $countOf = static fn(string $sql): int => (int) $pdo->query($sql)->fetchColumn();
 echo 'Vorschau bereit: ', count($clubs), ' erfundene Vereine, ', $countOf('SELECT COUNT(*) FROM coaches'), ' Betreuer, ',
     $countOf('SELECT COUNT(*) FROM tournaments'), ' Turniere, ', $countOf('SELECT COUNT(*) FROM players'), " erfundene Spieler.\n";
+echo 'Turnierplanung: ', count($planned), " erfundene Turniere im Jahr 2027\n";
 echo 'Abnahmefall Friedrichsdorf: Zuschuss ', $eur($s['subsidy_cents']), ' (Berlin ', $eur($s['split']['subsidy']['ber']),
     ', Brandenburg ', $eur($s['split']['subsidy']['bra']), ")\n";
 

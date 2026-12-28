@@ -47,11 +47,17 @@ final class RowBuilder
         return (string) preg_replace(PlayerInput::EDGE_SPACE, '', $value);
     }
 
+    /** Kalendertag in einem Jahr, das für Turniere möglich ist. Fängt Tippfehler wie das Jahr 0027 ab. */
+    public static function isDay(int $year, int $month, int $day): bool
+    {
+        return $year >= 2000 && $year <= 2100 && checkdate($month, $day, $year);
+    }
+
     /** TT.MM.JJJJ zu JJJJ-MM-TT, null bei einem ungültigen Datum. */
     public static function date(string $value): ?string
     {
         if (preg_match('/^(\d{2})\.(\d{2})\.(\d{4})$/D', self::clean($value), $m) !== 1
-            || !checkdate((int) $m[2], (int) $m[1], (int) $m[3])) {
+            || !self::isDay((int) $m[3], (int) $m[2], (int) $m[1])) {
             return null;
         }
         return $m[3] . '-' . $m[2] . '-' . $m[1];
