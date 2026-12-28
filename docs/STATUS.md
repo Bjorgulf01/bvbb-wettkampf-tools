@@ -5,7 +5,7 @@ Diese Datei ist das gemeinsame Gedächtnis für beide Entwicklungsrechner. Claud
 | Feld | Wert |
 |---|---|
 | Zuletzt bearbeitet | 28.12.2026, MacBook (Claude Code), Zweig tests-schneller |
-| Aktueller Zweig | tests-schneller (Test-Datenbank nur einmal je Lauf aufbauen, Pull-Request #PRNR, wartet auf Freigabe) |
+| Aktueller Zweig | tests-schneller (Test-Datenbank nur einmal je Lauf aufbauen, Pull-Request #56, wartet auf Freigabe) |
 | Letzte fertige Aufgabe | Turnierplanung Task 6 (28.12.2026, Pull-Request #55); davor Turnierplanung Task 4, Version 1.6.0 (28.12.2026, Pull-Request #53, Abschnitt „Turnierplanung“); davor Version 1.5.0 lokal abgenommen (16.12.2026, Projektinhaber, Apache-Vorschau, alles in Ordnung); davor lokale Abnahme mit Apache (Pull-Requests #46, #47) und Kaderliste: Oberfläche (Pull-Requests #43, #44) |
 | In Arbeit | keine Programmieraufgabe. **Nächster Schritt:** Turnierplanung Task 7 (Schnittstelle für Plan, Prioritäten und Vormerkungen), neue Datenbanktests mit `migratedPdo()`. Beim Projektinhaber offen, hält Task 7 nicht auf: BEC-Liste und zweiter DBV-Export mit den BVBB-Turnieren importieren, daraus das Kürzel des BVBB (Abschnitt „Turnierplanung“, „Abnahme Teil A“). Stufe 2c der Turnierabrechnung ist zurückgestellt |
 
