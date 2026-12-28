@@ -23,6 +23,8 @@ async function findEvent(id) {
 
 export async function renderSchoolLetters(box, sess, eventId) {
   const pageTitle = document.title;
+  const { hash } = location;
+  const here = () => box.isConnected && location.hash === hash; // sonst inzwischen auf einer anderen Seite
   const back = el('div', { class: 'toolbar noprint' },
     el('button', { type: 'button', onclick: () => { location.hash = '#/planung/turniere'; } }, 'Zurück zum Turnierplan'));
   let event;
@@ -34,10 +36,10 @@ export async function renderSchoolLetters(box, sess, eventId) {
       athletes = [...lists.own, ...lists.up, ...lists.exceptions].filter((a) => a.nominated);
     }
   } catch (e) {
-    if (box.isConnected) showError(box, e);
+    if (here()) showError(box, e);
     return;
   }
-  if (!box.isConnected) return; // inzwischen auf einer anderen Seite
+  if (!here()) return;
   const problem = !event ? 'Turnier nicht gefunden.' : event.cancelled ? 'Das Turnier ist abgesagt.' : athletes.length ? null : 'Für dieses Turnier ist noch niemand vorgemerkt.';
   if (problem) {
     clear(box).append(back, el('p', { class: 'msg err' }, problem));
@@ -87,9 +89,9 @@ export async function renderSchoolLetters(box, sess, eventId) {
     make.disabled = true;
     try {
       const data = await api('POST', `/api/calendar/events/${eventId}/school-letters`, { player_ids: ids, from: days[0], to: days[1] });
-      if (mine === run && box.isConnected) show(data, ...days);
+      if (mine === run && here()) show(data, ...days);
     } catch (e) {
-      if (mine !== run || !box.isConnected || (e instanceof ApiError && e.status === 401)) return;
+      if (mine !== run || !here() || (e instanceof ApiError && e.status === 401)) return;
       const fields = e.body?.fields || [];
       fail(fields.includes('player_ids') ? 'Die Vormerkungen haben sich geändert. Bitte neu laden.'
         : fields.length ? BAD_DAYS : e.body?.error === 'cancelled' ? 'Das Turnier ist abgesagt.' : errorText(e));
@@ -100,10 +102,12 @@ export async function renderSchoolLetters(box, sess, eventId) {
 
   function show(data, first, last) {
     const missing = data.athletes.filter((a) => !a.school).map((a) => `${a.first_name} ${a.last_name}`);
+    const status = el('span', { role: 'status' });
     clear(output).append(
-      el('div', { class: 'toolbar noprint' }, el('button', { type: 'button', class: 'p', onclick: () => window.print() }, 'Drucken / Als PDF speichern')),
+      el('div', { class: 'toolbar noprint' }, el('button', { type: 'button', class: 'p', onclick: () => window.print() }, 'Drucken / Als PDF speichern'), status),
       missing.length ? el('p', { class: 'warn letter-missing noprint' }, `Ohne Schule in der Kaderliste: ${missing.join(', ')}. Bitte auf dem Blatt ergänzen.`) : '',
       ...data.athletes.map((a) => sheet(data.event, a, first, last)));
+    status.textContent = `${data.athletes.length} Schreiben erstellt.`; // erst im Dokument füllen, dann wird es vorgelesen
     // Vorgeschlagener Dateiname beim Speichern als PDF, ohne Namen von Athleten
     document.title = `Schulbefreiung_${data.event.start_date}_${san(data.event.title)}`;
   }

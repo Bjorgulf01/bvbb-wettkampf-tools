@@ -1953,8 +1953,27 @@ def planning_list_readers(browser, bname):
 
 def planning_letters(browser, bname):
     """Schulbefreiungen (Task 2): je Vorgemerktem ein Schreiben, nur mit calendar.school_letters."""
-    year = CAL_YEAR[bname]
     s = Session(browser, bname, "Ada Verwaltung")
+    made = {"events": [], "players": []}
+    try:
+        letters_checks(browser, s, bname, made)
+    finally:  # auch nach einem Abbruch: die anderen Browser sollen denselben Stand vorfinden
+        pg = s.page
+        pg.unroute_all()
+        for event in made["events"]:
+            call(pg, "PUT", f"/api/calendar/events/{event}", {"cancelled": False})
+            lists = call(pg, "GET", f"/api/calendar/events/{event}/athletes")
+            for a in [a for key in ("own", "up", "exceptions") for a in lists[key] if a["nominated"]]:
+                call(pg, "DELETE", f"/api/calendar/events/{event}/nominations/{a['player_id']}")
+            call(pg, "DELETE", f"/api/calendar/events/{event}")
+        for p in made["players"]:
+            call(pg, "PUT", f"/api/players/{p['id']}", {"school": p["school"], "school_contact": p["school_contact"]})
+        s.close("schulbefreiungen")
+
+
+def letters_checks(browser, s, bname, made):
+    """Prüfungen TS1 bis TS8. Angelegte Turniere und der alte Stand der Athleten stehen für das Aufräumen in made."""
+    year = CAL_YEAR[bname]
     pg = s.page
     days = pg.evaluate("""async () => {
         const m = await import('/js/school-letter.js');
@@ -1971,15 +1990,19 @@ def planning_letters(browser, bname):
     iso = lambda offset: (sat + datetime.timedelta(days=offset)).isoformat()
     de = lambda offset: (sat + datetime.timedelta(days=offset)).strftime("%d.%m.%Y")
     title = "Schul-Cup: Nord/Süd"
-    new = lambda name, start, end, **more: call(pg, "POST", "/api/calendar/events", {"title": name, "start_date": iso(start), "end_date": iso(end), "classes": ["U15"], **more})["id"]
+
+    def new(name, start, end, **more):
+        made["events"].append(call(pg, "POST", "/api/calendar/events", {"title": name, "start_date": iso(start), "end_date": iso(end), "classes": ["U15"], **more})["id"])
+        return made["events"][-1]
+
     weekend = new(title, 0, 1, place="Übungshausen")
     long = new("Schul-Cup lang", -2, 1)
     gone = new("Schul-Cup abgesagt", 0, 1)
-    nobody = new("Schul-Cup leer", 0, 1)
+    new("Schul-Cup leer", 0, 1)
     kids = sorted(call(pg, "GET", f"/api/calendar/athletes?year={year}")["athletes"][:3], key=lambda a: a["player_id"])
     ids = [k["player_id"] for k in kids]
     names = [f"{k['first_name']} {k['last_name']}" for k in kids]
-    before = [call(pg, "GET", f"/api/players/{i}")["player"] for i in ids]
+    made["players"] = [call(pg, "GET", f"/api/players/{i}")["player"] for i in ids]
     schools = ["<b>8b</b> & Müßig-Schule", "Ähren-Oberschule, 7c", None]
     for i, school in zip(ids, schools):
         call(pg, "PUT", f"/api/players/{i}", {"school": school, "school_contact": "schulkontakt@example.org"})
@@ -2029,6 +2052,7 @@ def planning_letters(browser, bname):
         b.check()
     make.click()
     expect(letters).to_have_count(3)
+    check(f"{bname} TS3: Erfolg wird gemeldet", pg.locator('.letters [role="status"]').inner_text() == "3 Schreiben erstellt.")
     texts = letters.all_inner_texts()
     check(f"{bname} TS3: je Blatt genau ein Athlet", sorted(sum(n in t for t in texts) for n in names) == [1, 1, 1]
           and all(sum(n in t for n in names) == 1 for t in texts), texts)
@@ -2068,6 +2092,18 @@ def planning_letters(browser, bname):
     pg.wait_for_timeout(1500)
     check(f"{bname} TS4: späte Antwort zeigt nichts Veraltetes", letters.count() == 0 and make.is_enabled())
     pg.unroute("**/school-letters")
+    # Eine Antwort, die erst nach dem Wechsel auf eine andere Seite ankommt, ändert deren Titel nicht.
+    pg.route("**/school-letters", lambda route: (pg.wait_for_timeout(500), route.continue_()))
+    pg.route("**/api/tournaments", lambda route: (pg.wait_for_timeout(1500), route.continue_()))
+    make.click()
+    pg.evaluate("location.hash = '#/turniere'")
+    pg.wait_for_timeout(3000)
+    check(f"{bname} TS5: späte Antwort ändert den Titel einer anderen Seite nicht", pg.title() == "Turniere · BVBB", pg.title())
+    pg.unroute_all()
+    pg.goto(BASE + f"/#/planung/schulbefreiung/{weekend}")
+    expect(boxes).to_have_count(3)
+    first_day.fill(iso(-1))
+    last_day.fill(iso(-1))
     # Inzwischen nicht mehr vorgemerkt
     call(pg, "DELETE", f"/api/calendar/events/{weekend}/nominations/{ids[1]}")
     for b in boxes.all():
@@ -2087,6 +2123,10 @@ def planning_letters(browser, bname):
     expect(letters).to_have_count(3)
     check(f"{bname} TS3: ohne Ort", "steht noch nicht fest" in letters.first.inner_text()
           and f"von Donnerstag, {de(-2)}, bis einschließlich Freitag, {de(-1)}, vom Unterricht" in letters.first.inner_text())
+    pg.goto(BASE + "/#/planung/schulbefreiung")
+    pg.wait_for_url("**/#/planung/turniere")
+    expect(pg.locator(".cal-list")).to_be_visible()
+    check(f"{bname} TS7: Adresse ohne Nummer führt zu „Turniere“", letters.count() == 0)
     pg.goto(BASE + "/#/planung/schulbefreiung/999999")
     expect(pg.locator("#app .msg.err")).to_contain_text("nicht gefunden")
 
@@ -2105,17 +2145,6 @@ def planning_letters(browser, bname):
         check(f"{bname} TS7: {person} ohne Schulbefreiungen", op.get_by_role("button", name="Schulbefreiungen", exact=True).count() == 0
               and op.locator(".letter-form").count() == 0)
         other.close("schulbefreiung-" + person.split()[0].lower())
-
-    # Aufräumen, damit die Prüfungen der anderen Browser denselben Stand vorfinden
-    call(pg, "PUT", f"/api/calendar/events/{gone}", {"cancelled": False})
-    for event in (weekend, long, gone, nobody):
-        for i in ids:
-            if event != nobody and (event, i) != (weekend, ids[1]):
-                call(pg, "DELETE", f"/api/calendar/events/{event}/nominations/{i}")
-        call(pg, "DELETE", f"/api/calendar/events/{event}")
-    for i, p in zip(ids, before):
-        call(pg, "PUT", f"/api/players/{i}", {"school": p["school"], "school_contact": p["school_contact"]})
-    s.close("schulbefreiungen")
 
 
 def planning_readers(browser, bname):

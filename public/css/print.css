@@ -64,7 +64,7 @@
   html, body { background: #fff !important; color: #111; }
   #bar, #flash, .noprint, .print-bar { display: none !important; }
   .print-paper { max-width: none; margin: 0; padding: 0; border: none; box-shadow: none; font-size: 11pt; }
-  .print-body tr, .print-body .balance, .print-body .sign { break-inside: avoid; page-break-inside: avoid; }
+  .print-body tr, .print-body .balance, .print-body .sign, .letter .sign { break-inside: avoid; page-break-inside: avoid; }
   .print-paper thead, .print-body thead { display: table-header-group; }
   .sc { overflow: visible; max-height: none; }
   .letter + .letter { break-before: page; page-break-before: always; }

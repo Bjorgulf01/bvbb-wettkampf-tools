@@ -112,7 +112,7 @@ function route() {
   } else if (/^#\/turniere\/[1-9]\d{0,9}$/.test(h) && canTournaments()) {
     setTitle('Turnier');
     renderTournament(root, session(), Number(h.slice('#/turniere/'.length)));
-  } else if (/^#\/planung(\/(import|turniere|athleten|druck(\/[1-9]\d{0,9})?|schulbefreiung\/[1-9]\d{0,9}))?$/.test(h) && can('calendar')) {
+  } else if (/^#\/planung(\/(import|turniere|athleten|druck(\/[1-9]\d{0,9})?|schulbefreiung(\/[1-9]\d{0,9})?))?$/.test(h) && can('calendar')) {
     setTitle('Turnierplanung');
     renderPlanning(root, session(), h.split('/')[2] || null, Number(h.split('/')[3]) || null);
   } else if (h === '#/verwaltung' && canAdmin()) {
