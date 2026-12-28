@@ -9,7 +9,6 @@ use App\Config;
 use App\Http\Request;
 use App\Http\Response;
 use App\Http\Router;
-use App\Migrator;
 use App\Rbac\Permissions;
 use App\Repo\UserRepo;
 use App\UnsafeConfig;
@@ -38,9 +37,7 @@ $app = static function (PDO $pdo, array $config, array &$store, array &$now): Ro
 };
 
 $migrated = static function (): PDO {
-    $pdo = testPdo();
-    (new Migrator($pdo, __DIR__ . '/../migrations'))->migrate();
-    return $pdo;
+    return migratedPdo();
 };
 
 $json = static fn(string $method, string $path, array $body = [], array $headers = []): Request =>

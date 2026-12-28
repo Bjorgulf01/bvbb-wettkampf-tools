@@ -101,8 +101,7 @@ return [
         assertSame('001_core.sql', $applied[0]);
     },
     'subject unterscheidet Groß- und Kleinschreibung' => function (): void {
-        $pdo = testPdo();
-        (new Migrator($pdo, MIGRATIONS_DIR))->migrate();
+        $pdo = migratedPdo();
         $ins = $pdo->prepare('INSERT INTO users (subject, name) VALUES (?, ?)');
         $ins->execute(['aB12', 'Erika Beispiel']);
         $ins->execute(['ab12', 'Max Muster']);
@@ -113,8 +112,7 @@ return [
         assertSame([], $sel->fetchAll(PDO::FETCH_COLUMN), 'Leerzeichen am Ende zählen');
     },
     'Bundesland nur BER, BRA oder leer, exakt geschrieben' => function (): void {
-        $pdo = testPdo();
-        (new Migrator($pdo, MIGRATIONS_DIR))->migrate();
+        $pdo = migratedPdo();
         $ins = $pdo->prepare('INSERT INTO clubs (name, state) VALUES (?, ?)');
         $ins->execute(['Verein A', 'BER']);
         $ins->execute(['Verein B', 'BRA']);
@@ -124,13 +122,12 @@ return [
         }
     },
     'zu lange Werte werden abgelehnt statt abgeschnitten' => function (): void {
-        $pdo = testPdo();
-        (new Migrator($pdo, MIGRATIONS_DIR))->migrate();
+        $pdo = migratedPdo();
         $ins = $pdo->prepare('INSERT INTO players (last_name, first_name) VALUES (?, ?)');
         assertThrows(fn() => $ins->execute([str_repeat('ä', 101), 'X']), PDOException::class);
     },
     'Verbindung rechnet in UTC (Zeitstempel im Protokoll)' => function (): void {
-        $pdo = testPdo();
+        $pdo = testConnection();
         assertSame('+00:00', $pdo->query('SELECT @@session.time_zone')->fetchColumn());
         $db = strtotime($pdo->query('SELECT NOW()')->fetchColumn() . ' UTC');
         assertTrue(abs($db - time()) < 300, 'NOW() entspricht der UTC-Zeit');
@@ -191,8 +188,7 @@ return [
         }
     },
     'Rollen und Rechte nach Plan' => function (): void {
-        $pdo = testPdo();
-        (new Migrator($pdo, MIGRATIONS_DIR))->migrate();
+        $pdo = migratedPdo();
         $keys = $pdo->query('SELECT role_key FROM roles ORDER BY role_key')->fetchAll(PDO::FETCH_COLUMN);
         assertSame(['admin', 'basic', 'coach', 'health_staff', 'lead_coach', 'reviewer', 'roster_editor'], $keys);
 
@@ -216,8 +212,7 @@ return [
         assertSame(expectedGrants(), $grants);
     },
     'Umlaute und ß überstehen Speichern und Laden' => function (): void {
-        $pdo = testPdo();
-        (new Migrator($pdo, MIGRATIONS_DIR))->migrate();
+        $pdo = migratedPdo();
         $names = ['Müßig', 'Köppen', 'Weißkopf', 'Möllendorf'];
         $ins = $pdo->prepare('INSERT INTO players (last_name, first_name, club_name) VALUES (?, ?, ?)');
         foreach ($names as $n) {
@@ -233,8 +228,7 @@ return [
         assertSame(1, (int) $sel->fetchColumn(), 'Suche mit Umlaut über vorbereitete Abfrage');
     },
     'Tabellen nutzen InnoDB und utf8mb4_unicode_ci' => function (): void {
-        $pdo = testPdo();
-        (new Migrator($pdo, MIGRATIONS_DIR))->migrate();
+        $pdo = migratedPdo();
         $rows = $pdo->query(
             'SELECT TABLE_NAME, ENGINE, TABLE_COLLATION FROM information_schema.TABLES
              WHERE TABLE_SCHEMA = DATABASE() ORDER BY TABLE_NAME'
@@ -254,8 +248,7 @@ return [
         }
     },
     'fee_settings hat genau eine Zeile mit den Vorgaben' => function (): void {
-        $pdo = testPdo();
-        (new Migrator($pdo, MIGRATIONS_DIR))->migrate();
+        $pdo = migratedPdo();
         $rows = $pdo->query('SELECT id, sibling_pct, cancel_pct, guest_pct FROM fee_settings')->fetchAll(PDO::FETCH_ASSOC);
         assertSame([['id' => 1, 'sibling_pct' => 75, 'cancel_pct' => 50, 'guest_pct' => null]], array_map(
             fn($r) => ['id' => (int) $r['id'], 'sibling_pct' => (int) $r['sibling_pct'],
@@ -266,8 +259,7 @@ return [
         assertThrows(fn() => $pdo->exec('UPDATE fee_settings SET sibling_pct = 1001 WHERE id = 1'), PDOException::class);
     },
     'setting_lists mit Kostenpunkten und Konten in fester Reihenfolge' => function (): void {
-        $pdo = testPdo();
-        (new Migrator($pdo, MIGRATIONS_DIR))->migrate();
+        $pdo = migratedPdo();
         $list = function (string $kind) use ($pdo): array {
             $st = $pdo->prepare('SELECT position, label FROM setting_lists WHERE kind = ? AND active = 1 ORDER BY position');
             $st->execute([$kind]);
@@ -285,8 +277,7 @@ return [
         ], $list('account'));
     },
     'Turnier mit Ende vor dem Anfang wird abgelehnt' => function (): void {
-        $pdo = testPdo();
-        (new Migrator($pdo, MIGRATIONS_DIR))->migrate();
+        $pdo = migratedPdo();
         $ins = $pdo->prepare('INSERT INTO tournaments (title, place, start_date, end_date, base_fee_cents, sibling_pct, cancel_pct)
             VALUES (?, ?, ?, ?, 15000, 75, 50)');
         $ins->execute(['A-RLT', 'Friedrichsdorf', '2026-12-30', '2027-01-02']);
@@ -296,8 +287,7 @@ return [
         assertSame(['kind' => 'tournament', 'status' => 'planning'], $row);
     },
     'Löschen eines Turniers löscht Athleten, Betreuer, Ausgaben und Einnahmen' => function (): void {
-        $pdo = testPdo();
-        (new Migrator($pdo, MIGRATIONS_DIR))->migrate();
+        $pdo = migratedPdo();
         $pdo->exec("INSERT INTO players (last_name, first_name) VALUES ('Muster', 'Mia')");
         $playerId = (int) $pdo->lastInsertId();
         $pdo->exec("INSERT INTO coaches (last_name, first_name) VALUES ('Muster', 'Jana')");
@@ -319,8 +309,7 @@ return [
         assertSame(1, (int) $pdo->query('SELECT COUNT(*) FROM coaches')->fetchColumn(), 'Betreuer bleibt');
     },
     'players.nuliga_id ist eindeutig, leer mehrfach erlaubt' => function (): void {
-        $pdo = testPdo();
-        (new Migrator($pdo, MIGRATIONS_DIR))->migrate();
+        $pdo = migratedPdo();
         $ins = $pdo->prepare('INSERT INTO players (last_name, first_name, nuliga_id) VALUES (?, ?, ?)');
         $ins->execute(['Muster', 'Mia', '08-000123']);
         $ins->execute(['Muster', 'Max', null]);
@@ -331,8 +320,7 @@ return [
         assertSame('nuliga_id', $cols[array_search('list_no', $cols, true) + 1], 'nuliga_id steht nach list_no');
     },
     'lead_coach hat jedes Recht von coach, mindestens in derselben Stufe' => function (): void {
-        $pdo = testPdo();
-        (new Migrator($pdo, MIGRATIONS_DIR))->migrate();
+        $pdo = migratedPdo();
         $of = static function (string $role) use ($pdo): array {
             $st = $pdo->prepare('SELECT p.perm_group, p.mode FROM role_permissions p JOIN roles r ON r.id = p.role_id WHERE r.role_key = ?');
             $st->execute([$role]);
@@ -346,8 +334,7 @@ return [
         }
     },
     'Kalender: Priorität 1 bis 5 oder offen, am Turnier und je AK' => function () use ($calendarEvent): void {
-        $pdo = testPdo();
-        (new Migrator($pdo, MIGRATIONS_DIR))->migrate();
+        $pdo = migratedPdo();
         $id = $calendarEvent($pdo);
         $pdo->exec("INSERT INTO calendar_event_classes (event_id, ak) VALUES ($id, 'U13')");
         foreach (['calendar_events' => 'id', 'calendar_event_classes' => 'event_id'] as $table => $key) {
@@ -360,8 +347,7 @@ return [
         }
     },
     'Kalender: Ende vor dem Anfang und unbekannte AK werden abgelehnt' => function () use ($calendarEvent): void {
-        $pdo = testPdo();
-        (new Migrator($pdo, MIGRATIONS_DIR))->migrate();
+        $pdo = migratedPdo();
         $id = $calendarEvent($pdo);
         assertThrows(fn() => $pdo->exec("UPDATE calendar_events SET end_date = '2027-01-08' WHERE id = $id"), PDOException::class);
         foreach (['U22', 'U9', ''] as $bad) {
@@ -370,8 +356,7 @@ return [
         $pdo->exec("INSERT INTO calendar_event_classes (event_id, ak) VALUES ($id, 'O19')");
     },
     'Löschen eines Kalenderturniers löscht AK, Quellen und Vormerkungen' => function () use ($calendarEvent): void {
-        $pdo = testPdo();
-        (new Migrator($pdo, MIGRATIONS_DIR))->migrate();
+        $pdo = migratedPdo();
         $id = $calendarEvent($pdo);
         $pdo->exec("INSERT INTO users (subject, name) VALUES ('test:x', 'Xaver Muster')");
         $user = (int) $pdo->lastInsertId();
@@ -392,8 +377,7 @@ return [
         assertSame(1, (int) $pdo->query('SELECT COUNT(*) FROM calendar_imports')->fetchColumn(), 'Import bleibt');
     },
     'Löschen des Turniers der Abrechnung löst nur die Verknüpfung im Kalender' => function () use ($calendarEvent): void {
-        $pdo = testPdo();
-        (new Migrator($pdo, MIGRATIONS_DIR))->migrate();
+        $pdo = migratedPdo();
         $a = $calendarEvent($pdo);
         $b = $calendarEvent($pdo);
         $pdo->exec("INSERT INTO tournaments (title, place, start_date, end_date, base_fee_cents, sibling_pct, cancel_pct)
@@ -406,8 +390,7 @@ return [
         assertSame(['title' => 'Muster-Cup', 'tournament_id' => null], $row);
     },
     'Kalender: Kennung je Quelle eindeutig, ohne Kennung mehrfach erlaubt' => function () use ($calendarEvent): void {
-        $pdo = testPdo();
-        (new Migrator($pdo, MIGRATIONS_DIR))->migrate();
+        $pdo = migratedPdo();
         $a = $calendarEvent($pdo);
         $b = $calendarEvent($pdo);
         $ins = $pdo->prepare("INSERT INTO calendar_event_sources (event_id, source, external_id, source_key, values_json) VALUES (?, ?, ?, '2027|x|muster-cup', '{}')");

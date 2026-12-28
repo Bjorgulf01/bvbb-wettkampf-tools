@@ -10,7 +10,6 @@ use App\Config;
 use App\Http\Request;
 use App\Http\Response;
 use App\Http\Router;
-use App\Migrator;
 use App\Rbac\Permissions;
 use App\Repo\UserRepo;
 
@@ -28,8 +27,7 @@ const TOURNAMENTS_NOW = 1794787200;
  *           C „Passiv, Paula“ (passiv, ohne Konto)
  */
 $setup = static function (bool $withCoaches = true): object {
-    $pdo = testPdo();
-    (new Migrator($pdo, __DIR__ . '/../migrations'))->migrate();
+    $pdo = migratedPdo();
     $pdo->exec("INSERT INTO clubs (id, member_no, name, short, state) VALUES
         (1, '08-0001', 'SV Berliner Brauereien', 'SVBB', 'BER'),
         (2, '08-0002', 'BC Potsdam', 'BCP', 'BRA'),

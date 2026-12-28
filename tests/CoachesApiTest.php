@@ -10,7 +10,6 @@ use App\Config;
 use App\Http\Request;
 use App\Http\Response;
 use App\Http\Router;
-use App\Migrator;
 use App\Rbac\Permissions;
 use App\Repo\CoachRepo;
 use App\Repo\UserRepo;
@@ -19,8 +18,7 @@ require_once __DIR__ . '/support/db.php';
 
 /** Migrierte Datenbank mit zwei erfundenen Spielern; as(person) liefert [Router, CSRF-Token]. */
 $setup = static function (): object {
-    $pdo = testPdo();
-    (new Migrator($pdo, __DIR__ . '/../migrations'))->migrate();
+    $pdo = migratedPdo();
     $pdo->exec("INSERT INTO players (id, last_name, first_name) VALUES (1, 'Doppelrolle', 'Theo'), (2, 'Köppen', 'Arvid')");
     return new class ($pdo) {
         public function __construct(public PDO $pdo)

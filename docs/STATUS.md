@@ -4,10 +4,10 @@ Diese Datei ist das gemeinsame Gedächtnis für beide Entwicklungsrechner. Claud
 
 | Feld | Wert |
 |---|---|
-| Zuletzt bearbeitet | 28.12.2026, MacBook (Claude Code), Zweig turnierplanung-6-altersklassen |
-| Aktueller Zweig | turnierplanung-6-altersklassen (Turnierplanung Task 6: passende Altersklassen) |
-| Letzte fertige Aufgabe | Turnierplanung Task 4, Version 1.6.0 (28.12.2026, Pull-Request #53, Abschnitt „Turnierplanung“); davor Version 1.5.0 lokal abgenommen (16.12.2026, Projektinhaber, Apache-Vorschau, alles in Ordnung); davor lokale Abnahme mit Apache (Pull-Requests #46, #47) und Kaderliste: Oberfläche (Pull-Requests #43, #44) |
-| In Arbeit | Turnierplanung Task 6, fertig, Pull-Request #55, wartet auf Freigabe. **Nächster Schritt danach:** Turnierplanung Task 7 (Schnittstelle für Plan, Prioritäten und Vormerkungen). Beim Projektinhaber offen, hält Task 7 nicht auf: BEC-Liste und zweiter DBV-Export mit den BVBB-Turnieren importieren, daraus das Kürzel des BVBB (Abschnitt „Turnierplanung“, „Abnahme Teil A“). Stufe 2c der Turnierabrechnung ist zurückgestellt |
+| Zuletzt bearbeitet | 28.12.2026, MacBook (Claude Code), Zweig tests-schneller |
+| Aktueller Zweig | tests-schneller (Test-Datenbank nur einmal je Lauf aufbauen, Pull-Request #56, wartet auf Freigabe) |
+| Letzte fertige Aufgabe | Turnierplanung Task 6 (28.12.2026, Pull-Request #55); davor Turnierplanung Task 4, Version 1.6.0 (28.12.2026, Pull-Request #53, Abschnitt „Turnierplanung“); davor Version 1.5.0 lokal abgenommen (16.12.2026, Projektinhaber, Apache-Vorschau, alles in Ordnung); davor lokale Abnahme mit Apache (Pull-Requests #46, #47) und Kaderliste: Oberfläche (Pull-Requests #43, #44) |
+| In Arbeit | keine Programmieraufgabe. **Nächster Schritt:** Turnierplanung Task 7 (Schnittstelle für Plan, Prioritäten und Vormerkungen), neue Datenbanktests mit `migratedPdo()`. Beim Projektinhaber offen, hält Task 7 nicht auf: BEC-Liste und zweiter DBV-Export mit den BVBB-Turnieren importieren, daraus das Kürzel des BVBB (Abschnitt „Turnierplanung“, „Abnahme Teil A“). Stufe 2c der Turnierabrechnung ist zurückgestellt |
 
 ## Aufgabenstand (Etappe 1)
 
@@ -342,7 +342,7 @@ Plan: `docs/superpowers/plans/2026-12-27-turnierplanung.md` (freigegeben am 27.1
 | 2 Dateien lesen und abgleichen | fertig, Pull-Request #51 am 28.12.2026 zusammengeführt | `src/Calendar/`, ohne Datenbank. Ausnahme im pre-commit nur für `tests/fixtures/calendar/dbv.csv` und `turnierliste.csv` (erfunden) |
 | 3 Importschnittstelle | fertig, Pull-Request #52 am 28.12.2026 zusammengeführt | `CalendarImportController`, `CalendarController`, `CalendarRepo`; Rechenlogik ohne Datenbank in `EventMerge`, `ImportPlan`, `CalendarInput` |
 | 4 Oberfläche Import, Auslieferung Teil A | fertig, Pull-Request #53 am 28.12.2026 zusammengeführt; Abnahme Teil A gemeldet, DBV-Import belegt, BEC-Liste und zweiter DBV-Export offen | `planning.js`, `planning-import.js`, Version 1.6.0; README „Turniere importieren“ und „Von 1.5.0 auf 1.6.0“ (007, 008). Paket und Abnahme erst nach dem Zusammenführen |
-| 6 Passende Altersklassen | fertig, Zweig `turnierplanung-6-altersklassen`, Pull-Request #55 | `src/Domain/SeasonAge.php`, reine Rechenlogik ohne Datenbank |
+| 6 Passende Altersklassen | fertig, Pull-Request #55 am 28.12.2026 zusammengeführt | `src/Domain/SeasonAge.php`, reine Rechenlogik ohne Datenbank |
 | 7 bis 11 Teil B | offen | |
 
 - **Tests (27.12.2026, Windows-PC, PHP 8.4, `bvbb_test_pc`):** alle Tests grün, 0 übersprungen. (Anzahl am 28.12.2026 berichtigt: Der Stand nach Task 1 enthält 460 Tests, davon 249 mit Datenbank; hier standen 479 und 268, je 19 zu viel.) Im Gesamtlauf waren zwei Tests rot, weil sie die alten Rechte und genau sechs Migrationen erwarteten (`AuthTest`, `SqlMigrationsTest`). Erwartungen angepasst, beide Dateien danach vollständig grün. Kein Rauchtest: In der Oberfläche ändert sich nur der Anzeigename der neuen Rolle.
@@ -368,7 +368,7 @@ Plan: `docs/superpowers/plans/2026-12-27-turnierplanung.md` (freigegeben am 27.1
 - **Abweichungen vom Plan, Task 4:** „Bearbeiten“ und „Löschen“ gibt es auch im Turnierplan, sonst ließe sich ein falsch angelegtes Turnier nicht korrigieren. `bad_file` liefert bei `unsupported_version` zusätzlich `detail` mit der gelesenen Nummer. Der Seed legt nur drei von Hand angelegte Turniere an (Juli und August 2027), damit sie die Zahlen der Abnahme mit den echten Listen nicht verfälschen; der Turnierplan zeigt dadurch drei Turniere mehr.
 - **Entscheidung (Projektinhaber, 27.12.2026):** Zwei Turniere mit gleichem Namen, aber verschiedenen Terminen sind eigene Turniere, auch ohne Kennung. Doppelt ist nur derselbe Name am selben Termin. Der Plan ist angepasst, die Projektfassung ist nachzuziehen.
 - **Rollen:** Die Verwaltung erlaubt `coach` und `lead_coach` gleichzeitig. Das schadet nicht (Vereinigung der Rechte); „genau eine Stufe“ ist nur eine Absprache.
-- **Dauer:** Datenbanktests auf dem NAS brauchen etwa 8 Sekunden je Test, ein ganzer Lauf rund 55 Minuten. Der Projektinhaber möchte dafür kein weiteres Docker-Image laden (`mariadb:10.11`, Profil `local`). Tests ohne Datenbank laufen in Sekunden und dürfen parallel dazu laufen.
+- **Dauer (28.12.2026):** Ein ganzer Lauf gegen das NAS dauert rund 13 Minuten statt etwa 50. Vorher hat jeder Datenbanktest alle Tabellen gelöscht und alle Migrationen neu eingespielt (11 bis 12 Sekunden). Jetzt baut `migratedPdo()` (`tests/support/db.php`) einmal je Lauf auf, setzt danach nur geänderte Daten zurück und vergleicht mit dem frischen Stand; bei Abweichung wird neu aufgebaut. Kein Test gestrichen, 2 neue für den Aufbau selbst (519). Beide Wege am 28.12.2026 vollständig gelaufen und Test für Test gleich: 519 grün, 0 fehlgeschlagen, 0 übersprungen (MacBook, PHP 8.4, `bvbb_test_mac`; neu 13 Minuten, alt 55 Minuten). Alter Weg zum Gegenprüfen: `-e TEST_DB_REBUILD=1` (`tools/dev-env/README.md`). Review ohne kritische Befunde, alle Befunde behoben. Der Projektinhaber möchte kein weiteres Docker-Image laden (`mariadb:10.11`, Profil `local`). Tests ohne Datenbank laufen in Sekunden und dürfen parallel dazu laufen.
 
 ## Nächster Schritt
 
