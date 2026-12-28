@@ -201,6 +201,7 @@ Als `trainer-leitung` („Lena Leitung“), soweit nichts anderes dasteht.
 | TL7 | zwei zeitgleiche Turniere mit gemeinsamer AK auf 1 oder 2 setzen, dann bei einem die Priorität nur für diese AK auf 4 | „Überschneidung mit: …“ erscheint bei beiden und verschwindet wieder | | |
 | TL8 | Suche und Sortierung | Suche in Name und Ort; ohne Meldeschluss stehen Turniere bei „Meldeschluss“ zuletzt | | |
 | TL9 | Meldeschluss in den nächsten 21 Tagen | hervorgehoben mit „noch n Tage“, danach „(vorbei)“ | | |
+| TL10 | WLAN kurz ausschalten und eine Priorität setzen, danach wieder einschalten | Meldung unten „Nicht gespeichert“, die Liste bleibt stehen, „Erneut laden“ funktioniert | | |
 | TL11 | schmales Fenster, iPad hochkant, mit aufgeklapptem Turnier | nichts läuft über den Rand | | |
 | TL12 | `trainer`, `pruefer`, `kaderpflege` | Trainer merkt vor, bewertet nicht; Prüfer bewertet, merkt nicht vor; Kaderpflege sieht nur Zahlen | | |
 

@@ -1472,6 +1472,7 @@ def planning_list(s, bname):
     expect(card(nord).locator(".cal-details li").first).to_be_visible()
     check(f"{bname} TL4: Häkchen gesetzt, immer nur ein Turnier aufgeklappt", card(nord).get_by_label(re.compile("^" + re.escape(name))).is_checked()
           and pg.locator(".cal-details").count() == 1)
+    check(f"{bname} TL6: Testdaten enthalten Athleten im letzten Jahr der AK", len(athletes["up"]) > 0)
     if athletes["up"]:
         check(f"{bname} TL6: letztes Jahr der AK getrennt", "Letztes Jahr ihrer AK" in card(nord).locator(".cal-details").inner_text())
     extra = athletes["others"][-1]
@@ -1495,6 +1496,90 @@ def planning_list(s, bname):
         "t => { const r = t.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }") and toast.locator("button").count() == 0)
     check(f"{bname} TL10: Fehler gemeldet, Priorität unverändert", prio(nord, 2).get_attribute("aria-pressed") == "true")
     pg.unroute("**/priority")
+
+    # Schnell hintereinander bewertet, während das erste Speichern noch läuft: eine Meldung für beide
+    held = []
+
+    def release(n):
+        """Wartet auf die n-te angehaltene Anfrage und lässt sie laufen."""
+        for _ in range(100):
+            if len(held) >= n:
+                break
+            pg.wait_for_timeout(50)
+        held[n - 1].continue_()
+
+    small = "Kleine Muster-Rangliste"
+    pg.route("**/priority", lambda r: held.append(r))
+    prio(nord, 5).click()
+    prio(small, 5).click()
+    release(1)
+    release(2)
+    expect(card(small)).to_have_count(0)
+    check(f"{bname} TL13: zwei schnelle Bewertungen – beide ausgeblendet, beide genannt", card(nord).count() == 0 and nord in toast.inner_text()
+          and small in toast.inner_text(), toast.inner_text())
+    pg.unroute("**/priority")
+    toast.get_by_role("button", name="Rückgängig").click()
+    expect(card(nord)).to_have_count(1)
+    expect(card(small)).to_have_count(1)
+    check(f"{bname} TL13: „Rückgängig“ holt beide zurück", prio(nord, 2).get_attribute("aria-pressed") == "true"
+          and card(small).locator('.cal-prio [aria-pressed="true"]').count() == 0)
+
+    # Zuklappen, während nach dem Vormerken noch geladen wird: bleibt zu
+    held.clear()
+    if card(nord).locator(".cal-details").count() == 0:
+        toggle(nord).click()
+    expect(card(nord).locator(".cal-details li").first).to_be_visible()
+    pg.route("**/athletes", lambda r: held.append(r))
+    card(nord).get_by_label(re.compile("^" + re.escape(name))).uncheck()
+    for _ in range(100):
+        if held:
+            break
+        pg.wait_for_timeout(50)
+    toggle(nord).click()
+    release(1)
+    pg.wait_for_timeout(400)
+    check(f"{bname} TL14: zugeklapptes Turnier bleibt zu", pg.locator(".cal-details").count() == 0)
+    pg.unroute("**/athletes")
+
+    # Nachladen scheitert: Liste bleibt stehen, erneut laden geht
+    pg.route(f"**/api/calendar/events?year={year}*", lambda r: r.fulfill(status=409, content_type="application/json", body='{"error":"busy"}'))
+    chip("Altersklasse", "^U13").click()
+    again = toast.get_by_role("button", name="Erneut laden")
+    expect(again).to_be_visible()
+    check(f"{bname} TL15: Liste und Filter bleiben beim alten Stand", cards.count() == 13 and chip("Altersklasse", "^Alle").get_attribute("aria-pressed") == "true", cards.count())
+    pg.unroute(f"**/api/calendar/events?year={year}*")
+    again.click()
+    expect(cards).to_have_count(len(u13))
+    check(f"{bname} TL15: „Erneut laden“ holt die Auswahl nach", chip("Altersklasse", "^U13").get_attribute("aria-pressed") == "true")
+    chip("Altersklasse", "^Alle").click()
+    expect(cards).to_have_count(13)
+
+    # Suchen, während ein anderes Jahr lädt: kein Skriptfehler, Anzeige bleibt beim alten Jahr
+    far = call(pg, "POST", "/api/calendar/events", {"title": "Ferner Cup", "start_date": f"{year + 10}-09-10", "end_date": f"{year + 10}-09-11", "classes": ["U15"]})["id"]
+    reload()
+    held.clear()
+    pg.route(f"**/api/calendar/events?year={year + 10}*", lambda r: held.append(r))
+    pg.get_by_label("Jahr").select_option(str(year + 10))
+    pg.get_by_label("Suche").fill("muster")
+    check(f"{bname} TL16: Suche während des Ladens", 0 < cards.count() < 13 + 1 and f"im Jahr {year}" in pg.locator(".count").inner_text(), pg.locator(".count").inner_text())
+    pg.get_by_label("Suche").fill("")
+    release(1)
+    expect(cards).to_have_count(1)
+    pg.unroute(f"**/api/calendar/events?year={year + 10}*")
+    pg.get_by_label("Jahr").select_option(str(year))
+    expect(cards).to_have_count(13)
+    call(pg, "DELETE", f"/api/calendar/events/{far}")
+
+    # Tastatur: Nach dem Ausblenden bleibt der Fokus in der Liste
+    prio(nord, 5).focus()
+    change(lambda: pg.keyboard.press("Enter"))
+    expect(card(nord)).to_have_count(0)
+    check(f"{bname} TL17: Fokus nach dem Ausblenden auf dem nächsten Turnier", pg.evaluate("!!document.activeElement.closest('.cal-event')"))
+    change(lambda: toast.get_by_role("button", name="Rückgängig").click())
+    expect(card(nord)).to_have_count(1)
+    check(f"{bname} TL17: nach „Rückgängig“ auf dem Turnier", nord in pg.evaluate("document.activeElement.closest('.cal-event')?.querySelector('h3').textContent || ''"))
+    toggle(nord).click()
+    expect(card(nord).locator(".cal-details li").first).to_be_visible()
 
     for width in (768, 390):
         pg.set_viewport_size({"width": width, "height": 900})

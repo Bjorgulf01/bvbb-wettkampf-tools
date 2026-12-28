@@ -2,7 +2,7 @@
 // Zahlen, Überschneidungen und Altersklassen rechnet der Server. Nach jedem Speichern wird die Liste neu geladen,
 // weil sich Überschneidungen anderer Turniere mit ändern. Prioritäten fehlen in den Daten ohne calendar.priority.
 import { api, errorText, query, ApiError } from './api.js';
-import { el, clear, formatDate, formatDateTime } from './dom.js';
+import { el, clear, flash, formatDate, formatDateTime } from './dom.js';
 import { formatTerm } from './money.js';
 import { CLASSES, defaultYear, eventDialog, showError } from './planning.js';
 
@@ -74,6 +74,9 @@ export async function renderPlanList(box, sess) {
     nominate: sess.can('calendar.nominations', 'write'),
   };
   const filter = state.filter ??= loadFilter();
+  // Verlangte Auswahl. Angezeigt wird sie erst, wenn der Server geantwortet hat (shownYear, filter.aks).
+  let wanted = { year: state.year, aks: filter.aks };
+  let shownYear = null;
   let years = [];
   let events = [];
   let rosterCounts = {};
@@ -82,9 +85,12 @@ export async function renderPlanList(box, sess) {
   let search = ''; // Suche nach einer Ausnahme
   let saving = Promise.resolve();
   let waiting = 0;
+  let errors = []; // Fehler beim Speichern, bis zur nächsten Anzeige
+  const rated = new Map(); // seit der letzten Anzeige bewertet: Schlüssel zu { id, path, before }
+  let focusNext = null; // Turnier, das nach dem Neuladen den Fokus bekommt
   let toastTimer = null;
 
-  const yearSelect = el('select', { dataset: { key: 'year' }, onchange: () => { state.year = Number(yearSelect.value); open = null; load(); } });
+  const yearSelect = el('select', { dataset: { key: 'year' }, onchange: () => { wanted.year = Number(yearSelect.value); load(); } });
   const count = el('span', { class: 'count', 'aria-live': 'polite' });
   const chips = el('div', { class: 'cal-filters' });
   const searchField = el('input', { type: 'search', value: filter.q, placeholder: 'Turnier oder Ort',
@@ -105,56 +111,93 @@ export async function renderPlanList(box, sess) {
 
   /** Nach dem Dialog das Jahr des Turniers zeigen, sonst wäre ein neues Turnier womöglich nicht zu sehen. */
   function saved(year) {
-    if (year) state.year = year;
+    if (year) wanted.year = year;
     return load();
   }
 
-  /** Lädt Liste und aufgeklapptes Turnier. Späte Antworten einer früheren Auswahl werden verworfen. */
+  /**
+   * Lädt die verlangte Auswahl und das aufgeklappte Turnier. Verworfen wird die Antwort, wenn inzwischen etwas anderes
+   * gewählt wurde oder noch gespeichert wird (dann lädt das letzte Speichern neu).
+   */
   async function load() {
     const run = ++state.run;
-    const params = (year) => query({ year, ak: filter.aks.join(',') });
+    const { aks } = wanted;
+    const params = (year) => query({ year, ak: aks.join(',') });
+    let year = wanted.year;
+    let data;
+    let id;
+    let loaded;
     try {
-      let year = state.year;
-      let data = year ? await api('GET', '/api/calendar/events' + params(year)) : null;
+      data = year ? await api('GET', '/api/calendar/events' + params(year)) : null;
       if (!data || !data.years.includes(year)) {
         year = defaultYear((data || await api('GET', '/api/calendar/events')).years);
         data = await api('GET', '/api/calendar/events' + params(year));
       }
-      const id = data.events.some((e) => e.id === open) ? open : null;
-      const loaded = id && can.athletes ? await api('GET', `/api/calendar/events/${id}/athletes`) : null;
-      if (run !== state.run) return;
-      state.year = year;
-      ({ years, events, roster_counts: rosterCounts } = data);
-      // Inzwischen kann ein anderes Turnier aufgeklappt worden sein, das lädt seine Athleten selbst.
-      if (open === id || !events.some((e) => e.id === open)) { open = id; athletes = loaded; }
+      id = data.events.some((e) => e.id === open) ? open : null;
+      loaded = id && can.athletes ? await api('GET', `/api/calendar/events/${id}/athletes`) : null;
     } catch (e) {
-      if (run !== state.run) return;
+      if (run === state.run && waiting === 0) loadFailed(e);
+      return;
+    }
+    if (run !== state.run || waiting > 0) return;
+    state.year = shownYear = year;
+    filter.aks = aks;
+    wanted = { year, aks };
+    ({ years, events, roster_counts: rosterCounts } = data);
+    if (open === id) athletes = loaded;
+    else if (!events.some((e) => e.id === open)) { open = null; athletes = null; } // sonst lädt toggleOpen gerade die Athleten
+    if (!page.isConnected) clear(box).append(page);
+    clear(yearSelect).append(...(years.length ? years : [shownYear]).map((y) => el('option', { value: String(y), selected: y === shownYear }, String(y))));
+    draw();
+    report();
+  }
+
+  /** Beim ersten Laden eine Fehlerseite. Danach bleibt die letzte Anzeige stehen, mit „Erneut laden“. */
+  function loadFailed(e) {
+    if (e instanceof ApiError && e.status === 401) return;
+    if (!page.isConnected) {
       state.year = null; // beim nächsten Aufruf neu wählen, sonst hinge die Ansicht an diesem Jahr fest
       showError(box, e);
       return;
     }
-    if (!page.isConnected) clear(box).append(page);
-    clear(yearSelect).append(...(years.length ? years : [state.year]).map((y) => el('option', { value: String(y), selected: y === state.year }, String(y))));
-    draw();
+    const missed = wanted;
+    wanted = { year: shownYear, aks: filter.aks };
+    yearSelect.value = String(shownYear);
+    const text = [...errors, 'Die Anzeige ist vielleicht nicht aktuell.', errorText(e)].join(' ');
+    errors = [];
+    showToast(text, () => { wanted = missed; load(); }, 'Erneut laden');
   }
 
-  /**
-   * Speichert nacheinander und lädt neu, wenn nichts mehr wartet. So bleibt ein schneller zweiter Klick gültig
-   * und die Anzeige entspricht auch nach einem Fehler dem Server.
-   */
-  function save(method, path, body, done) {
+  /** Speichert nacheinander und lädt neu, wenn nichts mehr wartet. So entspricht die Anzeige auch nach einem Fehler dem Server. */
+  function save(method, path, body) {
     waiting++;
     saving = saving.then(async () => {
-      let ok = false;
       try {
         await api(method, path, body);
-        ok = true;
       } catch (e) {
-        if (!(e instanceof ApiError && e.status === 401)) showToast(saveError(e));
+        if (!(e instanceof ApiError && e.status === 401)) {
+          if (page.isConnected) errors.push(saveError(e));
+          else flash(saveError(e), 'err'); // inzwischen auf einer anderen Seite
+        }
       }
       if (--waiting === 0 && page.isConnected) await load();
-      if (ok && done && page.isConnected) done();
     });
+  }
+
+  /** Nach dem Neuladen: Fehler nennen und Turniere, die durch das Bewerten verschwunden sind, zum Zurückholen anbieten. */
+  function report() {
+    const hidden = [...rated.values()].filter(({ id }) => events.some((e) => e.id === id && matches(e) && !isShown(e)));
+    const titles = [...new Set(hidden.map(({ id }) => `„${events.find((e) => e.id === id).title}“`))];
+    const texts = [...new Set(errors)];
+    rated.clear();
+    errors = [];
+    if (titles.length) texts.push(titles.length === 1 ? `${titles[0]} ist jetzt ausgeblendet.` : `${titles.length} Turniere sind jetzt ausgeblendet: ${titles.join(', ')}.`);
+    if (texts.length) {
+      showToast(texts.join(' '), hidden.length ? () => {
+        focusNext = hidden[0].id;
+        for (const { path, before } of hidden) save('PUT', path, before);
+      } : null, 'Rückgängig');
+    }
   }
 
   function matches(e) {
@@ -168,28 +211,41 @@ export async function renderPlanList(box, sess) {
 
   function draw() {
     saveFilter(filter);
-    const focused = page.contains(document.activeElement) ? document.activeElement.dataset.key : null;
+    const active = page.contains(document.activeElement) ? document.activeElement : null;
+    const focused = active?.dataset.key;
+    const place = [...list.querySelectorAll('.cal-event')].indexOf(active?.closest('.cal-event'));
     const shown = events.filter(isShown);
     if (filter.sort === 'deadline') shown.sort((a, b) => (a.entry_deadline || '9').localeCompare(b.entry_deadline || '9'));
     if (filter.sort === 'fit') shown.sort((a, b) => b.fit_own - a.fit_own || b.fit_up - a.fit_up);
-    count.textContent = `${shown.length} von ${events.length === 1 ? '1 Turnier' : events.length + ' Turnieren'} im Jahr ${state.year}`;
+    count.textContent = `${shown.length} von ${events.length === 1 ? '1 Turnier' : events.length + ' Turnieren'} im Jahr ${shownYear}`;
     drawFilters();
     drawYear(shown);
     drawList(shown);
-    if (focused) page.querySelector(`[data-key="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
+    restoreFocus(focused, place);
+  }
+
+  /** Fokus wie vor dem Zeichnen. Ist das Turnier verschwunden, auf dem Turnier, das an seine Stelle gerückt ist. */
+  function restoreFocus(key, place) {
+    const cards = [...list.querySelectorAll('.cal-event')];
+    const next = cards.find((c) => c.dataset.id === String(focusNext));
+    focusNext = null;
+    const target = next?.querySelector('h3')
+      || (key ? page.querySelector(`[data-key="${CSS.escape(key)}"]`) : null)
+      || (place >= 0 ? cards[Math.min(place, cards.length - 1)]?.querySelector('h3') : null);
+    target?.focus({ preventScroll: true });
   }
 
   function drawFilters() {
     const chip = (key, pressed, onclick, ...text) => el('button', { type: 'button', class: 'chip', 'aria-pressed': String(pressed), dataset: { key }, onclick }, ...text);
     const toggle = (values, v) => (values.includes(v) ? values.filter((x) => x !== v) : [...values, v]);
     const group = (name, ...children) => el('div', { class: 'chips', role: 'group', 'aria-label': name }, el('span', { class: 'chips-label' }, name), ...children);
-    const setAks = (aks) => { filter.aks = aks; load(); };
+    const setAks = (aks) => { wanted.aks = aks; load(); };
     const matching = events.filter(matches);
     // Gemerkte Veranstalter bleiben sichtbar, auch wenn sie in diesem Jahr nicht vorkommen, sonst ließe sich der Filter nicht lösen.
     const orgs = [...new Set([...Object.keys(ORGANIZERS).filter((o) => events.some((e) => e.organizer === o)), ...events.map((e) => e.organizer), ...filter.orgs])];
     clear(chips).append(
       group('Altersklasse', chip('ak-all', !filter.aks.length, () => setAks([]), 'Alle'),
-        CLASSES.map((ak) => chip('ak-' + ak, filter.aks.includes(ak), () => setAks(toggle(filter.aks, ak)), ak, ' ',
+        CLASSES.map((ak) => chip('ak-' + ak, filter.aks.includes(ak), () => setAks(toggle(wanted.aks, ak)), ak, ' ',
           el('small', { title: `${rosterCounts[ak]} aktive Athleten im Kader` }, String(rosterCounts[ak]))))),
       can.priority ? group('Priorität', PRIORITIES.map((text, i) => chip('prio-' + i, filter.prios.includes(i),
         () => { filter.prios = toggle(filter.prios, i); draw(); }, el('i', { class: 'cal-mark p' + i }), i ? `${i} ${text}` : text, ' ',
@@ -202,7 +258,7 @@ export async function renderPlanList(box, sess) {
 
   /** Ein Kästchen je Turnier in der Woche seines Beginns. Verborgen für Vorleseprogramme, die Liste enthält dasselbe. */
   function drawYear(shown) {
-    const first = Date.UTC(state.year, 0, 1) / DAY;
+    const first = Date.UTC(shownYear, 0, 1) / DAY;
     const week = (day) => Math.floor((day - first) / 7);
     const weeks = Array.from({ length: 53 }, () => el('div', { class: 'cal-week' }));
     for (const e of [...shown].sort((a, b) => a.start_date.localeCompare(b.start_date))) {
@@ -211,7 +267,7 @@ export async function renderPlanList(box, sess) {
     }
     const months = MONTHS.map((m, i) => {
       const label = el('span', { class: 'cal-month' }, m.slice(0, 3));
-      label.style.gridColumnStart = String(week(Date.UTC(state.year, i, 1) / DAY) + 1); // über das Skript erlaubt, als Attribut sperrt es die CSP
+      label.style.gridColumnStart = String(week(Date.UTC(shownYear, i, 1) / DAY) + 1); // über das Skript erlaubt, als Attribut sperrt es die CSP
       return label;
     });
     clear(yearBar).append(...months, ...weeks);
@@ -237,7 +293,8 @@ export async function renderPlanList(box, sess) {
     if (!shown.length) {
       list.append(el('p', {}, events.length || filter.aks.length ? 'Kein Turnier passt zu dieser Auswahl. ' : 'Keine Turniere. ',
         events.length || filter.aks.length ? el('button', { type: 'button', onclick: () => {
-          Object.assign(filter, freshFilter());
+          Object.assign(filter, freshFilter(), { aks: filter.aks });
+          wanted.aks = [];
           searchField.value = '';
           sortSelect.value = filter.sort;
           load();
@@ -253,6 +310,7 @@ export async function renderPlanList(box, sess) {
     // Ein Turnier aus dem Nachbarjahr steht nicht in der Liste.
     const clashes = (e.clashes || []).map((id) => events.find((x) => x.id === id)?.title || 'ein Turnier im Nachbarjahr');
     const fit = el('span', { class: 'cal-fit' }, el('b', {}, String(e.fit_own)), e.fit_up ? ` +${e.fit_up}` : null);
+    const action = isOpen ? 'schließen' : can.nominate ? 'vormerken' : 'Athleten';
     const fitTitle = `${e.fit_own} aktive Athleten mit passender AK` + (e.fit_up ? `, dazu ${e.fit_up} im letzten Jahr der AK darunter` : '');
     return el('article', { class: 'cal-event' + (e.cancelled ? ' cancelled' : ''), dataset: { id: String(e.id) } },
       el('div', { class: 'cal-term' }, formatTerm(e.start_date, e.end_date)),
@@ -266,10 +324,10 @@ export async function renderPlanList(box, sess) {
         e.linked ? el('div', {}, 'In die Turnierabrechnung übernommen',
           e.tournament_id_visible ? [': ', el('a', { href: '#/turniere/' + e.tournament_id_visible }, 'Turnier öffnen')] : null) : null,
         clashes.length ? el('div', { class: 'cal-clash cal-alert' }, 'Überschneidung mit: ' + clashes.join('; ')) : null,
-        can.edit ? el('button', { type: 'button', class: 'link', 'aria-label': 'Bearbeiten: ' + e.title, onclick: () => eventDialog(e, saved) }, 'Bearbeiten') : null),
+        can.edit ? el('button', { type: 'button', class: 'link', 'aria-label': 'Bearbeiten: ' + e.title, dataset: { key: 'edit-' + e.id }, onclick: () => eventDialog(e, saved) }, 'Bearbeiten') : null),
       can.athletes
-        ? el('button', { type: 'button', class: 'cal-open-btn', 'aria-expanded': String(isOpen), title: fitTitle, dataset: { key: 'open-' + e.id }, onclick: () => toggleOpen(e.id) },
-          fit, el('small', {}, isOpen ? 'schließen' : can.nominate ? 'vormerken' : 'Athleten'))
+        ? el('button', { type: 'button', class: 'cal-open-btn', 'aria-expanded': String(isOpen), title: fitTitle, 'aria-label': `${fit.textContent} ${action}: ${e.title}`, dataset: { key: 'open-' + e.id }, onclick: () => toggleOpen(e.id) },
+          fit, el('small', {}, action))
         : el('div', { class: 'cal-open-btn', title: fitTitle }, fit, el('small', {}, 'passende AK')),
       can.priority ? priorityButtons(e) : null,
       isOpen ? details(e) : null);
@@ -288,18 +346,15 @@ export async function renderPlanList(box, sess) {
     }, String(i))));
   }
 
-  /** Setzt die Priorität des Turniers oder die Abweichung einer AK. Verschwindet es dadurch, lässt es sich zurückholen. */
+  /** Setzt die Priorität des Turniers oder die Abweichung einer AK. */
   function setPriority(e, ak, priority) {
     const before = ak ? e.classes.find((c) => c.ak === ak).priority : e.priority;
     const body = (value) => (ak ? { ak, priority: value } : { priority: value });
     const path = `/api/calendar/events/${e.id}/priority`;
+    const key = path + (ak || '');
+    if (!rated.has(key)) rated.set(key, { id: e.id, path, before: body(before) }); // bei mehreren Klicks zählt der angezeigte Stand
     hideToast();
-    save('PUT', path, body(priority), () => {
-      const now = events.find((x) => x.id === e.id);
-      if (!now || isShown(now)) return;
-      showToast(`„${e.title}“ ist jetzt ausgeblendet (${ak ? ak + ' ' : ''}${priority ? 'Priorität ' + priority : 'Priorität offen'}).`,
-        () => save('PUT', path, body(before)));
-    });
+    save('PUT', path, body(priority));
   }
 
   function hideToast() {
@@ -308,9 +363,9 @@ export async function renderPlanList(box, sess) {
   }
 
   /** Meldung am unteren Rand: Die Liste ist lang, oben auf der Seite sähe man sie nicht. */
-  function showToast(text, undo = null) {
+  function showToast(text, action = null, label = '') {
     clear(toast).append(el('span', {}, text),
-      undo ? el('button', { type: 'button', onclick: () => { hideToast(); undo(); } }, 'Rückgängig') : '');
+      action ? el('button', { type: 'button', onclick: () => { hideToast(); action(); } }, label) : '');
     toast.hidden = false;
     clearTimeout(toastTimer);
     toastTimer = setTimeout(hideToast, TOAST_MS);
@@ -382,7 +437,7 @@ export async function renderPlanList(box, sess) {
       const q = search.trim().toLowerCase();
       const hits = q ? athletes.others.filter((a) => `${fullName(a)} ${a.first_name} ${a.last_name}`.toLowerCase().includes(q)) : [];
       clear(found).append(
-        ...hits.slice(0, MAX_FOUND).map((a) => el('button', { type: 'button', onclick: () => { search = ''; nominate(e, a, true); } }, `${fullName(a)} (${describe(a)})`)),
+        ...hits.slice(0, MAX_FOUND).map((a) => el('button', { type: 'button', dataset: { key: 'exception' }, onclick: () => { search = ''; nominate(e, a, true); } }, `${fullName(a)} (${describe(a)})`)),
         hits.length > MAX_FOUND ? `und ${hits.length - MAX_FOUND} weitere` : q && !hits.length ? 'Kein anderer aktiver Athlet gefunden.' : '');
     };
     const input = el('input', { type: 'search', value: search, placeholder: 'Name', dataset: { key: 'exception' }, oninput: () => { search = input.value; show(); } });
