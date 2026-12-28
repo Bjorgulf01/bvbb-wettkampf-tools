@@ -7,7 +7,7 @@ Diese Datei ist das gemeinsame Gedächtnis für beide Entwicklungsrechner. Claud
 | Zuletzt bearbeitet | 28.12.2026, MacBook (Claude Code), Zweig turnierplanung-3-import |
 | Aktueller Zweig | turnierplanung-3-import (Turnierplanung Task 3: Importschnittstelle) |
 | Letzte fertige Aufgabe | Turnierplanung Task 1 (27.12.2026, Abschnitt „Turnierplanung“); davor Version 1.5.0 lokal abgenommen (16.12.2026, Projektinhaber, Apache-Vorschau, alles in Ordnung); davor lokale Abnahme mit Apache (Pull-Requests #46, #47) und Kaderliste: Oberfläche (Pull-Requests #43, #44) |
-| In Arbeit | Turnierplanung Task 3 fertig, Zweig `turnierplanung-3-import`, Pull-Request #PRNR, wartet auf Freigabe. **Nächster Schritt danach:** Task 4 (Oberfläche Import, Auslieferung Teil A). Stufe 2c der Turnierabrechnung ist zurückgestellt |
+| In Arbeit | Turnierplanung Task 3 fertig, Zweig `turnierplanung-3-import`, Pull-Request #52, wartet auf Freigabe. **Nächster Schritt danach:** Task 4 (Oberfläche Import, Auslieferung Teil A). Stufe 2c der Turnierabrechnung ist zurückgestellt |
 
 ## Aufgabenstand (Etappe 1)
 
@@ -340,7 +340,7 @@ Plan: `docs/superpowers/plans/2026-12-27-turnierplanung.md` (freigegeben am 27.1
 | 0 Ausgangslage, Dokumente | fertig (Pull-Request #49) | Punkt 19 unten |
 | 1 Migrationen und Rechte | fertig, Zweig `turnierplanung-1-schema`, Pull-Request #50 | `007_calendar.sql` (fünf Tabellen `calendar_…`), `008_seed_calendar.sql` (Rolle `lead_coach`, Rechte nach S10), Testperson `trainer-leitung` |
 | 2 Dateien lesen und abgleichen | fertig, Pull-Request #51 am 28.12.2026 zusammengeführt | `src/Calendar/`, ohne Datenbank. Ausnahme im pre-commit nur für `tests/fixtures/calendar/dbv.csv` und `turnierliste.csv` (erfunden) |
-| 3 Importschnittstelle | fertig, Zweig `turnierplanung-3-import`, Pull-Request #PRNR | `CalendarImportController`, `CalendarController`, `CalendarRepo`; Rechenlogik ohne Datenbank in `EventMerge`, `ImportPlan`, `CalendarInput` |
+| 3 Importschnittstelle | fertig, Zweig `turnierplanung-3-import`, Pull-Request #52 | `CalendarImportController`, `CalendarController`, `CalendarRepo`; Rechenlogik ohne Datenbank in `EventMerge`, `ImportPlan`, `CalendarInput` |
 | 4 Oberfläche Import, Auslieferung Teil A | offen | README „Von 1.5.0 auf …“ mit 007 und 008 |
 | 6 bis 11 Teil B | offen | |
 
