@@ -5,7 +5,7 @@ Diese Datei ist das gemeinsame Gedächtnis für beide Entwicklungsrechner. Claud
 | Feld | Wert |
 |---|---|
 | Zuletzt bearbeitet | 28.12.2026, MacBook (Claude Code), Zweig docs-abnahme-1.6.0 |
-| Aktueller Zweig | docs-abnahme-1.6.0 (nur Status: Abnahme Turnierplanung Teil A) |
+| Aktueller Zweig | docs-abnahme-1.6.0 (nur Status: Abnahme Turnierplanung Teil A, Pull-Request #54) |
 | Letzte fertige Aufgabe | Turnierplanung Task 4, Version 1.6.0 (28.12.2026, Pull-Request #53, Abschnitt „Turnierplanung“); davor Version 1.5.0 lokal abgenommen (16.12.2026, Projektinhaber, Apache-Vorschau, alles in Ordnung); davor lokale Abnahme mit Apache (Pull-Requests #46, #47) und Kaderliste: Oberfläche (Pull-Requests #43, #44) |
 | In Arbeit | keine Programmieraufgabe. **Nächster Schritt:** Turnierplanung Task 6 (Teil B). Vorher beim Projektinhaber: Kürzel des BVBB als Veranstalter nennen und die Importzahlen von Teil A bestätigen (Abschnitt „Turnierplanung“, „Abnahme Teil A“). Stufe 2c der Turnierabrechnung ist zurückgestellt |
 
