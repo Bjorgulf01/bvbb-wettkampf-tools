@@ -295,7 +295,8 @@ return [
         [$router, $token] = $env->as('kaderpflege');
         $res = $send($router, $token, ['rows' => [$row(['verein_nr' => '40', 'dbv_nr' => '08-0040', 'name' => 'SV Sankt Neudorf'])], 'dry_run' => true]);
         assertSame(1, $res->body['players']['unlinked'] + $res->body['players']['moved']);
-        assertSame(['renamed', 'alias_conflict'], array_map(static fn(array $w): string => $w['code'], $res->body['warnings']));
+        // Die Nummer im Testbestand hat noch kein Import bestätigt.
+        assertSame(['renamed_unconfirmed', 'alias_conflict'], array_map(static fn(array $w): string => $w['code'], $res->body['warnings']));
     },
     'Vorschau nennt Spieler, die zu einem neuen Verein wechseln, mit Warnung' => function () use ($setup, $send, $row): void {
         $env = $setup();
