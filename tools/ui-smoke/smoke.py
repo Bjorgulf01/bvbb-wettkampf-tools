@@ -651,8 +651,15 @@ def tournament_settlement_trainer(pg, bname):
     return settlement_cell(pg, "Zuschuss", 1)
 
 
+def bvbb_only(table):
+    """Aufteilung ohne zählende Köpfe: „Gesamt“ und „BVBB“ mit denselben Beträgen, keine Länder."""
+    head = [h.strip() for h in table.locator("thead th").all_inner_texts()]
+    rows = table.locator("tbody tr").evaluate_all("trs => trs.map((tr) => [...tr.querySelectorAll('td')].map((td) => td.innerText.trim()))")
+    return head == ["", "Gesamt", "BVBB"] and len(rows) == 3 and all(len(r) == 2 and r[0] == r[1] and "€" in r[0] for r in rows)
+
+
 def silvester_settlement(pg, bname):
-    """Task 4 (2b): Vorschuss ohne Auslagen, fremder Vorschuss gesperrt, nur Absage ergibt „–“."""
+    """Task 4 (2b): Vorschuss ohne Auslagen, fremder Vorschuss gesperrt, nur Absage: den Rest trägt der BVBB."""
     rb = pg.locator("section.reimbursements")
     me = rb.locator("tr", has_text="Training, Tina")
     me.locator("input.advance").fill("100,00")
@@ -684,9 +691,9 @@ def silvester_settlement(pg, bname):
     row = pg.locator("section.athletes tbody tr", has_text=name)
     with pg.expect_response(lambda r: "/participants/" in r.url and r.request.method == "PUT"):
         row.locator("select.case").select_option("cancel")
-    expect(pg.locator("section.settlement")).to_contain_text("Keine zählenden Athleten mit Bundesland.")
-    cells = [settlement_cell(pg, r, c) for r in ["Ausgaben", "Einnahmen", "Zuschuss"] for c in [2, 3]]
-    check(f"{bname} T24: nur Absage – Berlin und Brandenburg „–“ mit Hinweis (Review Focus 2)", cells == ["–"] * 6, cells)
+    expect(pg.locator("section.settlement")).to_contain_text("Den Rest trägt der BVBB")
+    check(f"{bname} T24/AD3: nur Absage – Spalten „Gesamt“ und „BVBB“ statt der Aufteilung", bvbb_only(pg.locator("section.settlement table.split")),
+          pg.locator("section.settlement table.split").inner_text())
 
 
 API_JS = "async ([m, p, b]) => { const a = await import('/js/api.js'); return a.api(m, p, b === null ? undefined : b); }"
@@ -822,15 +829,19 @@ def print_view(s, bname):
     pg.get_by_role("button", name="Zurück").click()
     expect(pg.locator("section.settlement")).to_be_visible()
     check(f"{bname} P4: nach „Zurück“ alter Titel", pg.title() == "Turnier · BVBB", pg.title())
-    # Review Focus 2: ohne zählende Köpfe „–“
+    # AD3: ohne zählende Köpfe trägt der BVBB den Rest
     nid = call(pg, "POST", "/api/tournaments", {"title": "Nur Absage", "place": "Cottbus", "start_date": "2035-06-01",
                                                "end_date": "2035-06-01", "base_fee_cents": 9000})["id"]
-    call(pg, "POST", f"/api/tournaments/{nid}/participants", {"player_id": used[0]["id"], "fee_case": "cancel"})
     pg.goto(BASE + f"/#/turniere/{nid}/druck")
     expect(pg.locator(".print-paper")).to_be_visible()
-    cells = pg.locator(".print-paper table.split tbody td").all_inner_texts()
-    check(f"{bname} P5: Druck ohne zählende Köpfe zeigt „–“ (Review Focus 2)", [c.strip() for c in cells[1::3]] == ["–"] * 3
-          and [c.strip() for c in cells[2::3]] == ["–"] * 3, cells)
+    cells = [c.strip() for c in pg.locator(".print-paper table.split tbody td").all_inner_texts()]
+    check(f"{bname} P5: ohne Athleten Berlin und Brandenburg „–“ (Review Focus 2)", cells[1::3] == ["–"] * 3 and cells[2::3] == ["–"] * 3, cells)
+    call(pg, "POST", f"/api/tournaments/{nid}/participants", {"player_id": used[0]["id"], "fee_case": "cancel"})
+    pg.reload()
+    expect(pg.locator(".print-paper")).to_be_visible()
+    text = pg.locator(".print-paper").inner_text()
+    check(f"{bname} AD3: Druck ohne zählende Köpfe – „Gesamt“ und „BVBB“, keine Länder", bvbb_only(pg.locator(".print-paper table.split"))
+          and "Brandenburg:" not in text and "Den Rest trägt der BVBB" in text, text[-900:])
     call(pg, "DELETE", f"/api/tournaments/{nid}")
     return tid
 
@@ -971,16 +982,24 @@ def tournaments_trainer(s, bname):
     return tid
 
 
+def flow_players(pg):
+    """Aktive Athleten aus Vereinen mit Nummer: (Berlin, Brandenburg). Fehlen welche (nur im Teillauf), werden sie angelegt."""
+    def found():
+        clubs = {c["name"]: c for c in call(pg, "GET", "/api/clubs")["clubs"]}
+        players = [p for p in call(pg, "GET", "/api/players")["players"] if p.get("active") and clubs.get(p.get("club_name"), {}).get("member_no")]
+        return [p for p in players if p.get("state") == "BER"], [p for p in players if p.get("state") == "BRA"]
+    ber, bra = found()
+    if len(ber) < 8 or not bra:
+        for i, club in enumerate(["Berliner SC"] * 8 + ["SC Brandenburg"]):
+            call(pg, "POST", "/api/players", {"last_name": f"Ablaufathlet{i}", "first_name": "Kim", "gender": "w", "birth_year": 2014,
+                                              "roster_status": "LK", "active": True, "club_name": club})
+        ber, bra = found()
+    return ber, bra
+
+
 def flow_setup(pg, bname):
     """Vergangenes Turnier mit Tina und einer Betreuerin ohne Konto, zwei Berliner Athleten und einem Gast (admin)."""
-    clubs = {c["name"]: c for c in call(pg, "GET", "/api/clubs")["clubs"]}
-    fits = lambda p: p.get("active") and clubs.get(p.get("club_name"), {}).get("member_no") and p.get("state") == "BER"
-    players = [p for p in call(pg, "GET", "/api/players")["players"] if fits(p)]
-    if len(players) < 3:  # nur im Teillauf --nur-ablauf, im ganzen Lauf kommen sie aus der Testkaderliste
-        for i in range(3):
-            call(pg, "POST", "/api/players", {"last_name": f"Ablaufathlet{i}", "first_name": "Kim", "gender": "w", "birth_year": 2014,
-                                              "roster_status": "LK", "active": True, "club_name": "Berliner SC"})
-        players = [p for p in call(pg, "GET", "/api/players")["players"] if fits(p)]
+    players = flow_players(pg)[0]
     coaches = call(pg, "GET", "/api/coaches")["coaches"]
     tina = next(c["id"] for c in coaches if c["last_name"] == "Training")
     jana = next((c["id"] for c in coaches if c["last_name"] == "Ablauf"), None) \
@@ -1247,6 +1266,79 @@ def tournament_flow(browser, bname):
     tina.close("ablauf-trainer")
     paul.close("ablauf-pruefer")
     admin.close("ablauf-admin")
+
+
+def reviewed_print(browser, bname):
+    """Ausdruck je Status und dieselben Beträge überall (Plan 2c, Task 6): AD1, AD2 und AD4 im Abnahmefall Friedrichsdorf."""
+    admin = Session(browser, bname, "Ada Verwaltung")
+    pg = admin.page
+    ber, bra = flow_players(pg)
+    tid, _ = build_friedrichsdorf(pg, ber + bra)
+    path = f"/api/tournaments/{tid}"
+    today = berlin_today().strftime("%d.%m.%Y")
+    name = "2026-02-27_Friedrichsdorf_A-RLT-U11-U13"
+    draft, corrected = "Entwurf, nicht geprüft", f"Korrigierte Fassung 2, ersetzt die Fassung vom {today}"
+
+    def sheet():
+        """Druckansicht neu öffnen: Vermerke im Tabellenkopf (steht im Druck auf jeder Seite), Text, Dateiname."""
+        pg.goto(BASE + "/#/turniere")
+        expect(pg.locator("table.tournaments")).to_be_visible()
+        pg.goto(BASE + f"/#/turniere/{tid}/druck")
+        expect(pg.locator(".print-paper")).to_be_visible()
+        return pg.locator(".print-paper > thead").all_inner_texts(), nb(pg.locator(".print-paper").inner_text()), pg.title()
+
+    def confirm_all():
+        for c in call(pg, "GET", path)["tournament"]["coaches"]:
+            call(pg, "PUT", f"{path}/coaches/{c['coach_id']}/confirmation", {"confirmation": "submitted"})
+
+    confirm_all()
+    marks, text, title = sheet()
+    sign = pg.locator(".sign", has_text="sachlich und rechnerisch richtig")
+    check(f"{bname} AD1: zur Prüfung – Entwurf, Feld des Prüfers leer", [m.strip() for m in marks] == [draft] and title == name
+          and sign.inner_text().strip() == "sachlich und rechnerisch richtig", (marks, title, sign.inner_text()))
+
+    # AD4: Übersicht, Turnier, Ausdruck und netXP-Datei mit denselben Beträgen
+    pg.goto(BASE + "/#/turniere")
+    pg.locator('label[data-filter="year"] select').select_option("2026")
+    shown = nb(pg.locator(f'tr[data-id="{tid}"] td').last.inner_text()).strip()
+    pg.goto(BASE + f"/#/turniere/{tid}")
+    expect(pg.locator("section.settlement")).to_be_visible()
+    screen = nb(pg.locator("#app").inner_text())
+    csv = call(pg, "POST", f"{path}/exports", {"kind": "netxp"})["csv"]
+    cents = [int(line.split(";")[4].replace(",", "")) for line in csv.strip().split("\r\n")[1:]]
+    check(f"{bname} AD4: dieselben Beträge in Übersicht, Turnier, Ausdruck und netXP-Datei", shown == "615,11 €" and all(v in screen and v in text for v in REFERENCE)
+          and len(cents) == 9 and sum(cents) == 84350, (shown, [v for v in REFERENCE if v not in screen or v not in text], cents))
+
+    call(pg, "POST", f"{path}/check", {})
+    marks, text, title = sheet()
+    check(f"{bname} AD1: geprüft – kein Entwurfsvermerk, Name und Datum des Prüfers", draft not in text and "Korrigierte Fassung" not in text and not marks
+          and "Ada Verwaltung" in sign.inner_text() and today in sign.inner_text() and title == name, (marks, sign.inner_text(), title))
+
+    call(pg, "POST", f"{path}/reopen", {"comment": "Rechnung nachgereicht"})
+    marks, text, title = sheet()
+    check(f"{bname} AD2: wieder geöffnet – nur der Entwurfsvermerk", [m.strip() for m in marks] == [draft] and "Korrigierte Fassung" not in text
+          and title == name and "Ada Verwaltung" not in text and "nachgereicht" not in text, (marks, title))
+    confirm_all()
+    call(pg, "POST", f"{path}/check", {})
+    marks, text, title = sheet()
+    check(f"{bname} AD2: korrigierte Fassung mit Datum der ersetzten, Dateiname mit _Fassung-2", [m.strip() for m in marks] == [corrected]
+          and draft not in text and title == name + "_Fassung-2", (marks, title))
+    pg.emulate_media(media="print")
+    check(f"{bname} AD2: Vermerk im Druck sichtbar, Kopf wiederholt sich", pg.get_by_text(corrected).is_visible()
+          and pg.locator(".print-paper > thead").evaluate("e => getComputedStyle(e).display") == "table-header-group")
+    pg.emulate_media(media="screen")
+
+    # Zwei verschiedene Prüftage kurz vor Mitternacht UTC: richtiges Feld, Datum in deutscher Zeit
+    def two_days(route):
+        body = route.fetch().json()
+        body["tournament"].update(replaced_checked_at="2026-05-28T22:30:00Z", reviewed_at="2026-06-04T22:30:00Z")
+        route.fulfill(json=body)
+    pg.route(f"**{path}", two_days)
+    marks, text, title = sheet()
+    check(f"{bname} AD2: ersetzte Fassung und Prüfung mit eigenem Datum in deutscher Zeit", "vom 29.05.2026" in "".join(marks)
+          and "05.06.2026" in sign.inner_text(), (marks, sign.inner_text()))
+    pg.unroute(f"**{path}")
+    admin.close("ausdruck-geprueft")
 
 
 def tournament_read_only(s, bname, tid):
@@ -2801,8 +2893,9 @@ def run(p, bname, first):
         tournament_read_only(s, bname, tid)
     s.close("pruefer")
 
-    # ---- Bestätigen, prüfen, exportieren (2c, Task 5)
+    # ---- Bestätigen, prüfen, exportieren (2c, Task 5), Ausdruck je Status (Task 6)
     tournament_flow(browser, bname)
+    reviewed_print(browser, bname)
 
     # ---- Turnierplanung: verantwortlicher Trainer importiert, die anderen lesen
     s = Session(browser, bname, "Lena Leitung")
@@ -2872,6 +2965,7 @@ def main():
                 browser = getattr(p, name).launch()
                 try:
                     tournament_flow(browser, name)
+                    reviewed_print(browser, name)
                 except Exception as e:
                     check(f"{name}: Ablauf im Turnier ohne Abbruch", False, f"{type(e).__name__}: {str(e)[:600]}")
                 browser.close()

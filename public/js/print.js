@@ -2,7 +2,7 @@
 // Alle Beträge und Summen kommen aus GET /api/tournaments/{id} (settlement); der Browser rechnet nichts.
 // Im Ausdruck stehen nie Kontaktdaten, Geburtsdatum oder SpoMed-/Anti-Doping-Text: die Schnittstelle liefert sie hier gar nicht.
 import { api, errorText, ApiError } from './api.js';
-import { el, clear, formatDate } from './dom.js';
+import { el, clear, formatDate, formatDay } from './dom.js';
 import { formatEuro, formatTerm } from './money.js';
 import { CARD, splitTable, splitHints } from './tournament.js';
 
@@ -28,9 +28,15 @@ export function san(x) {
   return String(x || '').trim().replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
 }
 
-/** Vorgeschlagener PDF-Dateiname: JJJJ-MM-TT_Ort_Maßnahme. */
+/** Geprüfte Fassung ab der zweiten: Sie ersetzt eine schon geprüfte. */
+function isCorrected(t) {
+  return t.status === 'checked' && t.revision > 1;
+}
+
+/** Vorgeschlagener PDF-Dateiname: JJJJ-MM-TT_Ort_Maßnahme, bei einer korrigierten Fassung mit _Fassung-n. */
 export function printTitle(t) {
-  return [t.start_date || 'ohne-Termin', san(t.place) || 'ohne-Ort', san(t.title) || 'ohne-Massnahme'].join('_');
+  return [t.start_date || 'ohne-Termin', san(t.place) || 'ohne-Ort', san(t.title) || 'ohne-Massnahme',
+    ...(isCorrected(t) ? [`Fassung-${t.revision}`] : [])].join('_');
 }
 
 function todayIso() {
@@ -110,13 +116,20 @@ export async function renderPrint(root, sess, id) {
     el('span', { class: 'sub' }, ` (Auslagen ${formatEuro(r.expenses_cents)}, Vorschuss ${formatEuro(r.advance_cents)}`,
       r.is_coach ? ')' : ', nicht mehr Betreuer)')));
 
+  const checked = t.status === 'checked';
+  let mark = null;
+  if (!checked) mark = el('div', { class: 'draft-mark' }, 'Entwurf, nicht geprüft');
+  else if (isCorrected(t)) mark = el('div', { class: 'revision-mark' }, `Korrigierte Fassung ${t.revision}, ersetzt die Fassung vom ${formatDay(t.replaced_checked_at)}`);
+  const signs = [['Ort, Datum'], ['Unterschrift Abrechnende/r'],
+    ['sachlich und rechnerisch richtig', checked ? `${t.reviewed_name || ''}, ${formatDay(t.reviewed_at)}` : null]];
+
   clear(root).append(
     el('div', { class: 'toolbar print-bar noprint' },
       el('button', { type: 'button', onclick: () => { location.hash = `#/turniere/${t.id}`; } }, 'Zurück'),
       el('button', { type: 'button', class: 'p', onclick: () => window.print() }, 'Drucken / Als PDF speichern')),
     // Äußere Tabelle: ihr Kopf mit dem Vermerk wiederholt sich im Druck auf jeder Seite (display: table-header-group).
     el('table', { class: 'print-paper' },
-      el('thead', {}, el('tr', {}, el('td', {}, el('div', { class: 'draft-mark' }, 'Entwurf, nicht geprüft')))),
+      mark ? el('thead', {}, el('tr', {}, el('td', {}, mark))) : null,
       el('tbody', {}, el('tr', {}, el('td', { class: 'print-body' },
       el('header', { class: 'print-head' },
         el('div', {}, el('h1', {}, 'Abrechnung'), el('div', { class: 'org' }, 'Badminton-Verband Berlin-Brandenburg e.V.')),
@@ -126,7 +139,8 @@ export async function renderPrint(root, sess, id) {
           .map(([k, val]) => el('tr', {}, el('th', {}, k), el('td', {}, val))))),
       el('h2', {}, 'Teilnehmer'),
       table([['Nr.', true], ['Name'], ['Verein'], ['BL'], ['m/w'], ['Jg.'], ['AK'], ['Kader'], ['Vermerk']], participants, 'participants'),
-      el('p', {}, `Teilnehmer gesamt: ${t.participants.length} · zählend Berlin: ${s.heads.ber} · Brandenburg: ${s.heads.bra}`),
+      el('p', {}, `Teilnehmer gesamt: ${t.participants.length}`,
+        s.mode === 'bvbb' ? null : ` · zählend Berlin: ${s.heads.ber} · Brandenburg: ${s.heads.bra}`),
       el('p', { class: 'sub' }, 'Kader: LK = Landeskader, SK = Sparringkader, NK1/NK2 = Bundeskader'),
       el('h2', {}, 'Betreuer'),
       el('p', {}, t.coaches.length ? t.coaches.map((c) => `${c.last_name}, ${c.first_name}`).join(' · ') : '–'),
@@ -144,7 +158,7 @@ export async function renderPrint(root, sess, id) {
       t.info ? el('h2', {}, 'Informationen') : null,
       t.info ? el('p', { class: 'wrap info' }, t.info) : null,
       el('div', { class: 'signs' },
-        ['Ort, Datum', 'Unterschrift Abrechnende/r', 'sachlich und rechnerisch richtig'].map((label) =>
-          el('div', { class: 'sign' }, el('div', { class: 'line' }), el('small', {}, label)))),
+        signs.map(([label, value]) =>
+          el('div', { class: 'sign' }, el('div', { class: 'line' }, value), el('small', {}, label)))),
       el('footer', { class: 'print-foot' }, `Turnierabrechnung${ver ? ' v' + ver : ''} · Ausdruck vom ${formatDate(todayIso())}`))))));
 }

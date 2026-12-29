@@ -12,6 +12,7 @@ export const END_BEFORE_START = 'Das Ende liegt vor dem Anfang.';
 const state = { status: '', year: null, mine: null, search: '' };
 
 export async function renderTournaments(root, sess) {
+  const hash = location.hash;
   let list;
   let accounts;
   try {
@@ -22,6 +23,7 @@ export async function renderTournaments(root, sess) {
     if (!(e instanceof ApiError && e.status === 401)) clear(root).append(el('p', { class: 'msg err' }, errorText(e)));
     return;
   }
+  if (location.hash !== hash) return; // inzwischen weiternavigiert: die neue Seite nicht überschreiben
   const all = sess.can('tournaments.all');
   const canCreate = sess.can('tournaments', 'write') || sess.can('tournaments.all', 'write');
   const thisYear = String(new Date().getFullYear());

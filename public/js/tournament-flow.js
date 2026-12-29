@@ -1,14 +1,13 @@
 // Ablauf, Prüfung und Export eines Turniers (Design Turnierabrechnung 8.8, 8.10 und 8.15), oben im Turnier ab „In Abrechnung“.
 // Schaltflächen entstehen nur aus can und can_confirm des Servers, nie aus der Rolle. Nach jeder Aktion wird neu geladen.
 import { api, errorText, ApiError } from './api.js';
-import { el, flash, formatDateTime } from './dom.js';
+import { el, flash, formatDay } from './dom.js';
 import { formatEuro } from './money.js';
 
 const COMMENT_HINT = 'Bitte angeben, was geändert werden soll.';
 const COMMENT_MAX = 1000;
 const NOT_IN_LIST = 'nicht dabei';
 
-const day = (isoUtc) => formatDateTime(isoUtc).slice(0, 10);
 const fullName = (c) => [c.first_name, c.last_name].filter(Boolean).join(' ');
 
 /** Was außer offenen Bestätigungen den Wechsel auf „Zur Prüfung“ aufhält. */
@@ -30,7 +29,7 @@ export function confirmationText(c) {
   const by = c.confirmed_by_name;
   if (c.confirmation === 'none') return by ? `reicht nichts ein (festgehalten durch ${by})` : 'reicht nichts ein';
   if (c.confirmation !== 'submitted') return 'offen';
-  const at = c.confirmed_at ? ` am ${day(c.confirmed_at)}` : '';
+  const at = c.confirmed_at ? ` am ${formatDay(c.confirmed_at)}` : '';
   return by && by !== fullName(c) ? `bestätigt durch ${by}${at}` : `bestätigt${at}`;
 }
 
@@ -232,7 +231,7 @@ export function flowSection(v) {
   const describeExport = (e) => exportError(e, t);
   const exportButton = (kind, text) => el('button', { type: 'button', onclick: () => {
     if (last[kind]) {
-      ask({ title: text, text: `Zuletzt exportiert am ${day(last[kind].at)}. Noch einmal exportieren?`, button: 'Exportieren', run: () => act(fetchList(kind), describeExport) });
+      ask({ title: text, text: `Zuletzt exportiert am ${formatDay(last[kind].at)}. Noch einmal exportieren?`, button: 'Exportieren', run: () => act(fetchList(kind), describeExport) });
     } else now(fetchList(kind), describeExport);
   } }, text);
   const guests = last.guests || t.participants.some((p) => p.fee_case === 'guest');
@@ -257,7 +256,7 @@ export function flowSection(v) {
     accounting ? el('p', { class: 'hint' }, `${confirmed} von ${total} bestätigt. Sind alle bestätigt, geht das Turnier von selbst zur Prüfung.`) : null,
     ...data.blockers.map((code) => el('p', { class: 'warn blocker' }, blockerText(code, t.revision))),
     t.status === 'review' ? el('p', { class: 'hint' }, 'Zur Prüfung: Die Daten sind eingefroren und lassen sich nicht mehr ändern.') : null,
-    t.status === 'checked' ? el('p', { class: 'reviewed' }, `Geprüft durch ${t.reviewed_name || '?'} am ${day(t.reviewed_at)}.`) : null,
+    t.status === 'checked' ? el('p', { class: 'reviewed' }, `Geprüft durch ${t.reviewed_name || '?'} am ${formatDay(t.reviewed_at)}.`) : null,
     total && !planning ? el('table', { class: 'confirmations' }, el('tbody', {}, t.coaches.map(coachRow))) : null,
     review.length ? el('div', { class: 'toolbar review' }, review) : null,
     exportsBar,

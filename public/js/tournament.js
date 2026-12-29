@@ -514,26 +514,29 @@ function incomeForm(v, row) {
       el('button', { type: 'button', class: 'p', onclick: save }, row ? 'Einnahme speichern' : 'Einnahme hinzufügen')));
 }
 
-/** Tabelle Gesamt / Berlin / Brandenburg; ohne Aufteilung „–“. Auch für die Druckansicht. */
+/** Tabelle Gesamt / Berlin / Brandenburg, ohne Aufteilung „–“. Zählt niemand (mode bvbb): Gesamt / BVBB. Auch für die Druckansicht. */
 export function splitTable(s) {
   const h = s.heads;
   const dash = (x) => (x === null ? '–' : formatEuro(x));
   const rows = [['Ausgaben', 'expenses'], ['Einnahmen', 'income'], ['Zuschuss', 'subsidy']];
   const totals = { expenses: s.expenses.total, income: s.income.total, subsidy: s.subsidy_cents };
+  const bvbb = s.mode === 'bvbb';
+  const heads = bvbb ? ['BVBB'] : [`Berlin (${h.ber}/${h.total})`, `Brandenburg (${h.bra}/${h.total})`];
+  const shares = (key) => (bvbb ? [totals[key]] : [s.split ? s.split[key].ber : null, s.split ? s.split[key].bra : null]);
   return el('table', { class: 'split' },
     el('thead', {}, el('tr', {}, el('th', {}, ''), el('th', { class: 'num' }, 'Gesamt'),
-      el('th', { class: 'num' }, `Berlin (${h.ber}/${h.total})`), el('th', { class: 'num' }, `Brandenburg (${h.bra}/${h.total})`))),
+      heads.map((text) => el('th', { class: 'num' }, text)))),
     el('tbody', {}, rows.map(([label, key]) => el('tr', { class: key === 'subsidy' ? 'total' : null },
       el('th', {}, label),
       el('td', { class: 'num nowrap' }, formatEuro(totals[key])),
-      el('td', { class: 'num nowrap' }, dash(s.split ? s.split[key].ber : null)),
-      el('td', { class: 'num nowrap' }, dash(s.split ? s.split[key].bra : null))))));
+      shares(key).map((cents) => el('td', { class: 'num nowrap' }, dash(cents)))))));
 }
 
 /** Hinweise zur Aufteilung (keine zählenden Köpfe, Athleten ohne Bundesland). */
 export function splitHints(s) {
   const out = [];
-  if (s.split === null) out.push('Keine zählenden Athleten mit Bundesland. Abgesagte und Gastspieler zählen nicht.');
+  if (s.mode === 'bvbb') out.push('Niemand zählt für die Aufteilung auf Berlin und Brandenburg. Den Rest trägt der BVBB.');
+  else if (s.split === null) out.push('Keine zählenden Athleten mit Bundesland. Abgesagte und Gastspieler zählen nicht.');
   if (s.heads.no_state > 0) {
     out.push(s.heads.no_state === 1 ? '1 Athlet ohne Bundesland zählt nicht. Verein in der Vereinsliste prüfen.'
       : `${s.heads.no_state} Athleten ohne Bundesland zählen nicht. Verein in der Vereinsliste prüfen.`);
