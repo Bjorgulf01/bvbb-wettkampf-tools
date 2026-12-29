@@ -139,7 +139,8 @@ Jeder Punkt in Firefox und Safari. Für „Netzwerk“ die Entwicklerwerkzeuge �
 | T9 | Fall „Sonderregelung“ oder Gast ohne Satz | Betragsfeld öffnet sich sofort | | |
 | T10 | Ausgabe `5,20`, Zahler | Auswahl nur „Kreditkarte (BVBB)“ und man selbst; Ausgabe erscheint mit 5,20 € | | |
 | T11 | Turnier 30.12.2026 bis 02.01.2027 | erscheint unter Jahr 2026, kein Jahr 2027 in der Auswahl | | |
-| T12 | „Turnier löschen“ | Rückfrage; danach Übersicht ohne das Turnier | | |
+| T12 | „Turnier löschen“ bei einem Turnier, das noch nicht vorbei ist | Rückfrage; danach Übersicht ohne das Turnier | | |
+| T12a | Turnier mit vergangenem Enddatum öffnen (2c) | Status „In Abrechnung“, „Turnier löschen“ fehlt, Übersicht nennt „0 von n bestätigt“; Enddatum auf heute gesetzt: wieder „Planung“ und löschbar | | |
 | T13 | als `trainer-kaderpflege` ohne Zuordnung | Turnier fehlt in der Liste; direkter Aufruf zeigt „Turnier nicht gefunden.“ | | |
 | T14 | als `pruefer` | Turnier sichtbar, alles nur lesend, kein Löschen | | |
 | T15 | als `basis` | Kachel „Turniere“ gesperrt | | |

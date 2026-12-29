@@ -61,7 +61,8 @@ $setup = static function (bool $withCoaches = true): object {
                 fwrite(STDERR, $line . "\n");
             });
             (new AuthController($session, $users, $guard, new TestAuthProvider(TestAuthProvider::defaultPersonas()), $cfg, $clock))->routes($router);
-            (new TournamentsController($this->pdo, Permissions::fromDb($this->pdo), $guard))->routes($router);
+            // Uhr der Turniere: 20.02.2026, vor dem Beispielturnier, also in Planung.
+            (new TournamentsController($this->pdo, Permissions::fromDb($this->pdo), $guard, static fn(): int => 1771588800))->routes($router);
             $res = $router->dispatch(Request::fromParts('POST', '/api/auth/test-login', [], ['Content-Type' => 'application/json'], json_encode(['person' => $person])));
             if ($res->status !== 200) {
                 throw new RuntimeException('Anmeldung fehlgeschlagen: ' . $person);
@@ -380,9 +381,9 @@ return [
         [$b, $tokenB] = $env->as('trainer-kaderpflege');
         assertSame(false, $get($b, '/api/tournaments/' . $id)->body['can']['delete']);
         assertSame(403, $send($b, $tokenB, 'DELETE', '/api/tournaments/' . $id)->status);
-        $env->pdo->exec("UPDATE tournaments SET status = 'accounting'");
+        $env->pdo->exec("UPDATE tournaments SET status = 'accounting', start_date = '2026-02-01', end_date = '2026-02-02'");
         assertSame(403, $send($router, $token, 'DELETE', '/api/tournaments/' . $id)->status, 'ab Abrechnung nicht mehr');
-        $env->pdo->exec("UPDATE tournaments SET status = 'planning'");
+        $env->pdo->exec("UPDATE tournaments SET status = 'planning', end_date = '2026-03-01'");
         assertSame(['deleted' => true], $send($router, $token, 'DELETE', '/api/tournaments/' . $id)->body);
         assertSame(404, $get($router, '/api/tournaments/' . $id)->status);
         assertSame(0, $env->count('SELECT COUNT(*) FROM tournament_participants'));

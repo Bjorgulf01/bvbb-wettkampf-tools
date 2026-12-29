@@ -823,8 +823,8 @@ def print_view(s, bname):
     expect(pg.locator("section.settlement")).to_be_visible()
     check(f"{bname} P4: nach „Zurück“ alter Titel", pg.title() == "Turnier · BVBB", pg.title())
     # Review Focus 2: ohne zählende Köpfe „–“
-    nid = call(pg, "POST", "/api/tournaments", {"title": "Nur Absage", "place": "Cottbus", "start_date": "2026-06-01",
-                                               "end_date": "2026-06-01", "base_fee_cents": 9000})["id"]
+    nid = call(pg, "POST", "/api/tournaments", {"title": "Nur Absage", "place": "Cottbus", "start_date": "2035-06-01",
+                                               "end_date": "2035-06-01", "base_fee_cents": 9000})["id"]
     call(pg, "POST", f"/api/tournaments/{nid}/participants", {"player_id": used[0]["id"], "fee_case": "cancel"})
     pg.goto(BASE + f"/#/turniere/{nid}/druck")
     expect(pg.locator(".print-paper")).to_be_visible()
@@ -935,11 +935,12 @@ def tournaments_trainer(s, bname):
     row = pg.locator(f'tr[data-id="{tid}"]')
     expect(row).to_be_visible()
     text = row.inner_text()
-    check(f"{bname} T2: Zeile mit Termin, Status und Athleten", "27.02.–01.03.2026" in text and "Planung" in text, text)
+    check(f"{bname} T2: Zeile mit Termin, Status und Athleten", "27.02.–01.03.2026" in text and "In Abrechnung" in text
+          and re.search(r"0 von \d+ bestätigt", text) is not None, text)
     shown = row.locator("td").last.inner_text().strip()
     check(f"{bname} T25: Übersicht zeigt denselben Zuschuss wie die Abrechnung", euro_cents(shown) is not None
           and euro_cents(shown) == euro_cents(subsidy), (shown, subsidy))
-    dlg = new_tournament(pg, f"Silvester {bname}", "Cottbus", "2026-12-30", "2027-01-02", "90")
+    dlg = new_tournament(pg, f"Silvester {bname}", "Cottbus", "2030-12-30", "2031-01-02", "90")
     with pg.expect_response(lambda r: r.url.endswith("/api/tournaments") and r.request.method == "POST") as res:
         dlg.get_by_role("button", name="Anlegen").click()
     sid = res.value.json()["id"]
@@ -948,10 +949,10 @@ def tournaments_trainer(s, bname):
     silvester_settlement(pg, bname)
     pg.goto(BASE + "/#/turniere")
     year = pg.locator('label[data-filter="year"] select')
-    year.select_option("2026")
+    year.select_option("2030")
     expect(pg.locator(f'tr[data-id="{sid}"]')).to_be_visible()
     opts = year.locator("option").evaluate_all("os => os.map((o) => o.value)")
-    check(f"{bname} T8: Silvester-Turnier unter 2026, kein Jahr 2027 (Review Focus 5)", "2027" not in opts, opts)
+    check(f"{bname} T8: Silvester-Turnier unter 2030, kein Jahr 2031 (Review Focus 5)", "2031" not in opts, opts)
     count = pg.locator(".count").inner_text()
     check(f"{bname} T8: Zählung „n von m Turnieren“", re.fullmatch(r"\d+ von \d+ Turnieren", count) is not None, count)
     pg.locator('label[data-filter="search"] input').fill("Cottbus")
@@ -959,6 +960,9 @@ def tournaments_trainer(s, bname):
           and pg.locator(f'tr[data-id="{sid}"]').count() == 1)
     pg.locator(f'tr[data-id="{sid}"]').click()
     expect(pg).to_have_url(re.compile(rf"#/turniere/{sid}$"))
+    head = pg.locator(".toolbar", has_text=re.compile("Planung|In Abrechnung")).first
+    expect(head).to_be_visible()  # erst lesen, wenn das Turnier geladen ist
+    check(f"{bname} T8: künftiges Turnier steht in Planung", "Planung" in head.inner_text(), head.inner_text())
     pg.get_by_role("button", name="Turnier löschen").click()
     with pg.expect_response(lambda r: r.url.endswith(f"/api/tournaments/{sid}") and r.request.method == "DELETE"):
         pg.locator("dialog[open]").get_by_role("button", name="Löschen").click()

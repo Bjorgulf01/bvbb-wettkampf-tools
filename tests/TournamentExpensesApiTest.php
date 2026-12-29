@@ -42,7 +42,8 @@ $setup = static function (): object {
                 fwrite(STDERR, $line . "\n");
             });
             (new AuthController($session, $users, $guard, new TestAuthProvider(TestAuthProvider::defaultPersonas()), $cfg, $clock))->routes($router);
-            (new TournamentsController($this->pdo, Permissions::fromDb($this->pdo), $guard))->routes($router);
+            // Uhr der Turniere: 20.02.2026, vor dem Beispielturnier, also in Planung.
+            (new TournamentsController($this->pdo, Permissions::fromDb($this->pdo), $guard, static fn(): int => 1771588800))->routes($router);
             $res = $router->dispatch(Request::fromParts('POST', '/api/auth/test-login', [], ['Content-Type' => 'application/json'], json_encode(['person' => $person])));
             if ($res->status !== 200) {
                 throw new RuntimeException('Anmeldung fehlgeschlagen: ' . $person);

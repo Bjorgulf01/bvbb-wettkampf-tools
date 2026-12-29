@@ -69,6 +69,36 @@ final class TournamentRepo
         return $r;
     }
 
+    /**
+     * Wie find(), das Turnier bleibt bis zum Ende der Transaktion gesperrt. Muss die erste Abfrage der Transaktion
+     * sein, sonst lesen spätere Abfragen einen Stand von vor dem Warten auf die Sperre.
+     * @return array<string, mixed>|null
+     */
+    public function lock(int $id): ?array
+    {
+        $st = $this->pdo->prepare('SELECT id FROM tournaments WHERE id = ? FOR UPDATE');
+        $st->execute([$id]);
+        return $st->fetchColumn() === false ? null : $this->find($id);
+    }
+
+    /**
+     * Statuswechsel, nur wenn Status und Enddatum noch die gelesenen sind. Zurück auf Planung entfallen die Bestätigungen.
+     * @return bool false, wenn ein anderer schneller war
+     */
+    public function changeStatus(int $id, string $from, string $to, string $endDate): bool
+    {
+        $st = $this->pdo->prepare('UPDATE tournaments SET status = ? WHERE id = ? AND status = ? AND end_date = ?');
+        $st->execute([$to, $id, $from, $endDate]);
+        if ($st->rowCount() === 0) {
+            return false;
+        }
+        if ($to === 'planning') {
+            $this->pdo->prepare('UPDATE tournament_coaches SET confirmation = NULL, confirmed_at = NULL, confirmed_by = NULL WHERE tournament_id = ?')
+                ->execute([$id]);
+        }
+        return true;
+    }
+
     /** @return list<int> */
     public function coachIds(int $id): array
     {

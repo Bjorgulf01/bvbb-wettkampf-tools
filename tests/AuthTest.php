@@ -200,7 +200,7 @@ return [
             'admin' => [['audit' => 'read', 'calendar' => 'read', 'calendar.import' => 'write', 'calendar.nominations' => 'write',
                 'calendar.priority' => 'write', 'calendar.school_letters' => 'read', 'clubs' => 'write', 'coaches' => 'write', 'player.basic' => 'write', 'player.health_light' => 'read',
                 'player.private' => 'write', 'player.roster' => 'write', 'settings.fees' => 'write', 'tournaments' => 'write',
-                'tournaments.all' => 'write', 'users' => 'write'], null],
+                'tournaments.all' => 'write', 'tournaments.export' => 'write', 'tournaments.review' => 'write', 'users' => 'write'], null],
         ];
         foreach ($expect as $person => [$groups, $write]) {
             $store = [];
