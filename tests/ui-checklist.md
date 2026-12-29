@@ -162,6 +162,21 @@ Jeder Punkt in Firefox und Safari. Für „Netzwerk“ die Entwicklerwerkzeuge �
 | T26 | als `pruefer` | Einnahmen, Abrechnung und Erstattungen sichtbar, nichts bearbeitbar | | |
 | T27 | als `admin`: Betreuer mit Vorschuss entfernen | Meldung „Dieser Betreuer hat einen Vorschuss. Bitte erst den Vorschuss auf 0 setzen.“, Betreuer bleibt | | |
 
+## Bestätigen, prüfen, exportieren (Turnierabrechnung 2c: AB)
+
+| # | Schritt | Erwartet | Firefox | Safari |
+|---|---|---|---|---|
+| AB1 | Übersicht „Turniere“, ein Betreuer von zweien ist bestätigt | „In Abrechnung 1 von 2 bestätigt“ | | |
+| AB2 | als `trainer` im eigenen, vergangenen Turnier: „Meine Eingaben sind vollständig“ | „bestätigt am TT.MM.JJJJ“; Ausgaben und Vorschuss gesperrt mit Hinweis; bei anderen Betreuern nur „Reicht nichts ein“ | | |
+| AB2 | alle auf „Reicht nichts ein“ | „Mindestens ein Betreuer muss etwas einreichen.“, Status bleibt „In Abrechnung“ | | |
+| AB3 | der Letzte wird bestätigt | „Zur Prüfung“, alle Felder nur lesend | | |
+| AB4 | als `pruefer`: „Zurückgeben“ ohne, dann mit Kommentar | ohne Kommentar Meldung; mit Kommentar steht „Zurückgegeben: …“ oben, alle Bestätigungen sind aufgehoben | | |
+| AB5 | als `pruefer`: „Als geprüft markieren“, danach „Wieder öffnen“ mit Kommentar | „Geprüft durch … am …“; danach „Wieder geöffnet: …“ und „In Abrechnung“ | | |
+| AB6 | als `trainer` | keine Schaltflächen zum Prüfen und Exportieren | | |
+| AB7 | als `pruefer`: „Liste für netXP“, danach als `admin` einen Betrag ändern | CSV-Datei ohne Gastspieler; danach „Nach dem netXP-Export geändert: Name 60,00 € → 30,00 €“; erneuter Export fragt nach | | |
+| AB7 | Turnier mit Gastspieler | zusätzlich „Gastspieler (von Hand abrechnen)“ mit eigener Datei | | |
+| AB8 | Doppelklick auf jede Schaltfläche; Fenster 375 und 768 px breit | jede Aktion wirkt einmal; nichts läuft über den Rand | | |
+
 ## Druckansicht (Turnierabrechnung 2b)
 
 | # | Schritt | Erwartet | Firefox | Safari |

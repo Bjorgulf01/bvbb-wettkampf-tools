@@ -1,10 +1,11 @@
-// Turnier in Planung (Design Turnierabrechnung 8.2 bis 8.5): Stammdaten, Betreuer, Athleten mit Eigenanteil, Ausgaben.
+// Turnier (Design Turnierabrechnung 8.2 bis 8.5), oben der Ablauf aus tournament-flow.js: Stammdaten, Betreuer, Athleten mit Eigenanteil, Ausgaben.
 // Nach jeder Änderung wird das Turnier neu geladen und alles aus der Antwort angezeigt; der Browser rechnet nichts.
 // Ohne can.edit ist alles nur lesend. Beträge werden mit parseEuro umgewandelt und bei null nicht gesendet.
 import { api, errorText, ApiError } from './api.js';
 import { el, clear, flash, formatDate } from './dom.js';
 import { parseEuro, formatEuro, formatTerm } from './money.js';
 import { STATUS_TEXT, AMOUNT_HINT, END_BEFORE_START } from './tournaments.js';
+import { flowSection } from './tournament-flow.js';
 
 const CASES = [['normal', 'normal'], ['sibling', 'Geschwisterkind'], ['cancel', 'Absage'], ['guest', 'anderer Landesverband'], ['special', 'Sonderregelung']];
 const CASE_TEXT = Object.fromEntries(CASES);
@@ -22,8 +23,11 @@ function centsInput(cents) {
   return cents === null || cents === undefined ? '' : formatEuro(cents).replace(/\s*€$/, '').replace(/ /g, '');
 }
 
+const LOCKED = 'Sie haben Ihre Eingaben bestätigt. Zum Ändern die Bestätigung oben zurücknehmen.';
+
 function fail(e) {
-  if (!(e instanceof ApiError && e.status === 401)) flash(errorText(e), 'err');
+  if (e instanceof ApiError && e.status === 401) return;
+  flash(e.body && e.body.error === 'confirmed' ? LOCKED : errorText(e), 'err');
 }
 
 export async function renderTournament(root, sess, id) {
@@ -53,7 +57,9 @@ export async function renderTournament(root, sess, id) {
   }
   const scroll = window.scrollY;
   const reload = () => renderTournament(root, sess, id);
-  const view = { root, sess, id, t, data, edit, admin, players, coaches, reload };
+  // Wer selbst bestätigt ist, ändert Ausgaben und Vorschuss erst nach dem Zurücknehmen; der Server lehnt es sonst ab.
+  const locked = edit && !admin && t.coaches.some((c) => c.is_me && c.confirmation !== null);
+  const view = { root, sess, id, t, data, edit, admin, locked, players, coaches, reload };
 
   // Natives append setzt null als Text „null“ ein: leere Abschnitte vorher herausfiltern.
   clear(root).append(...[
@@ -65,6 +71,7 @@ export async function renderTournament(root, sess, id) {
     el('h1', { class: 'thead' }, t.title, el('small', {}, ' · ', t.place)),
     data.warnings.length ? el('div', { class: 'warn warnings' }, el('ul', {},
       data.warnings.map((w) => el('li', {}, WARNINGS[w.code] ? WARNINGS[w.code](w.detail) : w.code)))) : null,
+    flowSection(view),
     masterSection(view),
     coachesSection(view),
     athletesSection(view),
@@ -152,6 +159,7 @@ function coachesSection(v) {
     } catch (e) {
       if (e.body && e.body.error === 'self_removal') flash('Sich selbst kann man nicht als Betreuer entfernen.', 'err');
       else if (e.body && e.body.error === 'advance_set') flash('Dieser Betreuer hat einen Vorschuss. Bitte erst den Vorschuss auf 0 setzen.', 'err');
+      else if (e.body && e.body.error === 'confirmed') flash('Dieser Betreuer hat seine Eingaben bestätigt. Entfernen kann ihn nur der Administrator.', 'err');
       else fail(e);
       return;
     }
@@ -303,7 +311,7 @@ function overrideEditor(cents, reason, onSave, onCancel, saveText) {
 // ---------- Ausgaben ----------
 
 function expensesSection(v) {
-  const { t, edit, admin } = v;
+  const { t, edit, admin, locked } = v;
   const formBox = el('div');
   const payerName = (e) => e.payer_name || CARD;
   const remove = async (e) => {
@@ -330,7 +338,8 @@ function expensesSection(v) {
         el('button', { type: 'button', class: 'link', onclick: () => clear(formBox).append(expenseForm(v, e)) }, 'Bearbeiten'), ' · ',
         el('button', { type: 'button', class: 'link', onclick: () => remove(e) }, 'entfernen')] : null) : null))
       : el('tr', {}, el('td', { colspan: edit ? '8' : '7' }, 'Noch keine Ausgaben.')))));
-  if (edit) formBox.append(expenseForm(v, null));
+  if (locked) formBox.append(el('p', { class: 'hint locked' }, LOCKED));
+  else if (edit) formBox.append(expenseForm(v, null));
   return el('section', { class: 'panel expenses' }, el('h2', {}, 'Ausgaben'),
     el('p', { class: 'hint' }, admin ? `Zahler: ${CARD} oder ein Betreuer dieses Turniers.`
       : `Zahler: ${CARD} oder Sie selbst.`),
@@ -395,7 +404,7 @@ function expenseForm(v, row) {
         const l = form.querySelector(`label[data-field="${CSS.escape(names[f] || f)}"]`);
         if (l) { l.classList.add('bad'); l.querySelector('.fe').textContent = 'ungültig'; }
       }
-      msg.textContent = errorText(e);
+      msg.textContent = e.body && e.body.error === 'confirmed' ? LOCKED : errorText(e);
       msg.hidden = false;
       return;
     }
@@ -545,11 +554,11 @@ export function balanceText(cents) {
 }
 
 function reimbursementsSection(v) {
-  const { t, edit, admin, data } = v;
+  const { t, edit, admin, locked, data } = v;
   const mine = new Set(t.coaches.filter((c) => c.is_me).map((c) => c.coach_id));
   const list = data.settlement.reimbursements;
   const row = (r) => {
-    const canSet = edit && r.is_coach && (admin || mine.has(r.coach_id));
+    const canSet = edit && !locked && r.is_coach && (admin || mine.has(r.coach_id));
     let advance = el('td', { class: 'num nowrap' }, formatEuro(r.advance_cents));
     if (canSet) {
       const input = el('input', { type: 'text', class: 'advance', inputmode: 'decimal', size: '8', value: centsInput(r.advance_cents),
