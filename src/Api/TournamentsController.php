@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace App\Api;
 
 use App\Auth\AuthGuard;
+use App\Auth\User;
 use App\Domain\Fee;
 use App\Domain\PlayerInput;
 use App\Domain\TournamentAccess;
@@ -164,7 +165,7 @@ final class TournamentsController
             'tournament' => $tournament,
             'can' => [
                 'edit' => $access->canEdit($t['status'], $t['coach_ids']),
-                'delete' => $user !== null && $access->canDelete($t['status'], $t['created_by'], $user->id, $t['revision']),
+                'delete' => $this->canDelete($t, $access, $user),
                 'review' => $access->canReview($t['status']),
                 'reopen' => $access->canReopen($t['status']),
                 'export' => $access->canExport($t['status']),
@@ -173,6 +174,7 @@ final class TournamentsController
                 count($tournament['participants']), $settlement['heads']['no_state']),
             'warnings' => $this->tournaments->warnings($t['id']),
             'settlement' => $settlement,
+            ...$this->exports->summary($t),
             'options' => [
                 'accounts' => $labels($this->settings->list('account', true)),
                 'cost_items' => $labels($this->settings->list('cost_item', true)),
@@ -239,7 +241,7 @@ final class TournamentsController
             return self::notFound();
         }
         $user = $this->user();
-        if ($user === null || !$access->canDelete($t['status'], $t['created_by'], $user->id, $t['revision'])) {
+        if (!$this->canDelete($t, $access, $user)) {
             return Response::json(['error' => 'forbidden'], 403);
         }
         $this->transaction(function () use ($t, $user): void {
@@ -247,6 +249,12 @@ final class TournamentsController
             $this->audit->log($user->id, 'delete', 'tournament', $t['id'], 'tournament');
         });
         return Response::json(['deleted' => true]);
+    }
+
+    /** Ein exportiertes Turnier bleibt: Sonst fehlte der Nachweis, was netXP einzieht. */
+    private function canDelete(array $t, TournamentAccess $access, ?User $user): bool
+    {
+        return $user !== null && $access->canDelete($t['status'], $t['created_by'], $user->id, $t['revision']) && !$this->exports->exists($t['id']);
     }
 
     private function setCoaches(Request $r, array $params): Response

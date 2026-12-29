@@ -73,7 +73,13 @@ final class TournamentAccess
 
     public function canExport(string $status): bool
     {
-        return $status !== 'planning' && $this->can('tournaments.export', Permissions::WRITE);
+        return $status !== 'planning' && $this->mayExport();
+    }
+
+    /** Exportrecht unabhängig vom Status. */
+    public function mayExport(): bool
+    {
+        return $this->can('tournaments.export', Permissions::WRITE);
     }
 
     /**
