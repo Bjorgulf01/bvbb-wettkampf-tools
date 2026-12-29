@@ -306,12 +306,17 @@ def club_number(s, bname):
     pg.get_by_role("button", name="Speichern").click()
     expect(msg).to_contain_text("Diese Vereinsnummer ist schon vergeben.")
     check(f"{bname} VN1: vergebene Nummer abgelehnt", True)
-    number.fill(nos[bname])
-    pg.get_by_role("button", name="Speichern").click()
-    saved = pg.locator("table.clubs tbody tr", has_text=nos[bname])
-    expect(saved).to_have_count(1)
-    check(f"{bname} VN1: mit Nummer gespeichert, danach nur noch Text",
-          saved.get_by_label("Name", exact=True).input_value() == name and saved.get_by_label("Vereinsnummer").count() == 0)
+    # Zuerst vertippt gespeichert, dann berichtigt: Bis der Import sie bestätigt, bleibt die Nummer ein Eingabefeld.
+    for no in (nos[bname].replace("08-09", "08-08"), nos[bname]):
+        number.fill(no)
+        with pg.expect_response(lambda r: r.url.endswith("/api/clubs") and r.request.method == "GET") as loaded:
+            pg.get_by_role("button", name="Speichern").click()
+        stored = [c for c in loaded.value.json()["clubs"] if c["name"] == name]
+        check(f"{bname} VN1: {no} gespeichert und noch änderbar",
+              [(c["member_no"], c["member_no_fixed"]) for c in stored] == [(no, False)], stored)
+        index = [c["name"] for c in loaded.value.json()["clubs"]].index(name)
+        number = pg.locator("table.clubs tbody tr").nth(index).get_by_label("Vereinsnummer")
+        expect(number).to_have_value(no)
 
 
 def club_import(s, bname, first):
@@ -355,6 +360,8 @@ def club_import(s, bname, first):
         expect(panel).to_contain_text("Vereinsimport übernommen", timeout=20000)
         expect(pg.locator("table.clubs")).to_contain_text("08-0007")
         check(f"{bname} N4: Übernehmen aktualisiert die Vereinsliste", True)
+        check(f"{bname} N4: importierte Nummer ist fest, nur noch Text",
+              pg.locator("table.clubs tbody tr", has_text="08-0007").get_by_label("Vereinsnummer").count() == 0)
     else:
         panel.get_by_role("button", name="Abbrechen").click()
         expect(panel).to_have_count(0)

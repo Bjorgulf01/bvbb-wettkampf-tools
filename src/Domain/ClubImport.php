@@ -31,11 +31,11 @@ final class ClubImport
     /**
      * @param list<array{verein_nr:string, dbv_nr:?string, name:string, short_name:?string, print_name:?string, status:string, is_federation:bool}> $rows
      * @param list<array{id:int, member_no:?string, name:string, short:?string, state:?string, active:bool, aliases:list<string>}> $existing
-     * @return array{create: list<array>, update: list<array>, unchanged: int, skipped: list<array>, warnings: list<array>}
+     * @return array{create: list<array>, update: list<array>, unchanged: int, unchanged_ids: list<int>, skipped: list<array>, warnings: list<array>}
      */
     public static function plan(array $rows, array $existing): array
     {
-        $out = ['create' => [], 'update' => [], 'unchanged' => 0, 'skipped' => [], 'warnings' => []];
+        $out = ['create' => [], 'update' => [], 'unchanged' => 0, 'unchanged_ids' => [], 'skipped' => [], 'warnings' => []];
 
         $byMemberNo = [];
         /** @var array<string, list<string>> Schlüssel → Besitzer ('c<id>' vorhanden, 'n<row>' neu), für Namen */
@@ -199,6 +199,7 @@ final class ClubImport
                 $out['create'][] = ['row' => $n, 'member_no' => $memberNo, 'name' => $name, 'active' => $active, 'aliases' => $aliases];
             } elseif ($data === [] && $aliases === []) {
                 $out['unchanged']++;
+                $out['unchanged_ids'][] = $id;
             } else {
                 $out['update'][] = ['row' => $n, 'id' => $id, 'data' => $data, 'add_aliases' => $aliases];
             }

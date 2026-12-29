@@ -10,7 +10,7 @@ use PDO;
 /** Vereine. Vereine werden nie gelöscht, nur auf inaktiv gesetzt. */
 final class ClubRepo
 {
-    /** Von Hand pflegbare Felder. Eine vorhandene Vereinsnummer schützt der Controller. */
+    /** Von Hand pflegbare Felder. Eine vom Import bestätigte Vereinsnummer schützt der Controller. */
     public const EDITABLE = ['name', 'short', 'state', 'active', 'member_no'];
 
     public function __construct(private PDO $pdo)
@@ -28,7 +28,8 @@ final class ClubRepo
 
     /**
      * Alle Vereine, auch inaktive, sortiert nach Name. state ist '' (nicht gepflegt), 'BER' oder 'BRA'.
-     * @return list<array{id:int, member_no:?string, name:string, short:string, state:string, active:bool, aliases:list<string>}>
+     * member_no_fixed: Der Vereinsimport hat die Nummer gesetzt oder bestätigt, von Hand ist sie nicht mehr änderbar.
+     * @return list<array{id:int, member_no:?string, member_no_fixed:bool, name:string, short:string, state:string, active:bool, aliases:list<string>}>
      */
     public function all(): array
     {
@@ -37,12 +38,13 @@ final class ClubRepo
             $aliases[(int) $a['club_id']][] = (string) $a['alias'];
         }
         $list = [];
-        $rows = $this->pdo->query('SELECT id, member_no, name, short, state, active FROM clubs ORDER BY name, id')->fetchAll(PDO::FETCH_ASSOC);
+        $rows = $this->pdo->query('SELECT id, member_no, name, short, state, active, imported_at FROM clubs ORDER BY name, id')->fetchAll(PDO::FETCH_ASSOC);
         foreach ($rows as $c) {
             $id = (int) $c['id'];
             $list[] = [
                 'id' => $id,
                 'member_no' => $c['member_no'] !== null ? (string) $c['member_no'] : null,
+                'member_no_fixed' => (string) $c['member_no'] !== '' && $c['imported_at'] !== null,
                 'name' => (string) $c['name'],
                 'short' => (string) $c['short'],
                 'state' => (string) ($c['state'] ?? ''),
@@ -62,6 +64,15 @@ final class ClubRepo
         return (int) $this->pdo->lastInsertId();
     }
 
+    /** Vom Import bestätigte Vereinsnummer oder null. Der Verein bleibt bis zum Ende der Transaktion gesperrt. */
+    public function lockFixedMemberNo(int $id): ?string
+    {
+        $stmt = $this->pdo->prepare('SELECT member_no FROM clubs WHERE id = ? AND imported_at IS NOT NULL FOR UPDATE');
+        $stmt->execute([$id]);
+        $no = $stmt->fetchColumn();
+        return is_string($no) && $no !== '' ? $no : null;
+    }
+
     /**
      * Markiert einen Verein als aus nuLiga importiert (imported_at jetzt) und setzt, falls angegeben,
      * die Vereinsnummer. Nur für den Vereinsimport.
@@ -73,6 +84,12 @@ final class ClubRepo
             return;
         }
         $this->pdo->prepare('UPDATE clubs SET imported_at = NOW() WHERE id = ?')->execute([$id]);
+    }
+
+    /** Der Import hat den Verein unter seiner Nummer gefunden, ohne etwas zu ändern: Die Nummer gilt damit als bestätigt. */
+    public function confirmImported(int $id): void
+    {
+        $this->pdo->prepare('UPDATE clubs SET imported_at = NOW() WHERE id = ? AND imported_at IS NULL')->execute([$id]);
     }
 
     /**

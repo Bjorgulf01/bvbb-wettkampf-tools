@@ -26,7 +26,8 @@ use Throwable;
  *      bleiben unverändert. Fehlt ein Schlüssel, bleibt der Wert. aliases ersetzt alle Aliasnamen.
  *      Antwort {created:int, updated:int, clubs:[…]}.
  *      member_no (Vereinsnummer, 08-0000) ist Pflicht beim Anlegen und beim Ändern eines Vereins, der danach
- *      aktiv ist und noch keine hat. Eine vorhandene Nummer ändert nur der Import: eine andere ergibt 403.
+ *      aktiv ist und noch keine hat. Von Hand eingetragen bleibt sie änderbar (nicht löschbar), bis der Import sie
+ *      bestätigt (member_no_fixed). Danach ergibt eine andere 403.
  * Kein DELETE: Vereine werden nur auf inaktiv gesetzt.
  * Nach dem Speichern wird club_id aller Spieler aus ihrem Vereinstext neu abgeleitet.
  */
@@ -134,6 +135,9 @@ final class ClubsController
     {
         $plan = ClubImport::plan($clean, $this->clubs->all());
         $before = $this->clubIdsOfPlayers();
+        foreach ($plan['unchanged_ids'] as $id) {
+            $this->clubs->confirmImported($id);
+        }
         $updated = 0;
         $unchanged = $plan['unchanged'];
         foreach ($plan['create'] as $c) {
@@ -156,6 +160,7 @@ final class ClubsController
                 $fields[] = 'aliases';
             }
             if ($fields === []) {
+                $this->clubs->confirmImported($u['id']);
                 $unchanged++;
                 continue;
             }
@@ -266,8 +271,9 @@ final class ClubsController
 
         $existing = array_column($this->clubs->all(), null, 'id');
         foreach ($entries as $e) {
-            $current = is_int($e['id'] ?? null) ? ($existing[$e['id']]['member_no'] ?? '') : '';
-            if ($current !== '' && array_key_exists('member_no', $e) && self::text($e['member_no']) !== $current) {
+            $club = is_int($e['id'] ?? null) ? $existing[$e['id']] ?? null : null;
+            if ($club !== null && $club['member_no_fixed'] && array_key_exists('member_no', $e)
+                && self::text($e['member_no']) !== $club['member_no']) {
                 return Response::json(['error' => 'forbidden', 'fields' => ['member_no']], 403);
             }
         }
@@ -292,17 +298,32 @@ final class ClubsController
         }
 
         $user = $this->guard->currentUser();
-        $counts = $this->transaction(function () use ($valid, $user): ?array {
+        $error = null; // Grund, wenn die Transaktion zurückrollt
+        $counts = $this->transaction(function () use ($valid, $user, &$error): ?array {
             $created = 0;
             $updated = 0;
-            foreach ($valid as ['id' => $id, 'data' => $data, 'aliases' => $aliases]) {
+            foreach ($valid as $i => ['id' => $id, 'data' => $data, 'aliases' => $aliases]) {
                 $isNew = $id === null;
-                if ($isNew) {
-                    $id = $this->clubs->create($data);
-                    $changed = array_keys($data);
-                    $created++;
-                } else {
-                    $changed = $this->clubs->update($id, $data);
+                // Hat der Import die Nummer inzwischen bestätigt, bleibt sie stehen.
+                if (!$isNew && isset($data['member_no'])
+                    && !in_array($this->clubs->lockFixedMemberNo($id), [null, $data['member_no']], true)) {
+                    $error = Response::json(['error' => 'forbidden', 'fields' => ['member_no']], 403);
+                    return null;
+                }
+                try {
+                    if ($isNew) {
+                        $id = $this->clubs->create($data);
+                        $changed = array_keys($data);
+                        $created++;
+                    } else {
+                        $changed = $this->clubs->update($id, $data);
+                    }
+                } catch (PDOException $ex) {
+                    if (($ex->errorInfo[1] ?? null) === 1062 && str_contains((string) ($ex->errorInfo[2] ?? ''), 'uq_clubs_member_no')) {
+                        $error = Response::json(['error' => 'duplicate_member_no', 'fields' => ['clubs.' . $i . '.member_no']], 422);
+                        return null; // gleichzeitig vergeben: alles zurückrollen
+                    }
+                    throw $ex;
                 }
                 if ($aliases !== null) {
                     try {
@@ -311,7 +332,8 @@ final class ClubsController
                         }
                     } catch (PDOException $ex) {
                         if ($ex->getCode() === '23000') {
-                            return null; // Alias doppelt: alles zurückrollen
+                            $error = Response::json(['error' => 'duplicate_alias'], 422);
+                            return null; // alles zurückrollen
                         }
                         throw $ex;
                     }
@@ -325,7 +347,7 @@ final class ClubsController
             return ['created' => $created, 'updated' => $updated];
         });
         if ($counts === null) {
-            return Response::json(['error' => 'duplicate_alias'], 422);
+            return $error;
         }
         return Response::json($counts + ['clubs' => $this->clubs->all()]);
     }
@@ -436,11 +458,14 @@ final class ClubsController
                 $bad[] = 'active';
             }
         }
-        // Nummer: vorhandene sind oben geprüft und bleiben. Fehlen darf sie nur bei einem Verein, der inaktiv ist oder wird.
-        if (!in_array('id', $bad, true) && ($id === null || (string) $existing[$id]['member_no'] === '')) {
-            $given = $e['member_no'] ?? null;
-            $no = self::text($given);
-            $optional = $id !== null && !($data['active'] ?? $existing[$id]['active']);
+        // Nummer: Fehlen darf sie nur bei einem Verein, der noch keine hat und inaktiv ist oder wird. Ist schon eine
+        // gespeichert, wird nur eine andere geprüft (ob sie fest ist, steht oben).
+        $given = $e['member_no'] ?? null;
+        $no = self::text($given);
+        $stored = $id !== null ? (string) $existing[$id]['member_no'] : '';
+        $check = $stored === '' || array_key_exists('member_no', $e) && $no !== $stored;
+        if (!in_array('id', $bad, true) && $check) {
+            $optional = $id !== null && $stored === '' && !($data['active'] ?? $existing[$id]['active']);
             if ($no !== null && preg_match('/\A08-[0-9]{4}\z/', $no) === 1) {
                 $data['member_no'] = $no;
             } elseif (!$optional || $given !== null && $no !== '') {

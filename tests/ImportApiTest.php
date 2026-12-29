@@ -342,7 +342,7 @@ return [
         $res = $get($router, '/api/clubs');
         assertSame(200, $res->status);
         assertSame([
-            'id' => 2, 'member_no' => '02-001', 'name' => 'BC Potsdam', 'short' => 'BCP', 'state' => 'BRA', 'active' => true, 'aliases' => [],
+            'id' => 2, 'member_no' => '02-001', 'member_no_fixed' => false, 'name' => 'BC Potsdam', 'short' => 'BCP', 'state' => 'BRA', 'active' => true, 'aliases' => [],
         ], $res->body['clubs'][0], 'sortiert nach Name');
         assertSame(['BC Potsdam', 'SV Berliner Brauereien', 'TSV-Spandau'], array_column($res->body['clubs'], 'name'));
         assertSame(['TSV Spandau 1860'], $res->body['clubs'][2]['aliases']);
@@ -494,8 +494,26 @@ return [
         assertSame('08-0003', $env->pdo->query('SELECT member_no FROM clubs WHERE id = 3')->fetchColumn());
         assertSame('fields: active, member_no', $env->pdo->query("SELECT summary FROM audit_log WHERE summary LIKE '%member_no%'")->fetchColumn());
     },
-    'Vereine: vorhandene Nummer ist fest' => function () use ($setup, $send): void {
+    'Vereine: von Hand eingetragene Nummer bleibt änderbar' => function () use ($setup, $send, $get): void {
         $env = $setup();
+        [$router, $token] = $env->as('kaderpflege');
+        $put = static fn(array $club) => $send($router, $token, 'PUT', '/api/clubs', ['clubs' => [['id' => 3] + $club]]);
+        assertSame(200, $put(['member_no' => '08-0123'])->status);
+        assertSame(200, $put(['member_no' => '08-0132'])->status, 'Tippfehler berichtigt');
+        $club = array_column($get($router, '/api/clubs')->body['clubs'], null, 'id')[3];
+        assertSame(['08-0132', false], [$club['member_no'], $club['member_no_fixed']]);
+        foreach (['', null, '123'] as $i => $no) {
+            $res = $put(['member_no' => $no]);
+            assertSame(422, $res->status, 'leeren oder ungültig ' . $i);
+            assertSame(['clubs.0.member_no'], $res->body['fields']);
+        }
+        assertSame(422, $put(['active' => false, 'member_no' => ''])->status, 'auch inaktiv nicht leeren');
+        assertSame('08-0132', $env->pdo->query('SELECT member_no FROM clubs WHERE id = 3')->fetchColumn());
+        assertSame(2, $env->count("SELECT COUNT(*) FROM audit_log WHERE summary = 'fields: member_no'"));
+    },
+    'Vereine: vom Import bestätigte Nummer ist fest' => function () use ($setup, $send, $get): void {
+        $env = $setup();
+        $env->pdo->exec('UPDATE clubs SET imported_at = NOW() WHERE id = 2');
         [$router, $token] = $env->as('admin');
         $put = static fn(mixed $no) => $send($router, $token, 'PUT', '/api/clubs', ['clubs' => [
             ['id' => 1, 'short' => 'NEU'], ['id' => 2, 'member_no' => $no],
@@ -508,6 +526,7 @@ return [
         assertSame('SVBB', $env->pdo->query('SELECT short FROM clubs WHERE id = 1')->fetchColumn(), 'nichts gespeichert');
         assertSame(200, $put('02-001')->status, 'dieselbe Nummer');
         assertSame('02-001', $env->pdo->query('SELECT member_no FROM clubs WHERE id = 2')->fetchColumn());
+        assertSame(true, $get($router, '/api/clubs')->body['clubs'][0]['member_no_fixed']);
         assertSame(1, $env->count("SELECT COUNT(*) FROM audit_log WHERE object_type = 'club'"), 'keine Änderung, kein Eintrag');
     },
     'Vereine: doppelte Nummer' => function () use ($setup, $send): void {
@@ -524,6 +543,22 @@ return [
         }
         assertSame(3, $env->count('SELECT COUNT(*) FROM clubs'));
         assertSame('BCP', $env->pdo->query('SELECT short FROM clubs WHERE id = 2')->fetchColumn(), 'nichts gespeichert');
+    },
+    'Vereine: gleichzeitig vergebene Nummer ergibt 422 statt eines Serverfehlers' => function () use ($setup, $send): void {
+        $env = $setup();
+        [$router, $token] = $env->as('kaderpflege');
+        // Der Trigger spielt die zweite Anfrage: Beim Einfügen ist die Nummer schon vergeben.
+        $env->pdo->exec("CREATE TRIGGER tr_race BEFORE INSERT ON clubs FOR EACH ROW SET NEW.member_no = '01-001'");
+        try {
+            $res = $send($router, $token, 'PUT', '/api/clubs', ['clubs' => [
+                ['id' => 1, 'short' => 'NEU'], ['name' => 'Neu A', 'member_no' => '08-0123'],
+            ]]);
+        } finally {
+            $env->pdo->exec('DROP TRIGGER tr_race');
+        }
+        assertSame(422, $res->status);
+        assertSame(['error' => 'duplicate_member_no', 'fields' => ['clubs.1.member_no']], $res->body);
+        assertSame('SVBB', $env->pdo->query('SELECT short FROM clubs WHERE id = 1')->fetchColumn(), 'alles zurückgerollt');
     },
     'Import mit zu vielen Zeilen: 413' => function () use ($setup, $send): void {
         [$router, $token] = $setup()->as('kaderpflege');
