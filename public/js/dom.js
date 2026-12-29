@@ -52,6 +52,11 @@ export function formatDateTime(isoUtc) {
   return `${v.day}.${v.month}.${v.year} ${v.hour}:${v.minute}`;
 }
 
+/** Zeitstempel in UTC als Tag in deutscher Zeit, TT.MM.JJJJ. */
+export function formatDay(isoUtc) {
+  return formatDateTime(isoUtc).slice(0, 10);
+}
+
 /** Kurze Meldung oben auf der Seite. */
 export function flash(text, kind = 'ok') {
   const box = document.getElementById('flash');

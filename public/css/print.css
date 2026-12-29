@@ -24,8 +24,9 @@
 .print-paper p.balance { font-size: 11.5pt; }
 .draft-mark { text-align: center; font-weight: bold; font-size: 12pt; color: #b00020; border: 2px solid #b00020;
   padding: 3px 6px; margin-bottom: 10px; letter-spacing: .5px; }
+.revision-mark { text-align: center; font-weight: bold; font-size: 11pt; border: 1px solid #111; padding: 3px 6px; margin-bottom: 10px; }
 .signs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10mm; margin-top: 18mm; break-inside: avoid; page-break-inside: avoid; }
-.sign .line { border-bottom: 1px solid #111; height: 12mm; }
+.sign .line { border-bottom: 1px solid #111; min-height: 12mm; display: flex; align-items: flex-end; overflow-wrap: anywhere; font-size: 10.5pt; }
 .sign small { font-size: 9.5pt; }
 .print-foot { margin-top: 10mm; font-size: 9pt; color: #555; text-align: right; }
 

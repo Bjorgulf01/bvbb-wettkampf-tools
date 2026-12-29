@@ -8,7 +8,9 @@ declare(strict_types=1);
  * zusätzlich den Abnahmefall Friedrichsdorf mit neun erfundenen Athleten und dem Betreuer „Glimmer, Jost“ ohne Konto.
  * Ohne --ohne-spieler kommen danach die drei Beispielturniere aus testdata/beispielturniere.sql dazu und im Kalender der
  * Turnierplanung sechs von Hand angelegte Turniere (Sommerpause 2027, damit sie echten Listen nicht in die Quere kommen) mit
- * Prioritäten, Vormerkungen und einem schon in die Abrechnung übernommenen Turnier (6 Turniere der Abrechnung insgesamt).
+ * Prioritäten, Vormerkungen und einem schon in die Abrechnung übernommenen Turnier. Dazu fünf Turniere
+ * für Ablauf und Ausdruck (Plan 2c, Task 6): Planung, zur Prüfung, geprüft, ausgefallen, korrigierte Fassung 2; Friedrichsdorf ist in Abrechnung
+ * (11 Turniere der Abrechnung insgesamt).
  * Aufruf: docker compose -f tools/dev-env/docker-compose.dev.yml run --rm php php tools/dev-env/seed-preview.php [--ohne-spieler]
  * --ohne-spieler: ohne den Abnahmefall, ohne Beispielturniere, mit leerem Kalender und ohne Spieler (für den Rauchtest, der den Import mit 59 neuen Spielern prüft).
  * --migrationen=<Ordner>: Schema aus den SQL-Dateien dieses Ordners als reines SQL (wie phpMyAdmin) statt über den Migrator,
@@ -212,6 +214,46 @@ foreach ($planned as $i => [$title, $place, $start, $end, $deadline, $classes, $
         $calendar->linkTournament($eventId, $handedOver);
     }
 }
+
+// Ablauf und Ausdruck (Plan 2c, Task 6): jeder Status ist fest gespeichert, das Tagesdatum ändert daran nichts.
+$flow = new App\Repo\TournamentFlowRepo($pdo, $tournaments);
+$setStatus = $pdo->prepare('UPDATE tournaments SET status = ? WHERE id = ?');
+$setStatus->execute(['accounting', $fid]);
+$stage = static function (string $title, string $day, array $athletes, int $cents) use ($tournaments, $expense, $fees, $userIds, $tina, $glimmer, $tc, $playerId): int {
+    $id = $tournaments->create(['title' => $title, 'place' => 'Übungshausen', 'start_date' => $day, 'end_date' => $day, 'base_fee_cents' => 6000,
+        'account' => 'Wettkämpfe BER/BRA'] + $fees, $userIds['trainer'], $tina);
+    $tc->execute([$id, $glimmer]);
+    foreach ($athletes as [$name, $case, $fee]) {
+        $tournaments->addParticipant($id, $playerId($name), ['fee_case' => $case, 'fee_cents' => $fee, 'fee_overridden' => false, 'fee_reason' => null]);
+    }
+    $expense->execute([$id, $day, 'Unterkunft', $cents === 9000 ? 'Storno Hotel' : 'Hotel', $cents, null, $userIds['trainer']]);
+    return $id;
+};
+// Vereine mit Nummer, damit die Liste für netXP geht
+$team = [['Vorschau-Brandt', 'normal', 6000], ['Vorschau-Clausen', 'normal', 6000], ['Vorschau-Fuchs', 'normal', 6000]];
+$confirmAll = static function (int $id, string $at) use ($flow, $tina, $glimmer, $userIds): void {
+    $flow->confirm($id, $tina, 'submitted', $at, $userIds['trainer']);
+    $flow->confirm($id, $glimmer, 'none', $at, $userIds['trainer']);
+};
+$toReview = static function (int $id, string $day, string $at) use ($flow, $setStatus, $confirmAll): void {
+    $confirmAll($id, $at);
+    $flow->freeze(['id' => $id, 'start_date' => $day]);
+    $setStatus->execute(['review', $id]);
+};
+$stage('Beispiel: In Planung', '2035-05-05', $team, 30000);
+$toReview($stage('Beispiel: Zur Prüfung', '2026-04-18', $team, 30000), '2026-04-18', '2026-04-20 10:00:00');
+$done = $stage('Beispiel: Geprüft', '2026-04-25', $team, 30000);
+$toReview($done, '2026-04-25', '2026-04-27 10:00:00');
+$flow->check($done, null, 'Paul Prüfer', '2026-04-29 10:00:00');
+$cancelled = $stage('Beispiel: Ausgefallen', '2026-05-16', [['Vorschau-Brandt', 'cancel', 3000], ['Vorschau-Clausen', 'cancel', 3000]], 9000);
+$setStatus->execute(['accounting', $cancelled]);
+$second = $stage('Beispiel: Korrigierte Fassung', '2026-05-23', $team, 32500);
+$toReview($second, '2026-05-23', '2026-05-26 10:00:00');
+$flow->check($second, null, 'Paul Prüfer', '2026-05-28 10:00:00');
+$flow->reopen($second, 'Beispiel: Rechnung nachgereicht');
+$confirmAll($second, '2026-06-02 10:00:00');
+$setStatus->execute(['review', $second]);
+$flow->check($second, null, 'Paul Prüfer', '2026-06-04 10:00:00');
 
 $in = (new App\Repo\TournamentRepo($pdo))->settlementInputs($fid);
 $s = App\Domain\Settlement::compute($in['participants'], $in['expenses'], $in['incomes'], $in['coaches']);

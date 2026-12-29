@@ -79,6 +79,8 @@ docker compose -f tools/dev-env/docker-compose.dev.yml run --rm php php tools/pa
 
 **Von 1.7.0 auf 1.8.0:** zuerst `migrations/009_school_letters.sql` importieren. Sie legt das Recht für die Schulbefreiungen an, zunächst nur für `admin`. Neu ist die Seite „Schulbefreiungen“ im Turnierplan (Abschnitt „Turniere planen und bewerten“). `/api/health` meldet danach `"version":"1.8.0"`.
 
+**Von 1.8.0 auf 1.9.0:** zuerst `migrations/010_tournament_flow.sql`, dann `migrations/011_seed_tournament_flow.sql`, dann `migrations/012_frozen_club.sql` importieren. 010 legt Bestätigungen, eingefrorene Daten und Exporte an, 011 die Rechte zum Prüfen und Exportieren für `admin` und `reviewer`, 012 merkt sich beim Einfrieren den Verein. Neu ist der Ablauf eines Turniers vom Bestätigen bis „Geprüft“ mit der Liste für netXP (Abschnitt „Turnier abrechnen und prüfen“). **Achtung:** Alle vergangenen Turniere springen beim ersten Öffnen von „Planung“ auf „In Abrechnung“ und lassen sich dann nicht mehr löschen. Vereine ohne Vereinsnummer vorher ergänzen, sonst geht die Liste für netXP nicht. `/api/health` meldet danach `"version":"1.9.0"`.
+
 Gibt es später SSH, ersetzt `php bvbb-app/bin/migrate.php` Schritt 1.
 
 ## Vereine aus nuLiga importieren
@@ -133,7 +135,7 @@ Kachel „Turnierplanung“, Unterpunkt „Turnierplan“ (Plan `docs/superpower
 
 ## Turniere planen
 
-Stufe 2a der Turnierabrechnung (Entwurf `docs/superpowers/specs/2026-11-29-turnierabrechnung-design.md`). Die Abrechnung beschreibt der Abschnitt „Turniere abrechnen“, Bestätigung der Betreuer und Prüfung folgen mit Stufe 2c.
+Stufe 2a der Turnierabrechnung (Entwurf `docs/superpowers/specs/2026-11-29-turnierabrechnung-design.md`). Die Abrechnung beschreibt der Abschnitt „Turniere abrechnen“, Bestätigen, Prüfen und Export der Abschnitt „Turnier abrechnen und prüfen“.
 
 - **Rollen:** `trainer` (ebenso `trainer-leitung`) sieht und bearbeitet nur Turniere, bei denen er Betreuer ist, und legt neue an (er wird dabei selbst Betreuer). `pruefer` sieht alle Turniere nur lesend. `admin` sieht und bearbeitet alle. Löschen kann ein Turnier nur, wer es angelegt hat, oder `admin`, und nur in der Planung.
 - **Betreuerliste:** Reiter „Betreuer“ in der Kaderliste, gepflegt von `kaderpflege` und `admin`. Ein Betreuer wird mit dem Benutzerkonto verknüpft, über das er sich anmeldet; ohne Verknüpfung kann ein Trainer keine Turniere anlegen. Optional ist die Verknüpfung mit einem Kaderspieler (Warnung, wenn jemand im selben Turnier Athlet und Betreuer ist). Betreuer werden nicht gelöscht, nur passiv gesetzt. Kontodaten gehören nicht hierher, sie liegen in DiGS.
@@ -143,13 +145,32 @@ Stufe 2a der Turnierabrechnung (Entwurf `docs/superpowers/specs/2026-11-29-turni
 
 ## Turniere abrechnen
 
-Stufe 2b der Turnierabrechnung (Plan `docs/superpowers/plans/2026-12-02-turnierabrechnung-2b.md`). Alle Summen rechnet der Server in ganzen Cent; Turnieransicht, Übersicht und Druckansicht zeigen dieselben Werte. Bestätigen der Betreuer, Prüfung und Sperre folgen mit Stufe 2c.
+Stufe 2b der Turnierabrechnung (Plan `docs/superpowers/plans/2026-12-02-turnierabrechnung-2b.md`). Alle Summen rechnet der Server in ganzen Cent; Turnieransicht, Übersicht und Druckansicht zeigen dieselben Werte. Bestätigen der Betreuer, Prüfung und Sperre beschreibt der Abschnitt „Turnier abrechnen und prüfen“.
 
 - **Einnahmen:** Die Eigenanteile der Athleten (auch von Absagen und Gästen) und sonstige Einnahmen, zum Beispiel ein Zuschuss eines Vereins (Korrekturen mit Minus). Sonstige Einnahmen trägt jeder ein, der das Turnier bearbeiten darf.
 - **Vorschuss und Erstattung:** Jeder Betreuer trägt seinen eigenen Vorschuss ein, `admin` für alle. Je Betreuer gilt Auslagen minus Vorschuss: positiv ist eine Erstattung, negativ eine „Rückzahlung an den Verband“. Auslagen eines Zahlers, der inzwischen kein Betreuer mehr ist, bleiben mit „(nicht mehr Betreuer)“ in der Liste.
-- **Aufteilung Berlin/Brandenburg:** pro Kopf nach dem Bundesland des Vereins. Abgesagte Athleten und Gäste aus anderen Landesverbänden zählen nicht, Athleten ohne Bundesland auch nicht (Hinweis in der Abrechnung). Berlin wird kaufmännisch auf den Cent gerundet, Brandenburg erhält den Rest. Ohne zählende Athleten steht „–“ statt einer Aufteilung.
+- **Aufteilung Berlin/Brandenburg:** pro Kopf nach dem Bundesland des Vereins. Abgesagte Athleten und Gäste aus anderen Landesverbänden zählen nicht, Athleten ohne Bundesland auch nicht (Hinweis in der Abrechnung). Berlin wird kaufmännisch auf den Cent gerundet, Brandenburg erhält den Rest. Zählt niemand, zum Beispiel weil das Turnier ausgefallen ist, trägt der BVBB den Rest: Statt der beiden Länder steht die Spalte „BVBB“.
 - **Übersicht:** Die Spalte „Zuschuss“ zeigt Ausgaben minus Einnahmen.
-- **Druckansicht:** Schaltfläche „Druckansicht“ im Turnier, dann „Drucken / Als PDF speichern“. Der Browser schlägt als Dateinamen `JJJJ-MM-TT_Ort_Maßnahme` vor. Jede Seite trägt „Entwurf, nicht geprüft“, bis die Prüfung mit Stufe 2c kommt. Im Ausdruck stehen nie Kontaktdaten, Geburtsdatum oder SpoMed- und Anti-Doping-Texte.
+- **Druckansicht:** Schaltfläche „Druckansicht“ im Turnier, dann „Drucken / Als PDF speichern“. Der Browser schlägt als Dateinamen `JJJJ-MM-TT_Ort_Maßnahme` vor. Jede Seite trägt „Entwurf, nicht geprüft“, bis das Turnier geprüft ist. Danach stehen Name und Datum des Prüfers im Feld „sachlich und rechnerisch richtig“. Eine korrigierte Fassung nennt auf jeder Seite die Fassung, die sie ersetzt, und der Dateiname endet auf `_Fassung-2`. Im Ausdruck stehen nie Kontaktdaten, Geburtsdatum oder SpoMed- und Anti-Doping-Texte.
+
+## Turnier abrechnen und prüfen
+
+Stufe 2c der Turnierabrechnung (Plan `docs/superpowers/plans/2026-12-28-turnierabrechnung-2c.md`). Der Abschnitt „Ablauf“ steht oben im Turnier.
+
+1. **In Abrechnung:** ab dem Tag nach dem Enddatum, beim nächsten Öffnen. Ein falsches Enddatum auf heute oder später gesetzt bringt das Turnier zurück in die Planung.
+2. **Bestätigen:** Jeder Betreuer setzt „Meine Eingaben sind vollständig“. Danach sind seine Ausgaben und sein Vorschuss gesperrt, bis er es zurücknimmt. Für andere lässt sich „Reicht nichts ein“ festhalten, solange sie weder Auslagen noch Vorschuss haben. Mindestens ein Betreuer muss etwas einreichen.
+3. **Zur Prüfung:** von selbst, sobald alle bestätigt sind, mindestens ein Athlet eingetragen ist und keinem zählenden Athleten das Bundesland fehlt. Dann sind alle Daten eingefroren.
+4. **Geprüft:** Der Prüfer markiert das Turnier als geprüft oder gibt es mit Kommentar zurück. „Wieder öffnen“ geht auch danach, ebenfalls mit Kommentar. Dabei bleiben Vereine und Kaderdaten auf dem Stand der ersten Prüfung, und es entsteht eine korrigierte Fassung.
+
+- **Liste für netXP:** CSV aller Athleten mit einem Betrag über 0 €, ohne Gastspieler. Fehlt eine Vereinsnummer, wird nicht exportiert, und die App nennt die Vereine. Gastspieler stehen in einer eigenen Liste zum Abrechnen von Hand. Ändert sich nach dem Export etwas, zeigt das Turnier alt und neu. Exportierte und schon einmal geprüfte Turniere lassen sich nicht mehr löschen.
+
+| | `admin` | `reviewer` | `coach`, `lead_coach` |
+|---|---|---|---|
+| eigene Eingaben bestätigen | ja | ja | ja |
+| „Reicht nichts ein“ für andere | ja | ja | im eigenen Turnier |
+| „Eingaben vollständig“ für andere | ja | ja | – |
+| prüfen, zurückgeben, wieder öffnen | ja | ja | – |
+| Listen für netXP und Gastspieler | ja | ja | – |
 
 ## Beispielturniere (nur Test-Webspace)
 
@@ -169,7 +190,7 @@ Lokal prüft `tools/dev-env/check-abnahme.php` die Zeilen zu `/api/health`, zu g
 
 | Prüfung | Erwartet |
 |---|---|
-| `https://…/api/health` | `{"ok":true,"version":"1.8.0"}` (die Version des Pakets). Bei einem Datenbankfehler oder fehlendem Sitzungsordner `{"ok":false}` mit Status 503, ohne Details |
+| `https://…/api/health` | `{"ok":true,"version":"1.9.0"}` (die Version des Pakets). Bei einem Datenbankfehler oder fehlendem Sitzungsordner `{"ok":false}` mit Status 503, ohne Details |
 | `http://…` (ohne s) | leitet auf `https://…` um, **bevor** nach einem Passwort gefragt wird (siehe unten) |
 | `https://…/.htaccess`, `https://…/.user.ini` | 403 |
 | `https://…/src/Config.php`, `https://…/migrations/001_core.sql`, `https://…/config.php`, `https://…/bvbb-app/config.php` | 403 oder 404 |

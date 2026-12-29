@@ -157,7 +157,7 @@ Jeder Punkt in Firefox und Safari. Für „Netzwerk“ die Entwicklerwerkzeuge �
 | T21 | als `trainer`: sonstige Einnahme „Zuschuss Verein“ `20,00` | erscheint unter „Einnahmen“; „Gesamteinnahmen“ steigt um 20,00 € | | |
 | T22 | Abschnitt „Abrechnung“ | Gesamt / Berlin (x/n) / Brandenburg (y/n) mit Ausgaben, Einnahmen, Zuschuss; Berlin + Brandenburg = Gesamt | | |
 | T23 | eigenen Vorschuss `100,00` ohne Auslagen | „Rückzahlung an den Verband 100,00 €“; Vorschuss anderer Betreuer nicht bearbeitbar | | |
-| T24 | Turnier nur mit einer Absage | Berlin und Brandenburg „–“, Hinweis „Keine zählenden Athleten mit Bundesland …“ | | |
+| T24 | Turnier nur mit einer Absage | Spalten „Gesamt“ und „BVBB“ statt der Länder, Hinweis „… Den Rest trägt der BVBB.“ | | |
 | T25 | Übersicht „Turniere“ | Spalte „Zuschuss“ zeigt denselben Betrag wie die Abrechnung | | |
 | T26 | als `pruefer` | Einnahmen, Abrechnung und Erstattungen sichtbar, nichts bearbeitbar | | |
 | T27 | als `admin`: Betreuer mit Vorschuss entfernen | Meldung „Dieser Betreuer hat einen Vorschuss. Bitte erst den Vorschuss auf 0 setzen.“, Betreuer bleibt | | |
@@ -186,8 +186,17 @@ Jeder Punkt in Firefox und Safari. Für „Netzwerk“ die Entwicklerwerkzeuge �
 | P3 | als `admin` | keine E-Mail-Adresse, Telefonnummer, kein Geburtsdatum, kein SpoMed- oder Anti-Doping-Text | | |
 | P4 | „Drucken / Als PDF speichern“ | vorgeschlagener Dateiname `2026-02-27_Friedrichsdorf_A-RLT-U11-U13`; Leiste und Schaltflächen nicht im PDF | | |
 | P5 | PDF über zwei Seiten (Firefox am PC, Safari auf dem iPad) | „Entwurf, nicht geprüft“ oben auf jeder Seite; keine Tabellenzeile über zwei Seiten getrennt; Tabellenkopf wiederholt | | |
-| P6 | Turnier nur mit einer Absage: Druckansicht | Berlin und Brandenburg „–“ mit Hinweis | | |
+| P6 | Turnier nur mit einer Absage: Druckansicht | Spalten „Gesamt“ und „BVBB“, kein Berlin und Brandenburg | | |
 | P7 | als `trainer-kaderpflege` ohne Zuordnung: `#/turniere/{id}/druck` | „Turnier nicht gefunden.“ | | |
+
+## Ausdruck nach der Prüfung (Turnierabrechnung 2c: AD)
+
+| # | Schritt | Erwartet | Firefox | Safari |
+|---|---|---|---|---|
+| AD1 | „Beispiel: Zur Prüfung“ und „Beispiel: Geprüft“: Druckansicht | zur Prüfung „Entwurf, nicht geprüft“ auf jeder Seite; geprüft ohne Vermerk, Name und Datum des Prüfers im Feld „sachlich und rechnerisch richtig“ | | |
+| AD2 | „Beispiel: Korrigierte Fassung“: Druckansicht und PDF | „Korrigierte Fassung 2, ersetzt die Fassung vom 28.05.2026“ auf jeder Seite, Dateiname endet auf `_Fassung-2`; nach „Wieder öffnen“ nur der Entwurfsvermerk | | |
+| AD3 | „Beispiel: Ausgefallen“: Turnier und Druckansicht | Spalten „Gesamt“ und „BVBB“, kein Berlin und Brandenburg | | |
+| AD4 | Friedrichsdorf: Übersicht, Turnier, Ausdruck, Liste für netXP | überall dieselben Beträge (Zuschuss 615,11 €, Eigenanteile zusammen 843,50 €). In der Vorschau fehlt zwei Vereinen die Nummer: vorher eintragen | | |
 
 ## Turnierplanung (Teil A ab 1.6.0: TP; Teil B ab 1.7.0: TL, TU, TA, TE)
 
