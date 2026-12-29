@@ -75,9 +75,13 @@ export async function renderClubs(root, sess, imported = null) {
       active: el('input', { type: 'checkbox', checked: c.active, 'aria-label': 'aktiv' }),
       aliases: el('input', { type: 'text', value: c.aliases.join('; '), 'aria-label': 'Aliasnamen' }),
     };
+    // Eine vorhandene Nummer ändert nur der Import, deshalb hier nur Text.
+    if (!c.member_no) {
+      inputs.member_no = el('input', { type: 'text', value: '', maxlength: '20', placeholder: '08-0000', 'aria-label': 'Vereinsnummer' });
+    }
     entries.push({ orig: c, inputs });
     const tr = el('tr', {}, el('td', {}, inputs.name), el('td', {}, inputs.short), el('td', {}, inputs.state),
-      el('td', {}, el('label', {}, inputs.active, ' aktiv')), el('td', {}, inputs.aliases), el('td', {}, c.member_no || ''));
+      el('td', {}, el('label', {}, inputs.active, ' aktiv')), el('td', {}, inputs.aliases), el('td', {}, inputs.member_no || c.member_no));
     if (c.id !== undefined) trs.push({ club: c, tr });
     tbody.append(tr);
     return inputs;
@@ -168,6 +172,7 @@ export async function renderClubs(root, sess, imported = null) {
     const rowOf = []; // Index in changes => Eintrag in der Tabelle (für Fehlermeldungen)
     for (const entry of entries) {
       const { orig, inputs } = entry;
+      for (const input of Object.values(inputs)) { input.classList.remove('bad'); input.removeAttribute('aria-invalid'); }
       rowOf[changes.length] = entry;
       const now = {
         name: inputs.name.value.trim(),
@@ -176,12 +181,15 @@ export async function renderClubs(root, sess, imported = null) {
         active: inputs.active.checked,
         aliases: inputs.aliases.value.split(';').map((a) => a.trim()).filter(Boolean),
       };
+      const memberNo = inputs.member_no ? inputs.member_no.value.trim() : '';
+      if (memberNo) now.member_no = memberNo;
       if (orig.id === undefined) {
         if (now.name) changes.push(now);
         continue;
       }
       const diff = { id: orig.id };
       for (const k of ['name', 'short', 'state', 'active']) if (now[k] !== orig[k]) diff[k] = now[k];
+      if (memberNo) diff.member_no = memberNo;
       if (now.aliases.join('\n') !== orig.aliases.join('\n')) diff.aliases = now.aliases;
       if (Object.keys(diff).length > 1) changes.push(diff);
     }
@@ -192,7 +200,7 @@ export async function renderClubs(root, sess, imported = null) {
       renderClubs(root, sess);
     } catch (e) {
       // Pfade wie clubs.2.state auf den Verein und die Spalte zurückführen, Feld markieren.
-      const names = { name: 'Name', short: 'Kürzel', state: 'Bundesland', active: 'Status', aliases: 'Aliasnamen', id: 'Verein' };
+      const names = { name: 'Name', short: 'Kürzel', state: 'Bundesland', active: 'Status', aliases: 'Aliasnamen', member_no: 'Vereinsnummer', id: 'Verein' };
       const where = [];
       for (const f of (e.body && e.body.fields) || []) {
         const m = /^clubs\.(\d+)\.(\w+)$/.exec(f);
@@ -203,8 +211,9 @@ export async function renderClubs(root, sess, imported = null) {
         input.setAttribute('aria-invalid', 'true');
         where.push(`${entry.inputs.name.value.trim() || 'neuer Verein'}: ${names[m[2]] || m[2]}`);
       }
+      const noNumber = e.body && e.body.error === 'invalid' && (e.body.fields || []).some((f) => f.endsWith('.member_no'));
       msg.textContent = where.length
-        ? errorText(new ApiError(e.status, { error: e.body.error })) + ' Betroffen: ' + where.join('; ')
+        ? (noNumber ? 'Vereinsnummer fehlt oder ist ungültig (Format 08-0000).' : errorText(new ApiError(e.status, { error: e.body.error }))) + ' Betroffen: ' + where.join('; ')
         : errorText(e);
       msg.hidden = false;
     }
@@ -219,12 +228,13 @@ export async function renderClubs(root, sess, imported = null) {
       canWrite ? el('button', { type: 'button', class: 'p', onclick: save }, 'Speichern') : null,
       canWrite ? el('button', { type: 'button', onclick: pickImport }, 'Vereine aus nuLiga importieren') : null),
     canWrite ? el('p', { class: 'msg' }, 'Aliasnamen mit Semikolon trennen. Vereine werden nicht gelöscht, sondern auf inaktiv gesetzt. '
+      + 'Jeder aktive Verein braucht seine Vereinsnummer (Format 08-0000), eine vorhandene ändert nur der Import. '
       + 'Das Bundesland entscheidet, welches Amt fördert, und wird nie automatisch gesetzt.') : null,
     canWrite ? importBox : null,
     canWrite ? stateHint : null,
     msg,
     el('div', { class: 'sc' }, el('table', { class: 'clubs' },
-      el('thead', {}, el('tr', {}, ['Name', 'Kürzel', 'Bundesland', 'Status', 'Aliasnamen', 'Mitgliedsnummer'].map((h) => el('th', {}, h)))),
+      el('thead', {}, el('tr', {}, ['Name', 'Kürzel', 'Bundesland', 'Status', 'Aliasnamen', 'Vereinsnummer'].map((h) => el('th', {}, h)))),
       tbody)),
   );
   if (imported && canWrite) showResult(imported.file, imported.parsed, imported.res, true);

@@ -354,8 +354,8 @@ return [
         $env = $setup();
         [$router, $token] = $env->as('kaderpflege');
         $res = $send($router, $token, 'PUT', '/api/clubs', ['clubs' => [
-            ['id' => 3, 'name' => 'TSV-Spandau', 'short' => 'TSVS', 'state' => 'BER', 'aliases' => ['TSV Spandau 1860', ' Spandau ']],
-            ['name' => 'Neuer Verein e.V.', 'short' => '', 'state' => null, 'aliases' => []],
+            ['id' => 3, 'name' => 'TSV-Spandau', 'member_no' => '08-0003', 'short' => 'TSVS', 'state' => 'BER', 'aliases' => ['TSV Spandau 1860', ' Spandau ']],
+            ['name' => 'Neuer Verein e.V.', 'member_no' => '08-0004', 'short' => '', 'state' => null, 'aliases' => []],
         ]]);
         assertSame(200, $res->status);
         assertSame([1, 1], [$res->body['created'], $res->body['updated']]);
@@ -371,7 +371,7 @@ return [
         $env = $setup();
         [$router, $token] = $env->as('kaderpflege');
         $send($router, $token, 'PUT', '/api/clubs', ['clubs' => [
-            ['name' => 'Neuer Verein e.V.', 'short' => 'NVE', 'state' => 'BRA'],
+            ['name' => 'Neuer Verein e.V.', 'member_no' => '08-0004', 'short' => 'NVE', 'state' => 'BRA'],
             ['id' => 2, 'name' => 'BC Potsdam', 'short' => 'BCP', 'state' => 'BRA', 'active' => false],
         ]]);
         $byId = array_column($get($router, '/api/players')->body['players'], null, 'id');
@@ -398,15 +398,15 @@ return [
         assertSame(403, $router->dispatch(Request::fromParts('PUT', '/api/clubs', [], ['Content-Type' => 'application/json'], json_encode($body)))->status);
         assertSame('SV Berliner Brauereien', $env->pdo->query('SELECT name FROM clubs WHERE id = 1')->fetchColumn());
     },
-    'Vereine speichern: Mitgliedsnummer und unbekannte Felder 403, nichts gespeichert' => function () use ($setup, $send): void {
+    'Vereine speichern: nicht schreibbare und unbekannte Felder 403, nichts gespeichert' => function () use ($setup, $send): void {
         $env = $setup();
         [$router, $token] = $env->as('kaderpflege');
         $res = $send($router, $token, 'PUT', '/api/clubs', ['clubs' => [
             ['id' => 2, 'name' => 'BC Potsdam', 'short' => 'BCP', 'state' => 'BER'],
-            ['id' => 1, 'name' => 'SV Berliner Brauereien', 'member_no' => '99', 'imported_at' => '2026-01-01'],
+            ['id' => 1, 'name' => 'SV Berliner Brauereien', 'imported_at' => '2026-01-01', 'mehr' => 1],
         ]]);
         assertSame(403, $res->status);
-        assertSame(['error' => 'forbidden', 'fields' => ['member_no', 'imported_at']], $res->body);
+        assertSame(['error' => 'forbidden', 'fields' => ['imported_at', 'mehr']], $res->body);
         assertSame('BRA', $env->pdo->query('SELECT state FROM clubs WHERE id = 2')->fetchColumn());
     },
     'Vereine speichern: ungültige Werte 422 mit Pfad, nichts gespeichert' => function () use ($setup, $send): void {
@@ -415,7 +415,7 @@ return [
         $res = $send($router, $token, 'PUT', '/api/clubs', ['clubs' => [
             ['id' => 2, 'name' => 'BC Potsdam', 'state' => 'BER'],
             ['id' => 99, 'name' => 'Unbekannt'],
-            ['name' => '  ', 'state' => 'ber', 'short' => str_repeat('x', 21), 'active' => 1, 'aliases' => 'TSV'],
+            ['name' => '  ', 'member_no' => '08-0004', 'state' => 'ber', 'short' => str_repeat('x', 21), 'active' => 1, 'aliases' => 'TSV'],
         ]]);
         assertSame(422, $res->status);
         assertSame(['clubs.1.id', 'clubs.2.name', 'clubs.2.short', 'clubs.2.state', 'clubs.2.active', 'clubs.2.aliases'], $res->body['fields']);
@@ -442,9 +442,9 @@ return [
         $env = $setup();
         [$router, $token] = $env->as('kaderpflege');
         foreach ([
-            [['name' => ' bc  POTSDAM ', 'state' => 'BRA']],
-            [['name' => 'Neuer Verein'], ['name' => 'neuer verein']],
-            [['id' => 3, 'name' => 'SV Berliner Brauereien']],
+            [['name' => ' bc  POTSDAM ', 'member_no' => '08-0004', 'state' => 'BRA']],
+            [['name' => 'Neuer Verein', 'member_no' => '08-0004'], ['name' => 'neuer verein', 'member_no' => '08-0005']],
+            [['id' => 3, 'name' => 'SV Berliner Brauereien', 'member_no' => '08-0003']],
         ] as $i => $clubs) {
             $res = $send($router, $token, 'PUT', '/api/clubs', ['clubs' => $clubs]);
             assertSame(422, $res->status, 'Fall ' . $i);
@@ -456,6 +456,74 @@ return [
             ['id' => 1, 'name' => 'BC Potsdam Nord'], ['id' => 2, 'name' => 'SV Berliner Brauereien'],
         ]]);
         assertSame(200, $res->status, 'geprüft wird der Stand nach dem Speichern, nicht ein Zwischenstand');
+    },
+    'Vereine: neue Vereine brauchen eine Nummer' => function () use ($setup, $send, $get): void {
+        $env = $setup();
+        [$router, $token] = $env->as('kaderpflege');
+        $put = static fn(array $club) => $send($router, $token, 'PUT', '/api/clubs', ['clubs' => [$club]]);
+        $new = ['name' => 'Neuer Verein e.V.', 'state' => 'BER'];
+        $res = $put($new);
+        assertSame(422, $res->status);
+        assertSame(['error' => 'invalid', 'fields' => ['clubs.0.member_no']], $res->body);
+        foreach (['', null, '123', '8-0123', '09-0123', '08-01234', "08-0123\n", '08-012a', '08-０１２３', 80123, ['08-0123']] as $i => $no) {
+            $res = $put($new + ['member_no' => $no]);
+            assertSame(422, $res->status, 'Wert ' . $i);
+            assertSame(['clubs.0.member_no'], $res->body['fields'], 'Wert ' . $i);
+        }
+        assertSame(422, $put($new + ['active' => false])->status, 'auch ein inaktiver neuer Verein braucht sie');
+        assertSame(3, $env->count('SELECT COUNT(*) FROM clubs'));
+        assertSame(200, $put($new + ['member_no' => ' 08-0123 '])->status);
+        $clubs = array_column($get($router, '/api/clubs')->body['clubs'], null, 'name');
+        assertSame('08-0123', $clubs['Neuer Verein e.V.']['member_no']);
+        assertSame(1, $env->count("SELECT COUNT(*) FROM clubs WHERE member_no = '08-0123' AND imported_at IS NULL"), 'imported_at setzt nur der Import');
+    },
+    'Vereine: aktiver Verein ohne Nummer braucht sie beim Ändern' => function () use ($setup, $send): void {
+        $env = $setup();
+        [$router, $token] = $env->as('kaderpflege');
+        $put = static fn(array $club) => $send($router, $token, 'PUT', '/api/clubs', ['clubs' => [['id' => 3] + $club]]);
+        $res = $put(['short' => 'TSVS']);
+        assertSame(422, $res->status);
+        assertSame(['clubs.0.member_no'], $res->body['fields']);
+        assertSame(422, $put(['active' => false, 'member_no' => '123'])->status, 'eine falsche Nummer nie');
+        assertSame(200, $put(['active' => false])->status);
+        assertSame(200, $put(['short' => 'TSVS'])->status, 'inaktiv und bleibt inaktiv');
+        assertSame(200, $put(['short' => 'TSV Sp', 'member_no' => ''])->status, 'inaktiv, Feld leer');
+        assertSame(422, $put(['active' => true])->status, 'wieder aktiv nur mit Nummer');
+        assertSame(200, $put(['active' => true, 'member_no' => '08-0003'])->status);
+        assertSame(200, $put(['short' => 'TSVS'])->status, 'danach ohne Nummer in der Anfrage');
+        assertSame('08-0003', $env->pdo->query('SELECT member_no FROM clubs WHERE id = 3')->fetchColumn());
+        assertSame('fields: active, member_no', $env->pdo->query("SELECT summary FROM audit_log WHERE summary LIKE '%member_no%'")->fetchColumn());
+    },
+    'Vereine: vorhandene Nummer ist fest' => function () use ($setup, $send): void {
+        $env = $setup();
+        [$router, $token] = $env->as('admin');
+        $put = static fn(mixed $no) => $send($router, $token, 'PUT', '/api/clubs', ['clubs' => [
+            ['id' => 1, 'short' => 'NEU'], ['id' => 2, 'member_no' => $no],
+        ]]);
+        foreach (['08-0123', '', null, '1'] as $i => $no) {
+            $res = $put($no);
+            assertSame(403, $res->status, 'Wert ' . $i);
+            assertSame(['error' => 'forbidden', 'fields' => ['member_no']], $res->body, 'Wert ' . $i);
+        }
+        assertSame('SVBB', $env->pdo->query('SELECT short FROM clubs WHERE id = 1')->fetchColumn(), 'nichts gespeichert');
+        assertSame(200, $put('02-001')->status, 'dieselbe Nummer');
+        assertSame('02-001', $env->pdo->query('SELECT member_no FROM clubs WHERE id = 2')->fetchColumn());
+        assertSame(1, $env->count("SELECT COUNT(*) FROM audit_log WHERE object_type = 'club'"), 'keine Änderung, kein Eintrag');
+    },
+    'Vereine: doppelte Nummer' => function () use ($setup, $send): void {
+        $env = $setup();
+        $env->pdo->exec("UPDATE clubs SET member_no = '08-0001', active = 0 WHERE id = 1");
+        [$router, $token] = $env->as('kaderpflege');
+        foreach ([
+            'schon vergeben, auch an einen inaktiven' => [['id' => 2, 'short' => 'BCX'], ['id' => 3, 'member_no' => '08-0001']],
+            'zweimal in einer Anfrage' => [['name' => 'Neu A', 'member_no' => '08-0123'], ['name' => 'Neu B', 'member_no' => '08-0123']],
+        ] as $case => $clubs) {
+            $res = $send($router, $token, 'PUT', '/api/clubs', ['clubs' => $clubs]);
+            assertSame(422, $res->status, $case);
+            assertSame(['error' => 'duplicate_member_no', 'fields' => ['clubs.1.member_no']], $res->body, $case);
+        }
+        assertSame(3, $env->count('SELECT COUNT(*) FROM clubs'));
+        assertSame('BCP', $env->pdo->query('SELECT short FROM clubs WHERE id = 2')->fetchColumn(), 'nichts gespeichert');
     },
     'Import mit zu vielen Zeilen: 413' => function () use ($setup, $send): void {
         [$router, $token] = $setup()->as('kaderpflege');

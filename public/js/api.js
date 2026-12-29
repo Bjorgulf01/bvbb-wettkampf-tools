@@ -77,6 +77,7 @@ export function errorText(e) {
     last_admin: 'Der letzte aktive admin kann die Rolle admin nicht abgeben und nicht deaktiviert werden.',
     unknown_role: 'Unbekannte Rolle.',
     duplicate_name: 'Dieser Vereinsname kommt schon vor.',
+    duplicate_member_no: 'Diese Vereinsnummer ist schon vergeben.',
     duplicate_alias: 'Dieser Aliasname gehört schon zu einem Verein.',
     too_many_rows: 'Die Datei hat zu viele Zeilen (höchstens 3000).',
     too_large: 'Die Datei ist zu groß.',

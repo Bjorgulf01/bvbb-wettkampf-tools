@@ -286,6 +286,34 @@ def csv_variant(bname, label, fn):
     return path
 
 
+def club_number(s, bname):
+    """Vereinsnummer als Pflichtfeld (Turnierabrechnung 2c, Task 1). Erwartet den offenen Reiter „Vereine“."""
+    pg = s.page
+    nos = {"chromium": "08-0921", "firefox": "08-0922", "webkit": "08-0923"}
+    name = "Nummerntest " + bname
+    pg.get_by_role("button", name="Verein hinzufügen").click()
+    row = pg.locator("table.clubs tbody tr").last
+    row.get_by_label("Name", exact=True).fill(name)
+    row.get_by_label("Bundesland").select_option("BER")
+    number = row.get_by_label("Vereinsnummer")
+    msg = pg.locator("p.msg.err")
+    pg.get_by_role("button", name="Speichern").click()
+    expect(msg).to_contain_text("Vereinsnummer fehlt oder ist ungültig (Format 08-0000).")
+    check(f"{bname} VN1: ohne Nummer – Meldung nennt den Verein, Feld markiert",
+          name + ": Vereinsnummer" in msg.inner_text() and "bad" in (number.get_attribute("class") or "")
+          and number.get_attribute("aria-invalid") == "true", msg.inner_text())
+    number.fill("08-0902")
+    pg.get_by_role("button", name="Speichern").click()
+    expect(msg).to_contain_text("Diese Vereinsnummer ist schon vergeben.")
+    check(f"{bname} VN1: vergebene Nummer abgelehnt", True)
+    number.fill(nos[bname])
+    pg.get_by_role("button", name="Speichern").click()
+    saved = pg.locator("table.clubs tbody tr", has_text=nos[bname])
+    expect(saved).to_have_count(1)
+    check(f"{bname} VN1: mit Nummer gespeichert, danach nur noch Text",
+          saved.get_by_label("Name", exact=True).input_value() == name and saved.get_by_label("Vereinsnummer").count() == 0)
+
+
 def club_import(s, bname, first):
     """Vereinsimport aus nuLiga als Kaderpflege (Task 9b)."""
     pg = s.page
@@ -2507,6 +2535,7 @@ def run(p, bname, first):
     expect(s.page.locator("table.clubs")).to_be_visible()
     check(f"{bname} V2: Vereine bearbeitbar", s.page.locator("table.clubs input").count() > 0
           and s.page.get_by_role("button", name="Speichern").count() == 1)
+    club_number(s, bname)
     if tid:
         # Review Focus 1: ohne Zuordnung nicht in der Liste, direkter Aufruf „nicht gefunden“
         s.page.goto(BASE + "/#/turniere")
@@ -2528,8 +2557,24 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     only_planning = "--nur-planung" in sys.argv
     only_letters = "--nur-schule" in sys.argv
+    only_clubs = "--nur-vereine" in sys.argv
     names = [n for n in sys.argv[1:] if not n.startswith("--")] or ["chromium", "firefox", "webkit"]
     with sync_playwright() as p:
+        if only_clubs:  # nur die Vereinsnummer als Pflichtfeld
+            for name in names:
+                browser = getattr(p, name).launch()
+                try:
+                    s = Session(browser, name, "Theo Doppelrolle")
+                    s.open_roster()
+                    s.page.get_by_role("button", name="Vereine").click()
+                    expect(s.page.locator("table.clubs")).to_be_visible()
+                    club_number(s, name)
+                    s.close("vereine")
+                except Exception as e:
+                    check(f"{name}: Vereine ohne Abbruch", False, f"{type(e).__name__}: {str(e)[:600]}")
+                browser.close()
+            print(f"\n{len(failures)} Fehler")
+            sys.exit(1 if failures else 0)
         if only_letters:  # noch kürzer: nur die Schulbefreiungen
             for name in names:
                 browser = getattr(p, name).launch()

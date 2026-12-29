@@ -21,16 +21,18 @@ use Throwable;
 /**
  * Vereinsliste, von Hand gepflegt und per Import aus nuLiga ergänzt (Task 9b, siehe import()).
  *  GET /api/clubs  {clubs:[…]}  alle Vereine mit Aliasnamen, auch inaktive (Leserecht clubs)
- *  PUT /api/clubs  {clubs:[{id?, name, short, state, active, aliases}]}  (Schreibrecht clubs)
+ *  PUT /api/clubs  {clubs:[{id?, member_no, name, short, state, active, aliases}]}  (Schreibrecht clubs)
  *      Einträge mit id ändern diesen Verein, Einträge ohne id legen einen an. Vereine, die fehlen,
  *      bleiben unverändert. Fehlt ein Schlüssel, bleibt der Wert. aliases ersetzt alle Aliasnamen.
  *      Antwort {created:int, updated:int, clubs:[…]}.
- * Kein DELETE: Vereine werden nur auf inaktiv gesetzt. Die Mitgliedsnummer ist hier nicht schreibbar.
+ *      member_no (Vereinsnummer, 08-0000) ist Pflicht beim Anlegen und beim Ändern eines Vereins, der danach
+ *      aktiv ist und noch keine hat. Eine vorhandene Nummer ändert nur der Import: eine andere ergibt 403.
+ * Kein DELETE: Vereine werden nur auf inaktiv gesetzt.
  * Nach dem Speichern wird club_id aller Spieler aus ihrem Vereinstext neu abgeleitet.
  */
 final class ClubsController
 {
-    private const KEYS = ['id', 'name', 'short', 'state', 'active', 'aliases'];
+    private const KEYS = ['id', 'member_no', 'name', 'short', 'state', 'active', 'aliases'];
     private const STATES = ['BER', 'BRA'];
     /** Schlüssel je Zeile beim Vereinsimport (die sieben Spalten aus dem nuLiga-Export). */
     private const IMPORT_KEYS = ['verein_nr', 'dbv_nr', 'name', 'short_name', 'print_name', 'status', 'is_federation'];
@@ -246,7 +248,7 @@ final class ClubsController
             || !array_is_list($entries)) {
             return Response::json(['error' => 'invalid_body'], 422);
         }
-        // Unbekannte und nicht schreibbare Felder (member_no, imported_at): 403 für die ganze Anfrage.
+        // Unbekannte und nicht schreibbare Felder (etwa imported_at): 403 für die ganze Anfrage.
         $denied = [];
         foreach ($entries as $e) {
             if (!is_array($e) || array_is_list($e)) {
@@ -262,10 +264,18 @@ final class ClubsController
             return Response::json(['error' => 'forbidden', 'fields' => $denied], 403);
         }
 
+        $existing = array_column($this->clubs->all(), null, 'id');
+        foreach ($entries as $e) {
+            $current = is_int($e['id'] ?? null) ? ($existing[$e['id']]['member_no'] ?? '') : '';
+            if ($current !== '' && array_key_exists('member_no', $e) && self::text($e['member_no']) !== $current) {
+                return Response::json(['error' => 'forbidden', 'fields' => ['member_no']], 403);
+            }
+        }
+
         $valid = [];
         $invalid = [];
         foreach ($entries as $i => $e) {
-            [$entry, $bad] = $this->validate($e);
+            [$entry, $bad] = $this->validate($e, $existing);
             foreach ($bad as $f) {
                 $invalid[] = 'clubs.' . $i . '.' . $f;
             }
@@ -276,6 +286,9 @@ final class ClubsController
         }
         if (($dup = $this->duplicateNames($valid)) !== []) {
             return Response::json(['error' => 'duplicate_name', 'fields' => $dup], 422);
+        }
+        if (($dup = self::duplicateMemberNos($valid, $existing)) !== []) {
+            return Response::json(['error' => 'duplicate_member_no', 'fields' => $dup], 422);
         }
 
         $user = $this->guard->currentUser();
@@ -353,15 +366,39 @@ final class ClubsController
     }
 
     /**
+     * Vereinsnummern, die schon ein anderer Verein hat (auch ein inaktiver) oder die in der Anfrage davor stehen.
+     * @param list<array{id:?int, data:array<string, mixed>}> $valid
+     * @param array<int, array<string, mixed>> $existing Vereine nach id
+     * @return list<string> Pfade der betroffenen Einträge (clubs.N.member_no)
+     */
+    private static function duplicateMemberNos(array $valid, array $existing): array
+    {
+        $taken = array_flip(array_filter(array_column($existing, 'member_no')));
+        $dup = [];
+        foreach ($valid as $i => $v) {
+            $no = $v['data']['member_no'] ?? null;
+            if ($no === null) {
+                continue;
+            }
+            if (isset($taken[$no])) {
+                $dup[] = 'clubs.' . $i . '.member_no';
+            }
+            $taken[$no] = true;
+        }
+        return $dup;
+    }
+
+    /**
      * @param array<string, mixed> $e
+     * @param array<int, array<string, mixed>> $existing Vereine nach id
      * @return array{0: array{id:?int, data:array<string, mixed>, aliases:?list<string>}, 1: list<string>}
      */
-    private function validate(array $e): array
+    private function validate(array $e, array $existing): array
     {
         $bad = [];
         $id = null;
         if (array_key_exists('id', $e)) {
-            if (is_int($e['id']) && $e['id'] > 0 && $this->clubs->exists($e['id'])) {
+            if (is_int($e['id']) && isset($existing[$e['id']])) {
                 $id = $e['id'];
             } else {
                 $bad[] = 'id';
@@ -397,6 +434,17 @@ final class ClubsController
                 $data['active'] = $e['active'];
             } else {
                 $bad[] = 'active';
+            }
+        }
+        // Nummer: vorhandene sind oben geprüft und bleiben. Fehlen darf sie nur bei einem Verein, der inaktiv ist oder wird.
+        if (!in_array('id', $bad, true) && ($id === null || (string) $existing[$id]['member_no'] === '')) {
+            $given = $e['member_no'] ?? null;
+            $no = self::text($given);
+            $optional = $id !== null && !($data['active'] ?? $existing[$id]['active']);
+            if ($no !== null && preg_match('/\A08-[0-9]{4}\z/', $no) === 1) {
+                $data['member_no'] = $no;
+            } elseif (!$optional || $given !== null && $no !== '') {
+                $bad[] = 'member_no';
             }
         }
         $aliases = null;

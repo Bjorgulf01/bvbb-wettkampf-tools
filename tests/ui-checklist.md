@@ -82,6 +82,7 @@ Jeder Punkt in Firefox und Safari. Für „Netzwerk“ die Entwicklerwerkzeuge �
 |---|---|---|---|---|
 | V1 | Reiter „Vereine“ als `trainer` | Liste nur lesend | | |
 | V2 | als `kaderpflege`: Bundesland, Kürzel, Aliasnamen ändern, Verein anlegen, auf inaktiv setzen | gespeichert; kein Löschen möglich | | |
+| VN1 | als `kaderpflege`: Verein ohne Vereinsnummer anlegen, dann mit vergebener, dann mit freier Nummer | Meldung und markiertes Feld; „schon vergeben“; gespeichert, die Nummer ist danach nur noch Text | | |
 | V3 | Alias „Neuer Verein e.V.“ beim passenden Verein eintragen | Befund `unknown_club` für Lindemann, Yara verschwindet | | |
 | N1 | als `kaderpflege`: „Vereine aus nuLiga importieren“, Datei `tests/fixtures/nuliga/vereine-test.csv` | Vorschau: 9 neu, 2 geändert, 0 unverändert, 2 übersprungen; Umlaute richtig („Köpenicker“, „Weißensee“); Zeilen mit Zeilennummer und Grund; Hinweise (verknüpft, Nummer gebildet, Alias-Konflikt) | | |
 | N2 | dabei Netzwerk-Tab: Anfrage an `/api/clubs/import` | enthält weder `DE00` noch `@` noch „Musterstraße“ | | |

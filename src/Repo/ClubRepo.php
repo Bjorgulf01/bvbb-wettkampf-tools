@@ -10,8 +10,8 @@ use PDO;
 /** Vereine. Vereine werden nie gelöscht, nur auf inaktiv gesetzt. */
 final class ClubRepo
 {
-    /** Von Hand pflegbare Felder bis zum Import der Mitgliederliste (Task 9b). */
-    public const EDITABLE = ['name', 'short', 'state', 'active'];
+    /** Von Hand pflegbare Felder. Eine vorhandene Vereinsnummer schützt der Controller. */
+    public const EDITABLE = ['name', 'short', 'state', 'active', 'member_no'];
 
     public function __construct(private PDO $pdo)
     {
@@ -53,25 +53,18 @@ final class ClubRepo
         return $list;
     }
 
-    public function exists(int $id): bool
-    {
-        $stmt = $this->pdo->prepare('SELECT 1 FROM clubs WHERE id = ?');
-        $stmt->execute([$id]);
-        return $stmt->fetchColumn() !== false;
-    }
-
-    /** @param array{name:string, short?:string, state?:?string, active?:bool} $data */
+    /** @param array{name:string, short?:string, state?:?string, active?:bool, member_no?:string} $data */
     public function create(array $data): int
     {
-        $this->pdo->prepare('INSERT INTO clubs (name, short, state, active) VALUES (?, ?, ?, ?)')->execute([
-            $data['name'], $data['short'] ?? '', $data['state'] ?? null, (int) ($data['active'] ?? true),
+        $this->pdo->prepare('INSERT INTO clubs (name, short, state, active, member_no) VALUES (?, ?, ?, ?, ?)')->execute([
+            $data['name'], $data['short'] ?? '', $data['state'] ?? null, (int) ($data['active'] ?? true), $data['member_no'] ?? null,
         ]);
         return (int) $this->pdo->lastInsertId();
     }
 
     /**
      * Markiert einen Verein als aus nuLiga importiert (imported_at jetzt) und setzt, falls angegeben,
-     * die Mitgliedsnummer. Nur für den Vereinsimport, von Hand ist die Nummer nicht schreibbar.
+     * die Vereinsnummer. Nur für den Vereinsimport.
      */
     public function markImported(int $id, ?string $memberNo = null): void
     {
@@ -108,7 +101,7 @@ final class ClubRepo
      */
     public function update(int $id, array $data): array
     {
-        $stmt = $this->pdo->prepare('SELECT name, short, state, active FROM clubs WHERE id = ?');
+        $stmt = $this->pdo->prepare('SELECT name, short, state, active, member_no FROM clubs WHERE id = ?');
         $stmt->execute([$id]);
         $current = $stmt->fetch(PDO::FETCH_ASSOC);
         if ($current === false) {
