@@ -31,4 +31,20 @@ final class TournamentFlow
             && !in_array(null, $confirmations, true)
             && in_array('submitted', $confirmations, true);
     }
+
+    /**
+     * Was den Wechsel auf „Zur Prüfung“ verhindert, außer noch offenen Bestätigungen.
+     * @param list<?string> $confirmations je Betreuer 'submitted', 'none' oder null
+     * @param int $noState zählende Athleten ohne Bundesland
+     * @return list<'no_coach'|'no_submission'|'no_state'|'no_athletes'>
+     */
+    public static function blockers(array $confirmations, int $participants, int $noState): array
+    {
+        return array_keys(array_filter([
+            'no_coach' => $confirmations === [],
+            'no_submission' => $confirmations !== [] && !in_array(null, $confirmations, true) && !in_array('submitted', $confirmations, true),
+            'no_state' => $noState > 0,
+            'no_athletes' => $participants === 0,
+        ]));
+    }
 }

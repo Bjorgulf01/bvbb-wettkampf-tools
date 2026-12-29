@@ -130,11 +130,11 @@ return [
         assertSame(['planning', 'tournament', 2026, 15000, 75, 50, null, 'Wettkämpfe BER/BRA', 'Tina Training'],
             [$t['status'], $t['kind'], $t['ak_year'], $t['base_fee_cents'], $t['sibling_pct'], $t['cancel_pct'], $t['guest_pct'], $t['account'], $t['created_by_name']]);
         assertSame([['coach_id' => 11, 'last_name' => 'Training', 'first_name' => 'Tina', 'active' => true, 'is_me' => true,
-            'advance_cents' => 0, 'confirmed_at' => null]], $t['coaches']);
+            'advance_cents' => 0, 'confirmed_at' => null, 'confirmation' => null, 'confirmed_by_name' => null, 'can_confirm' => []]], $t['coaches']);
         assertSame([], $t['incomes']);
         assertSame([], $t['participants']);
         assertSame([], $t['expenses']);
-        assertSame(['edit' => true, 'delete' => true], $res->body['can']);
+        assertSame(['edit' => true, 'delete' => true, 'review' => false, 'reopen' => false, 'export' => false], $res->body['can']);
         assertSame([], $res->body['warnings']);
         assertTrue(in_array('Wettkämpfe BER/BRA', $res->body['options']['accounts'], true));
         assertSame('Reisekosten', $res->body['options']['cost_items'][0]);
@@ -226,12 +226,12 @@ return [
         [$p, $tokenP] = $env->as('pruefer');
         $res = $get($p, '/api/tournaments/' . $id);
         assertSame(200, $res->status);
-        assertSame(['edit' => false, 'delete' => false], $res->body['can']);
+        assertSame(['edit' => false, 'delete' => false, 'review' => false, 'reopen' => false, 'export' => false], $res->body['can']);
         assertSame(false, $get($p, '/api/tournaments')->body['tournaments'][0]['mine']);
         assertSame(403, $send($p, $tokenP, 'PUT', '/api/tournaments/' . $id, ['title' => 'x'])->status);
         assertSame(403, $send($p, $tokenP, 'POST', '/api/tournaments', ['title' => 'x'])->status);
         [$admin, $tokenAdmin] = $env->as('admin');
-        assertSame(['edit' => true, 'delete' => true], $get($admin, '/api/tournaments/' . $id)->body['can']);
+        assertSame(['edit' => true, 'delete' => true, 'review' => false, 'reopen' => false, 'export' => false], $get($admin, '/api/tournaments/' . $id)->body['can']);
         assertSame(['title'], $send($admin, $tokenAdmin, 'PUT', '/api/tournaments/' . $id, ['title' => 'A-RLT U13'])->body['changed']);
         foreach (['basis', 'kaderpflege', 'nada', 'ohne-rolle'] as $person) {
             [$r] = $env->as($person);
@@ -394,7 +394,7 @@ return [
         $env = $setup();
         [$id, $router, $token] = $create($env);
         $env->pdo->exec("UPDATE tournaments SET status = 'review'");
-        assertSame(['edit' => false, 'delete' => false], $get($router, '/api/tournaments/' . $id)->body['can']);
+        assertSame(['edit' => false, 'delete' => false, 'review' => false, 'reopen' => false, 'export' => false], $get($router, '/api/tournaments/' . $id)->body['can']);
         assertSame(403, $send($router, $token, 'PUT', '/api/tournaments/' . $id, ['title' => 'x'])->status);
         assertSame(403, $send($router, $token, 'POST', "/api/tournaments/$id/participants", ['player_id' => 1])->status);
         [$admin, $tokenAdmin] = $env->as('admin');

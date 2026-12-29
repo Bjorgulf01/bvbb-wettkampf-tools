@@ -198,7 +198,7 @@ return [
         $res = $env->send('trainer', 'PUT', "/api/tournaments/$id/coaches/21", ['advance_cents' => 10000]);
         assertSame(200, $res->status, json_encode($res->body));
         assertSame(['coach_id' => 21, 'last_name' => 'Strößel', 'first_name' => 'Maja', 'active' => true, 'is_me' => true,
-            'advance_cents' => 10000, 'confirmed_at' => null], $res->body['coach']);
+            'advance_cents' => 10000, 'confirmed_at' => null, 'confirmation' => null, 'confirmed_by_name' => null, 'can_confirm' => []], $res->body['coach']);
         $r = array_column($env->get('trainer', "/api/tournaments/$id")->body['settlement']['reimbursements'], null, 'coach_id');
         assertSame([0, 10000, -10000], [$r[21]['expenses_cents'], $r[21]['advance_cents'], $r[21]['balance_cents']], 'Rückzahlung an den Verband');
         $res = $env->send('trainer', 'PUT', "/api/tournaments/$id/coaches/22", ['advance_cents' => 300]);

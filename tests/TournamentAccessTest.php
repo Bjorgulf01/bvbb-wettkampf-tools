@@ -9,6 +9,8 @@ $perms = new Permissions([
     ['role' => 'admin', 'group' => 'tournaments', 'mode' => 'write'],
     ['role' => 'admin', 'group' => 'tournaments.all', 'mode' => 'write'],
     ['role' => 'reviewer', 'group' => 'tournaments.all', 'mode' => 'read'],
+    ['role' => 'reviewer', 'group' => 'tournaments.review', 'mode' => 'write'],
+    ['role' => 'reviewer', 'group' => 'tournaments.export', 'mode' => 'write'],
     ['role' => 'coach', 'group' => 'tournaments', 'mode' => 'write'],
     ['role' => 'basic', 'group' => 'coaches', 'mode' => 'read'],
 ]);
@@ -73,5 +75,15 @@ return [
         assertSame(false, $a->canEdit('planning', [9]), 'reviewer bearbeitet nicht');
         assertSame(true, $a->canEdit('planning', [7]), 'über coach');
         assertSame(false, $as([], 7)->visible([7]), 'keine Rolle');
+    },
+    'Prüfen, wieder öffnen und exportieren je nach Status' => function () use ($as): void {
+        $can = static fn(TournamentAccess $a): array => array_map(
+            static fn(string $s): array => [$a->canReview($s), $a->canReopen($s), $a->canExport($s)], ['planning', 'accounting', 'review', 'checked']);
+        assertSame([[false, false, false], [false, false, true], [true, false, true], [false, true, true]], $can($as(['reviewer'])));
+        assertSame(array_fill(0, 4, [false, false, false]), $can($as(['coach'], 7)));
+    },
+    'schon geprüft: nie löschbar' => function () use ($as): void {
+        assertSame(false, $as(['admin'])->canDelete('planning', 3, 3, 2));
+        assertSame(true, $as(['admin'])->canDelete('planning', 3, 3, 1));
     },
 ];

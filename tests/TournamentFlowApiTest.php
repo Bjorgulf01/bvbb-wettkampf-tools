@@ -128,7 +128,7 @@ return [
         assertSame('accounting', $env->status(), 'gespeichert');
         $body = $env->send('trainer', 'GET', "/api/tournaments/$env->id")->body;
         assertSame('accounting', $body['tournament']['status']);
-        assertSame(['edit' => true, 'delete' => false], $body['can']);
+        assertSame(['edit' => true, 'delete' => false, 'review' => false, 'reopen' => false, 'export' => false], $body['can']);
         $env->send('pruefer', 'GET', '/api/tournaments');
         assertSame([FLOW_FORWARD], $env->statusLog(), 'ein Eintrag, ohne Person');
     },

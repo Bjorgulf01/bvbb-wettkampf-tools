@@ -46,12 +46,54 @@ final class TournamentAccess
         return $this->isAdmin() || ($this->can('tournaments', Permissions::WRITE) && $this->isOwn($coachIds));
     }
 
-    public function canDelete(string $status, ?int $createdBy, int $myUserId): bool
+    /** Ein schon einmal geprüftes Turnier (revision > 1) bleibt erhalten, auch wenn sein Enddatum verschoben wird. */
+    public function canDelete(string $status, ?int $createdBy, int $myUserId, int $revision = 1): bool
     {
-        if ($status !== 'planning') {
+        if ($status !== 'planning' || $revision > 1) {
             return false;
         }
         return $this->isAdmin() || ($this->can('tournaments', Permissions::WRITE) && $createdBy === $myUserId);
+    }
+
+    /** Recht zum Prüfen, unabhängig vom Status: Prüfer und Administrator. */
+    public function isReviewer(): bool
+    {
+        return $this->can('tournaments.review', Permissions::WRITE);
+    }
+
+    public function canReview(string $status): bool
+    {
+        return $status === 'review' && $this->isReviewer();
+    }
+
+    public function canReopen(string $status): bool
+    {
+        return $status === 'checked' && $this->isReviewer();
+    }
+
+    public function canExport(string $status): bool
+    {
+        return $status !== 'planning' && $this->can('tournaments.export', Permissions::WRITE);
+    }
+
+    /**
+     * Was die Person bei diesem Betreuer festhalten darf (Plan 2c, Task 3, Tabelle), ohne Rücksicht auf Auslagen.
+     * @param list<int> $coachIds Betreuer des Turniers
+     * @param ?string $current gespeicherte Bestätigung
+     * @return list<'submitted'|'none'|'undo'>
+     */
+    public function confirmRights(string $status, array $coachIds, int $coachId, ?string $current): array
+    {
+        if ($status !== 'accounting') {
+            return [];
+        }
+        if ($this->isReviewer() || ($coachId === $this->myCoachId && $this->canEdit($status, $coachIds))) {
+            return ['submitted', 'none', 'undo'];
+        }
+        if (!$this->canEdit($status, $coachIds)) {
+            return [];
+        }
+        return $current === 'submitted' ? ['none'] : ['none', 'undo'];
     }
 
     public function isAdmin(): bool

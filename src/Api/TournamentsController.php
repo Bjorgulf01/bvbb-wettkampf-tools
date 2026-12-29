@@ -4,10 +4,8 @@ declare(strict_types=1);
 namespace App\Api;
 
 use App\Auth\AuthGuard;
-use App\Auth\User;
 use App\Domain\Fee;
 use App\Domain\PlayerInput;
-use App\Domain\Settlement;
 use App\Domain\TournamentAccess;
 use App\Domain\TournamentFlow;
 use App\Domain\TournamentInput;
@@ -15,16 +13,10 @@ use App\Http\Request;
 use App\Http\Response;
 use App\Http\Router;
 use App\Rbac\Permissions;
-use App\Repo\AuditRepo;
-use App\Repo\CoachRepo;
 use App\Repo\SettingsRepo;
 use App\Repo\TournamentRepo;
-use Closure;
-use DateTimeImmutable;
-use DateTimeZone;
 use PDO;
 use PDOException;
-use Throwable;
 
 /**
  * Turniere, Betreuer je Turnier und Athleten (Plan 2a, Task 6; Design Turnierabrechnung 8.2 bis 8.4).
@@ -37,19 +29,16 @@ use Throwable;
  */
 final class TournamentsController
 {
+    use TournamentRequests;
+
     /** Felder beim Anlegen; die Sätze kommen aus der Verwaltung (fee_settings). */
     private const CREATE_FIELDS = ['title', 'place', 'start_date', 'end_date', 'base_fee_cents', 'account', 'info'];
     private const RATE_FIELDS = ['base_fee_cents', 'sibling_pct', 'cancel_pct', 'guest_pct'];
     private const PARTICIPANT_CREATE = ['player_id', 'fee_case', 'fee_override_cents', 'fee_reason'];
     private const PARTICIPANT_UPDATE = ['fee_case', 'fee_override_cents', 'fee_reason'];
     private const REASON_MAX = 190;
-    private const TZ = 'Europe/Berlin';
 
-    private TournamentRepo $tournaments;
-    private CoachRepo $coaches;
     private SettingsRepo $settings;
-    private AuditRepo $audit;
-    private Closure $clock;
 
     /** @param (callable(): int)|null $clock Unixzeit, Standard time() */
     public function __construct(
@@ -58,11 +47,8 @@ final class TournamentsController
         private AuthGuard $guard,
         ?callable $clock = null,
     ) {
-        $this->tournaments = new TournamentRepo($pdo);
-        $this->coaches = new CoachRepo($pdo);
+        $this->connect($clock);
         $this->settings = new SettingsRepo($pdo);
-        $this->audit = new AuditRepo($pdo);
-        $this->clock = $clock !== null ? Closure::fromCallable($clock) : time(...);
     }
 
     public function routes(Router $router): void
@@ -99,7 +85,7 @@ final class TournamentsController
             if (!$access->visible($t['coach_ids'])) {
                 continue;
             }
-            $t = $this->applyDue($t);
+            $t = $this->advance($t);
             $ids = $t['coach_ids'];
             unset($t['coach_ids']);
             $confirmed = $t['coaches_confirmed'];
@@ -164,21 +150,29 @@ final class TournamentsController
             'base_fee_cents' => $t['base_fee_cents'], 'sibling_pct' => $t['sibling_pct'], 'cancel_pct' => $t['cancel_pct'],
             'guest_pct' => $t['guest_pct'], 'account' => $t['account'], 'info' => $t['info'],
             'created_by_name' => $t['created_by_name'],
-            'coaches' => $this->tournaments->coaches($t['id'], $me),
+            'reviewed_name' => $t['reviewed_name'], 'reviewed_at' => $t['reviewed_at'], 'return_comment' => $t['return_comment'],
+            'revision' => $t['revision'], 'replaced_checked_at' => $t['replaced_checked_at'],
+            'coaches' => $this->presentCoaches($t, $access, $me),
             'participants' => $this->tournaments->participants($t['id'], $akYear),
             'expenses' => array_map(fn(array $e): array => $this->presentExpense($e, $t, $access, $me),
                 $this->tournaments->expenses($t['id'])),
             'incomes' => $this->tournaments->incomes($t['id']),
         ];
+        $settlement = $this->settlement($t['id']);
         $labels = static fn(array $items): array => array_column($items, 'label');
         return Response::json([
             'tournament' => $tournament,
             'can' => [
                 'edit' => $access->canEdit($t['status'], $t['coach_ids']),
-                'delete' => $user !== null && $access->canDelete($t['status'], $t['created_by'], $user->id),
+                'delete' => $user !== null && $access->canDelete($t['status'], $t['created_by'], $user->id, $t['revision']),
+                'review' => $access->canReview($t['status']),
+                'reopen' => $access->canReopen($t['status']),
+                'export' => $access->canExport($t['status']),
             ],
+            'blockers' => $t['status'] !== 'accounting' ? [] : TournamentFlow::blockers($this->flow->confirmations($t['id']),
+                count($tournament['participants']), $settlement['heads']['no_state']),
             'warnings' => $this->tournaments->warnings($t['id']),
-            'settlement' => $this->settlement($t['id']),
+            'settlement' => $settlement,
             'options' => [
                 'accounts' => $labels($this->settings->list('account', true)),
                 'cost_items' => $labels($this->settings->list('cost_item', true)),
@@ -224,12 +218,14 @@ final class TournamentsController
         $user = $this->user();
         $changed = $this->transaction(function () use ($t, $data, $fees, $user): array {
             $changed = $this->tournaments->update($t['id'], $data, $t);
+            if (TournamentInput::akYear($data['start_date'] ?? $t['start_date']) !== TournamentInput::akYear($t['start_date'])) {
+                $this->flow->refreshAgeClasses($t['id'], TournamentInput::akYear($data['start_date']));
+            }
             foreach ($fees as $pid => $cents) {
                 $this->tournaments->setFee($pid, $cents);
             }
             if ($changed !== []) {
                 $this->audit->log($user?->id, 'update', 'tournament', $t['id'], 'fields: ' . implode(', ', $changed));
-                $this->applyDue($this->tournaments->find($t['id'])); // Das Enddatum kann sich geändert haben.
             }
             return $changed;
         });
@@ -243,7 +239,7 @@ final class TournamentsController
             return self::notFound();
         }
         $user = $this->user();
-        if ($user === null || !$access->canDelete($t['status'], $t['created_by'], $user->id)) {
+        if ($user === null || !$access->canDelete($t['status'], $t['created_by'], $user->id, $t['revision'])) {
             return Response::json(['error' => 'forbidden'], 403);
         }
         $this->transaction(function () use ($t, $user): void {
@@ -300,7 +296,8 @@ final class TournamentsController
                 $this->audit->log($user?->id, 'coaches', 'tournament', $t['id'], 'fields: coach_ids');
             });
         }
-        return Response::json(['coaches' => $this->tournaments->coaches($t['id'], $me)]);
+        $t['coach_ids'] = $after;
+        return Response::json(['coaches' => $this->presentCoaches($t, $access, $me)]);
     }
 
     /**
@@ -328,22 +325,19 @@ final class TournamentsController
         if (!$access->canEdit($t['status'], $t['coach_ids']) || (!$access->isAdmin() && $cid !== $me)) {
             return Response::json(['error' => 'forbidden'], 403);
         }
+        if ($this->isLocked($t, $access, $me)) {
+            return self::confirmed();
+        }
         $current = $this->tournaments->coaches($t['id'], $me, $cid)[0];
         if ($current['advance_cents'] !== $cents) {
             $user = $this->user();
             $this->transaction(function () use ($t, $cid, $cents, $user): void {
                 $this->tournaments->setAdvance($t['id'], $cid, $cents);
                 $this->audit->log($user?->id, 'advance', 'tournament', $t['id'], 'fields: advance_cents');
+                $this->withdraw($t, [$cid]);
             });
         }
-        return Response::json(['coach' => $this->tournaments->coaches($t['id'], $me, $cid)[0]]);
-    }
-
-    /** Abrechnung eines Turniers aus den gespeicherten Zeilen (Settlement::compute). */
-    private function settlement(int $tournamentId): array
-    {
-        $in = $this->tournaments->settlementInputs($tournamentId);
-        return Settlement::compute($in['participants'], $in['expenses'], $in['incomes'], $in['coaches']);
+        return Response::json(['coach' => $this->presentCoaches($t, $access, $me, $cid)[0]]);
     }
 
     private function addParticipant(Request $r, array $params): Response
@@ -482,10 +476,14 @@ final class TournamentsController
         if (!$access->isAdmin() && $data['payer_coach_id'] !== null && $data['payer_coach_id'] !== $me) {
             return Response::json(['error' => 'forbidden', 'fields' => ['payer_coach_id']], 403);
         }
+        if ($this->isLocked($t, $access, $me)) {
+            return self::confirmed();
+        }
         $user = $this->user();
         $eid = $this->transaction(function () use ($t, $data, $body, $user): int {
             $eid = $this->tournaments->addExpense($t['id'], $data, $user?->id);
             $this->audit->log($user?->id, 'expense_add', 'tournament', $t['id'], 'fields: ' . implode(', ', array_keys($body)));
+            $this->withdraw($t, $this->flow->expenseCoaches($t['id'], $eid));
             return $eid;
         });
         return Response::json(['expense' => $this->presentExpense($this->tournaments->expenses($t['id'], $eid)[0], $t, $access, $me)], 201);
@@ -516,11 +514,16 @@ final class TournamentsController
             && $data['payer_coach_id'] !== $me) {
             return Response::json(['error' => 'forbidden', 'fields' => ['payer_coach_id']], 403);
         }
+        if ($this->isLocked($t, $access, $me)) {
+            return self::confirmed();
+        }
         $user = $this->user();
         $this->transaction(function () use ($t, $current, $data, $user): void {
+            $before = $this->flow->expenseCoaches($t['id'], $current['id']);
             $changed = $this->tournaments->updateExpense($current['id'], $data, $current);
             if ($changed !== []) {
                 $this->audit->log($user?->id, 'expense_update', 'tournament', $t['id'], 'fields: ' . implode(', ', $changed));
+                $this->withdraw($t, [...$before, ...$this->flow->expenseCoaches($t['id'], $current['id'])]);
             }
         });
         return Response::json(['expense' => $this->presentExpense($this->tournaments->expenses($t['id'], $current['id'])[0], $t, $access, $me)]);
@@ -536,10 +539,15 @@ final class TournamentsController
         if (!$this->canEditExpense($current, $t, $access, $me)) {
             return Response::json(['error' => 'forbidden'], 403);
         }
+        if ($this->isLocked($t, $access, $me)) {
+            return self::confirmed();
+        }
         $user = $this->user();
         $this->transaction(function () use ($t, $current, $user): void {
+            $before = $this->flow->expenseCoaches($t['id'], $current['id']);
             $this->tournaments->removeExpense($current['id']);
             $this->audit->log($user?->id, 'expense_remove', 'tournament', $t['id'], 'expense: ' . $current['id']);
+            $this->withdraw($t, $before);
         });
         return Response::json(['deleted' => true]);
     }
@@ -679,8 +687,34 @@ final class TournamentsController
     {
         $out = $e;
         unset($out['created_by']);
-        $out['can_edit'] = $this->canEditExpense($e, $t, $access, $me);
+        $out['can_edit'] = $this->canEditExpense($e, $t, $access, $me) && !$this->isLocked($t, $access, $me);
         return $out;
+    }
+
+    /** Wer bestätigt hat, ändert eigene Ausgaben und Vorschuss erst nach dem Zurücknehmen (Entwurf 8.8). Nicht für admin. */
+    private function isLocked(array $t, TournamentAccess $access, ?int $me): bool
+    {
+        return !$access->isAdmin() && $me !== null && ($this->flow->confirmations($t['id'])[$me] ?? null) !== null;
+    }
+
+    private static function confirmed(): Response
+    {
+        return Response::json(['error' => 'confirmed'], 409);
+    }
+
+    /**
+     * Beträge dieser Betreuer sind geändert: Ihre Bestätigung entfällt, niemand steht für Unbekanntes ein (Entwurf 8.15).
+     * @param list<int> $coachIds
+     */
+    private function withdraw(array $t, array $coachIds): void
+    {
+        $confirmations = $this->flow->confirmations($t['id']);
+        foreach (array_unique($coachIds) as $cid) {
+            if (($confirmations[$cid] ?? null) !== null) {
+                $this->flow->confirm($t['id'], $cid, null, null, null);
+                $this->audit->log($this->user()?->id, 'unconfirm', 'tournament', $t['id'], 'coach: ' . $cid);
+            }
+        }
     }
 
     /**
@@ -788,133 +822,9 @@ final class TournamentsController
         ], []];
     }
 
-    /**
-     * Turnier aus der ID laden, nur wenn sichtbar.
-     * @return array{0: array<string, mixed>|null, 1: TournamentAccess, 2: ?int}
-     */
-    private function load(array $params): array
-    {
-        // Beim Ändern zuerst sperren, dann alles andere lesen (TournamentRepo::lock).
-        $id = self::id($params['id'] ?? '');
-        $t = match (true) {
-            $id === null => null,
-            $this->pdo->inTransaction() => $this->tournaments->lock($id),
-            default => $this->tournaments->find($id),
-        };
-        [$access, $me] = $this->access();
-        if ($t !== null && !$access->visible($t['coach_ids'])) {
-            $t = null;
-        }
-        return [$t === null ? null : $this->applyDue($t), $access, $me];
-    }
-
-    /**
-     * Speichert einen fälligen Wechsel zwischen Planung und In Abrechnung, Protokoll ohne handelnde Person.
-     * Öffnen zwei Personen gleichzeitig, wechselt und protokolliert nur einer.
-     * @param array<string, mixed> $t aus find() oder overview()
-     * @return array<string, mixed> dasselbe Turnier mit dem gültigen Status
-     */
-    private function applyDue(array $t): array
-    {
-        $today = (new DateTimeImmutable('@' . ($this->clock)()))->setTimezone(new DateTimeZone(self::TZ))->format('Y-m-d');
-        $due = TournamentFlow::dueStatus($t['status'], $t['end_date'], $today);
-        if ($due === $t['status']) {
-            return $t;
-        }
-        $changed = $this->transaction(function () use ($t, $due): bool {
-            $changed = $this->tournaments->changeStatus($t['id'], $t['status'], $due, $t['end_date']);
-            if ($changed) {
-                $this->audit->log(null, 'status', 'tournament', $t['id'], $t['status'] . ' to ' . $due);
-            }
-            return $changed;
-        });
-        if ($changed) {
-            $t['status'] = $due;
-        } else {
-            // Ein anderer war schneller: seinen Stand ganz übernehmen, nicht nur den Status.
-            $t = array_merge($t, array_intersect_key($this->tournaments->find($t['id']) ?? [], $t));
-        }
-        if (isset($t['coaches_confirmed']) && $t['status'] === 'planning') {
-            $t['coaches_confirmed'] = 0;
-        }
-        return $t;
-    }
-
-    /** Ändernde Route: Prüfen und Speichern in einer Transaktion, load() sperrt das Turnier. Auch eine Ablehnung wird abgeschlossen. */
-    private function writing(callable $handler): Closure
-    {
-        return fn(Request $r, array $params): Response => $this->transaction(static fn(): Response => $handler($r, $params));
-    }
-
-    /** @return array{0: TournamentAccess, 1: ?int} Rechte und eigener aktiver Betreuer-Eintrag */
-    private function access(): array
-    {
-        $user = $this->user();
-        $me = $user === null ? null : $this->coaches->idForUser($user->id);
-        return [new TournamentAccess($this->permissions, $user?->roles ?? [], $me), $me];
-    }
-
-    private function user(): ?User
-    {
-        return $this->guard->currentUser();
-    }
-
     /** Konto aus der Liste: aktiv, oder das schon gespeicherte. */
     private function accountAllowed(string $label, ?string $current): bool
     {
         return $label === $current || in_array($label, array_column($this->settings->list('account', true), 'label'), true);
-    }
-
-    /** @param list<string> $allowed */
-    private static function denied(array $body, array $allowed): ?Response
-    {
-        $denied = array_values(array_map('strval', array_diff(array_keys($body), $allowed)));
-        return $denied === [] ? null : Response::json(['error' => 'forbidden', 'fields' => $denied], 403);
-    }
-
-    /** @param list<string> $fields @param list<string> $order */
-    private static function ordered(array $fields, array $order): array
-    {
-        $out = array_values(array_unique(array_filter($order, static fn($f): bool => in_array($f, $fields, true))));
-        return [...$out, ...array_values(array_diff($fields, $out))];
-    }
-
-    private static function invalid(array $fields): Response
-    {
-        return Response::json(['error' => 'invalid', 'fields' => array_values($fields)], 422);
-    }
-
-    private static function notFound(): Response
-    {
-        return Response::json(['error' => 'not_found'], 404);
-    }
-
-    private static function id(string $raw): ?int
-    {
-        return preg_match('/^[1-9]\d{0,9}$/D', $raw) === 1 ? (int) $raw : null;
-    }
-
-    private static function object(mixed $json): ?array
-    {
-        return is_array($json) && $json !== [] && !array_is_list($json) ? $json : null;
-    }
-
-    /** Innerhalb einer laufenden Transaktion läuft $fn in dieser mit. */
-    private function transaction(callable $fn): mixed
-    {
-        if ($this->pdo->inTransaction()) {
-            return $fn();
-        }
-        $this->pdo->beginTransaction();
-        try {
-            $result = $fn();
-            $this->pdo->commit();
-            return $result;
-        } catch (Throwable $e) {
-            if ($this->pdo->inTransaction()) {
-                $this->pdo->rollBack();
-            }
-            throw $e;
-        }
     }
 }

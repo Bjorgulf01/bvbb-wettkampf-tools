@@ -30,4 +30,10 @@ return [
         assertSame(false, TournamentFlow::readyForReview(['none', 'none'], 'split'), 'niemand reicht ein');
         assertSame(false, TournamentFlow::readyForReview(['submitted'], 'blocked'));
     },
+    'Sperren: was außer offenen Bestätigungen fehlt' => function (): void {
+        assertSame([], TournamentFlow::blockers(['submitted', null], 3, 0));
+        assertSame(['no_coach', 'no_athletes'], TournamentFlow::blockers([], 0, 0));
+        assertSame(['no_submission', 'no_state'], TournamentFlow::blockers(['none', 'none'], 3, 1));
+        assertSame([], TournamentFlow::blockers(['none', null], 3, 0), 'einer kann noch einreichen');
+    },
 ];
