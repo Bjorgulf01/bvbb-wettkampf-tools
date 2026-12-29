@@ -215,11 +215,12 @@ Für Trainer gelten im Turnier nur die Spielerfelder der Druckansicht, nie `play
 - Mindestens ein Betreuer muss einreichen, sonst geht das Turnier nicht zur Prüfung. **[Du]**
 - Hat ein Betreuer schon Auslagen eingetragen und bestätigt nicht, bestätigen Prüfer oder Administrator „Eingaben vollständig“ für ihn. Seine Auslagen bleiben drin. „Reicht nichts ein“ geht dann nicht mehr. **[Du, Vorschlag angenommen]** Ein eingetragener Vorschuss zählt dabei wie Auslagen, denn er muss abgerechnet werden. **[meine Festlegung]**
 - Ändert der Administrator Auslagen oder Vorschuss eines Betreuers, der schon bestätigt hat, wird dessen Bestätigung aufgehoben. So steht niemand für Beträge ein, die er nicht kennt. **[meine Festlegung]**
+- Einen Betreuer, der selbst „Eingaben vollständig“ bestätigt hat, können andere Betreuer nicht aus dem Turnier entfernen, der Administrator schon. Sonst ließe sich seine Bestätigung über die Betreuerliste aufheben. **[meine Festlegung, 29.12.2026]**
 
 **Wieder öffnen nach „Geprüft“**
 - Prüfer und Administrator können ein geprüftes Turnier mit Pflichtkommentar wieder öffnen. Danach wird neu bestätigt und geprüft, bis dahin trägt der Ausdruck wieder „Entwurf, nicht geprüft“. **[Du]** Damit ist „Geprüft“ nicht mehr endgültig.
 - Nach der erneuten Prüfung trägt der Ausdruck „Korrigierte Fassung 2, ersetzt die Fassung vom TT.MM.JJJJ“. **[Du, Vorschlag angenommen]** Der Dateiname endet dann auf `_Fassung-2`. **[meine Festlegung]**
-- Beim Wiederöffnen bleiben die eingefrorenen Daten der Athleten und Betreuer erhalten. Sonst würde ein Vereinswechsel nach dem Turnier die Aufteilung verändern. Ist gerade der eingefrorene Verein falsch, wird der Athlet entfernt und neu hinzugefügt. Beim Zurückgeben vor „Geprüft“ wird wie in 8.8 alles aufgehoben. **[meine Festlegung]**
+- Beim Wiederöffnen bleiben die eingefrorenen Daten der Athleten und Betreuer erhalten. Sonst würde ein Vereinswechsel nach dem Turnier die Aufteilung verändern. Ist gerade der eingefrorene Verein falsch, wird der Athlet entfernt und neu hinzugefügt. Beim Zurückgeben vor „Geprüft“ wird wie in 8.8 alles aufgehoben. **[meine Festlegung]** Ergänzt am 29.12.2026: War das Turnier schon einmal geprüft, bleibt das Einfrieren auch beim Zurückgeben bestehen, und es lässt sich nicht mehr löschen, auch nicht nach einem späteren Enddatum. **[meine Festlegung]**
 
 **Niemand zählt für die Aufteilung**
 - Fällt ein Turnier ganz aus, zahlen die abgesagten Athleten ihren Eigenanteil, den Rest trägt der BVBB. Es gibt keine Aufteilung auf Berlin und Brandenburg, im Ausdruck steht statt der beiden Spalten nur „BVBB“, und das Turnier wird normal geprüft. **[Du]**

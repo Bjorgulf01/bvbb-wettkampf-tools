@@ -8,8 +8,9 @@ use App\Domain\Fee;
 use PDO;
 
 /**
- * Turniere mit Betreuern und Athleten (Plan 2a, Task 6). Spielerfelder kommen live aus players und clubs;
- * eingefroren wird erst ab 2c.
+ * Turniere mit Betreuern und Athleten (Plan 2a, Task 6). Spielerfelder kommen live aus players und clubs, bis die Zeile
+ * eingefroren ist (Plan 2c, Task 3; TournamentFlowRepo): Ist frozen_last_name, frozen_name oder frozen_payer_name
+ * gesetzt, kommen alle Anzeigefelder aus frozen_*, auch leere.
  */
 final class TournamentRepo
 {
@@ -54,7 +55,8 @@ final class TournamentRepo
     {
         $st = $this->pdo->prepare(
             'SELECT t.id, t.kind, t.title, t.place, t.start_date, t.end_date, t.status, t.base_fee_cents, t.sibling_pct,
-                    t.cancel_pct, t.guest_pct, t.account, t.info, t.created_by, u.name AS created_by_name
+                    t.cancel_pct, t.guest_pct, t.account, t.info, t.created_by, u.name AS created_by_name,
+                    t.reviewed_name, t.reviewed_at, t.return_comment, t.revision, t.replaced_checked_at
              FROM tournaments t LEFT JOIN users u ON u.id = t.created_by WHERE t.id = ?'
         );
         $st->execute([$id]);
@@ -62,9 +64,11 @@ final class TournamentRepo
         if ($r === false) {
             return null;
         }
-        foreach (['id', ...self::INT_FIELDS, 'created_by'] as $f) {
+        foreach (['id', ...self::INT_FIELDS, 'created_by', 'revision'] as $f) {
             $r[$f] = $r[$f] === null ? null : (int) $r[$f];
         }
+        $r['reviewed_at'] = self::iso($r['reviewed_at']);
+        $r['replaced_checked_at'] = self::iso($r['replaced_checked_at']);
         $r['coach_ids'] = $this->coachIds($id);
         return $r;
     }
@@ -146,25 +150,30 @@ final class TournamentRepo
 
     /**
      * @return list<array{coach_id:int, last_name:string, first_name:string, active:bool, is_me:bool, advance_cents:int,
-     *     confirmed_at:?string}> nach Name; confirmed_at als ISO-Zeit in UTC
+     *     confirmed_at:?string, confirmation:?string, confirmed_by_name:?string}> nach Name; confirmed_at als ISO-Zeit in UTC
      */
     public function coaches(int $id, ?int $myCoachId, ?int $coachId = null): array
     {
         $st = $this->pdo->prepare(
-            'SELECT c.id, c.last_name, c.first_name, c.active, tc.advance_cents, tc.confirmed_at
-             FROM tournament_coaches tc JOIN coaches c ON c.id = tc.coach_id
-             WHERE tc.tournament_id = ?' . ($coachId === null ? '' : ' AND tc.coach_id = ?') . '
-             ORDER BY c.last_name, c.first_name, c.id'
+            "SELECT c.id, COALESCE(tc.frozen_name, CONCAT(c.last_name, ', ', c.first_name)) AS name, tc.frozen_name IS NOT NULL AS frozen,
+                    c.last_name, c.first_name, c.active, tc.advance_cents, tc.confirmed_at, tc.confirmation, u.name AS confirmed_by_name
+             FROM tournament_coaches tc JOIN coaches c ON c.id = tc.coach_id LEFT JOIN users u ON u.id = tc.confirmed_by
+             WHERE tc.tournament_id = ?" . ($coachId === null ? '' : ' AND tc.coach_id = ?') . '
+             ORDER BY name, c.id'
         );
         $st->execute($coachId === null ? [$id] : [$id, $coachId]);
+        // Eingefroren ist „Name, Vorname“ in einem Feld, zusammengesetzt ergibt es immer denselben Text.
+        $names = static fn(array $r): array => $r['frozen'] ? explode(', ', (string) $r['name'], 2) + [1 => ''] : [(string) $r['last_name'], (string) $r['first_name']];
         return array_map(static fn(array $r): array => [
             'coach_id' => (int) $r['id'],
-            'last_name' => (string) $r['last_name'],
-            'first_name' => (string) $r['first_name'],
+            'last_name' => $names($r)[0],
+            'first_name' => $names($r)[1],
             'active' => (bool) $r['active'],
             'is_me' => $myCoachId !== null && (int) $r['id'] === $myCoachId,
             'advance_cents' => (int) $r['advance_cents'],
-            'confirmed_at' => $r['confirmed_at'] === null ? null : str_replace(' ', 'T', (string) $r['confirmed_at']) . 'Z',
+            'confirmed_at' => self::iso($r['confirmed_at']),
+            'confirmation' => $r['confirmation'] === null ? null : (string) $r['confirmation'],
+            'confirmed_by_name' => $r['confirmed_by_name'] === null ? null : (string) $r['confirmed_by_name'],
         ], $st->fetchAll(PDO::FETCH_ASSOC));
     }
 
@@ -185,17 +194,11 @@ final class TournamentRepo
      */
     public function settlementInputs(int $tournamentId): array
     {
-        $st = $this->pdo->prepare(
-            'SELECT p.fee_case, p.fee_cents, cl.state FROM tournament_participants p
-             JOIN players pl ON pl.id = p.player_id LEFT JOIN clubs cl ON cl.id = pl.club_id
-             WHERE p.tournament_id = ? ORDER BY p.id'
-        );
-        $st->execute([$tournamentId]);
         $participants = array_map(static fn(array $r): array => [
             'fee_case' => (string) $r['fee_case'],
             'fee_cents' => (int) $r['fee_cents'],
             'state' => $r['state'] === null ? null : (string) $r['state'],
-        ], $st->fetchAll(PDO::FETCH_ASSOC));
+        ], $this->participantRows('p.tournament_id = ?', [$tournamentId]));
         $expenses = array_map(static fn(array $e): array => [
             'amount_cents' => $e['amount_cents'],
             'payer_coach_id' => $e['payer_coach_id'],
@@ -307,36 +310,34 @@ final class TournamentRepo
     public function warnings(int $id): array
     {
         $out = [];
+        $rows = $this->participantRows('p.tournament_id = ?', [$id]);
         $st = $this->pdo->prepare(
-            "SELECT DISTINCT CONCAT(pl.last_name, ', ', pl.first_name) AS detail, pl.last_name, pl.first_name
-             FROM tournament_participants p
-             JOIN players pl ON pl.id = p.player_id
-             JOIN coaches c ON c.player_id = p.player_id
-             JOIN tournament_coaches tc ON tc.coach_id = c.id AND tc.tournament_id = p.tournament_id
-             WHERE p.tournament_id = ? ORDER BY pl.last_name, pl.first_name"
+            'SELECT c.player_id FROM tournament_coaches tc JOIN coaches c ON c.id = tc.coach_id
+             WHERE tc.tournament_id = ? AND c.player_id IS NOT NULL'
         );
         $st->execute([$id]);
-        foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $detail) {
-            $out[] = ['code' => 'athlete_is_coach', 'detail' => (string) $detail];
+        $coachPlayers = array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
+        foreach ($rows as $r) {
+            if (in_array((int) $r['player_id'], $coachPlayers, true)) {
+                $out[] = ['code' => 'athlete_is_coach', 'detail' => $r['last_name'] . ', ' . $r['first_name']];
+            }
         }
+        // Eingefrorene Zeilen ändert eine Pflege des Vereins nicht mehr.
         $st = $this->pdo->prepare(
             'SELECT DISTINCT cl.name FROM tournament_participants p JOIN players pl ON pl.id = p.player_id
-             JOIN clubs cl ON cl.id = pl.club_id WHERE p.tournament_id = ? AND cl.state IS NULL ORDER BY cl.name'
+             JOIN clubs cl ON cl.id = pl.club_id
+             WHERE p.tournament_id = ? AND cl.state IS NULL AND p.frozen_last_name IS NULL ORDER BY cl.name'
         );
         $st->execute([$id]);
         foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $detail) {
             $out[] = ['code' => 'club_without_state', 'detail' => (string) $detail];
         }
         // Zählt bei der Aufteilung nicht: weder abgesagt noch Gast, aber keinem Verein der Vereinsliste zugeordnet (Plan 2b).
-        $st = $this->pdo->prepare(
-            "SELECT CONCAT(pl.last_name, ', ', pl.first_name) AS detail FROM tournament_participants p
-             JOIN players pl ON pl.id = p.player_id
-             WHERE p.tournament_id = ? AND pl.club_id IS NULL AND p.fee_case NOT IN ('cancel', 'guest')
-             ORDER BY pl.last_name, pl.first_name, p.id"
-        );
-        $st->execute([$id]);
-        foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $detail) {
-            $out[] = ['code' => 'no_state', 'detail' => (string) $detail];
+        foreach ($rows as $r) {
+            $missing = $r['frozen'] ? $r['state'] === null : $r['club_id'] === null;
+            if ($missing && !in_array($r['fee_case'], ['cancel', 'guest'], true)) {
+                $out[] = ['code' => 'no_state', 'detail' => $r['last_name'] . ', ' . $r['first_name']];
+            }
         }
         return $out;
     }
@@ -352,10 +353,12 @@ final class TournamentRepo
     {
         $st = $this->pdo->prepare(
             "SELECT e.id, e.spent_on, e.cost_item, e.description, e.amount_cents, e.payer_coach_id,
-                    CASE WHEN c.id IS NULL THEN NULL ELSE CONCAT(c.last_name, ', ', c.first_name) END AS payer_name,
+                    CASE WHEN c.id IS NULL THEN NULL
+                         ELSE COALESCE(e.frozen_payer_name, tc.frozen_name, CONCAT(c.last_name, ', ', c.first_name)) END AS payer_name,
                     e.foreign_note, u.name AS created_by_name, e.created_by
              FROM tournament_expenses e
              LEFT JOIN coaches c ON c.id = e.payer_coach_id
+             LEFT JOIN tournament_coaches tc ON tc.tournament_id = e.tournament_id AND tc.coach_id = e.payer_coach_id
              LEFT JOIN users u ON u.id = e.created_by
              WHERE e.tournament_id = ?" . ($expenseId === null ? '' : ' AND e.id = ?') . '
              ORDER BY e.spent_on IS NULL, e.spent_on, e.id'
@@ -396,6 +399,9 @@ final class TournamentRepo
             static fn(string $f): bool => array_key_exists($f, $data) && $data[$f] !== $current[$f]));
         if ($changed !== []) {
             $set = implode(', ', array_map(static fn(string $f): string => $f . ' = ?', $changed));
+            if (in_array('payer_coach_id', $changed, true)) {
+                $set .= ', frozen_payer_name = NULL'; // gehört zum bisherigen Zahler
+            }
             $values = array_map(static fn(string $f) => $data[$f], $changed);
             $this->pdo->prepare('UPDATE tournament_expenses SET ' . $set . ' WHERE id = ?')->execute([...$values, $expenseId]);
         }
@@ -457,17 +463,26 @@ final class TournamentRepo
         $this->pdo->prepare('DELETE FROM tournament_incomes WHERE id = ?')->execute([$incomeId]);
     }
 
-    /** @return list<array<string, mixed>> */
-    private function participantRows(string $where, array $args): array
+    /**
+     * Die eine Abfrage für Anzeige, Aufteilung, Warnungen, Einfrieren und Export.
+     * @return list<array<string, mixed>>
+     */
+    public function participantRows(string $where, array $args): array
     {
+        $field = static fn(string $live, string $name): string => "IF(p.frozen_last_name IS NULL, $live, p.frozen_$name) AS $name";
         $st = $this->pdo->prepare(
-            "SELECT p.id, p.player_id, pl.last_name, pl.first_name, COALESCE(cl.name, pl.club_name) AS club_name,
-                    NULLIF(cl.short, '') AS club_short, cl.state, pl.gender, pl.birth_year, pl.roster_status,
+            'SELECT p.id, p.player_id, p.frozen_last_name IS NOT NULL AS frozen, pl.club_id, p.frozen_ak, '
+            . implode(', ', [
+                $field('pl.last_name', 'last_name'), $field('pl.first_name', 'first_name'),
+                $field("NULLIF(COALESCE(cl.name, pl.club_name), '')", 'club_name'), $field("NULLIF(cl.short, '')", 'club_short'),
+                $field('cl.state', 'state'), $field('cl.member_no', 'member_no'), $field('pl.nuliga_id', 'nuliga_id'),
+                $field('pl.gender', 'gender'), $field('pl.birth_year', 'birth_year'), $field('pl.roster_status', 'roster_status'),
+            ]) . ",
                     p.fee_case, p.fee_cents, p.fee_overridden, p.fee_reason
              FROM tournament_participants p
              JOIN players pl ON pl.id = p.player_id
              LEFT JOIN clubs cl ON cl.id = pl.club_id
-             WHERE $where ORDER BY pl.last_name, pl.first_name, p.id"
+             WHERE $where ORDER BY last_name, first_name, p.id"
         );
         $st->execute($args);
         return $st->fetchAll(PDO::FETCH_ASSOC);
@@ -477,13 +492,13 @@ final class TournamentRepo
     private static function presentParticipant(array $r, int $akYear): array
     {
         $birthYear = $r['birth_year'] === null ? null : (int) $r['birth_year'];
-        $ak = AgeClass::for($birthYear === null ? null : (string) $birthYear, $akYear);
+        $ak = $r['frozen'] ? (string) $r['frozen_ak'] : AgeClass::for($birthYear === null ? null : (string) $birthYear, $akYear);
         return [
             'id' => (int) $r['id'],
             'player_id' => (int) $r['player_id'],
             'last_name' => (string) $r['last_name'],
             'first_name' => (string) $r['first_name'],
-            'club_name' => $r['club_name'] === null || $r['club_name'] === '' ? null : (string) $r['club_name'],
+            'club_name' => $r['club_name'] === null ? null : (string) $r['club_name'],
             'club_short' => $r['club_short'] === null ? null : (string) $r['club_short'],
             'state' => $r['state'] === null ? null : (string) $r['state'],
             'gender' => $r['gender'] === null ? null : (string) $r['gender'],
@@ -496,6 +511,12 @@ final class TournamentRepo
             'fee_overridden' => (bool) $r['fee_overridden'],
             'fee_reason' => $r['fee_reason'] === null ? null : (string) $r['fee_reason'],
         ];
+    }
+
+    /** Zeit aus der Datenbank (UTC) als ISO-Zeit. */
+    private static function iso(?string $time): ?string
+    {
+        return $time === null ? null : str_replace(' ', 'T', $time) . 'Z';
     }
 
     /** @return array<int, list<int>> Turnier zu seinen Betreuern */

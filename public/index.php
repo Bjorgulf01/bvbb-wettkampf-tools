@@ -21,6 +21,7 @@ use App\Api\CoachesController;
 use App\Api\HealthController;
 use App\Api\PlayersController;
 use App\Api\SettingsController;
+use App\Api\TournamentReviewController;
 use App\Api\TournamentsController;
 use App\Api\UsersController;
 use App\Auth\AuthGuard;
@@ -155,6 +156,7 @@ try {
     (new SettingsController($pdo, $permissions, $guard))->routes($router);
     (new CoachesController($pdo, $permissions, $guard))->routes($router);
     (new TournamentsController($pdo, $permissions, $guard))->routes($router);
+    (new TournamentReviewController($pdo, $permissions, $guard))->routes($router);
     (new CalendarImportController($pdo, $permissions, $guard))->routes($router);
     (new CalendarController($pdo, $permissions, $guard))->routes($router);
     (new UsersController($pdo, $permissions, $guard))->routes($router);
