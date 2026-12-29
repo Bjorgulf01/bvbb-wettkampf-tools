@@ -25,6 +25,9 @@ $setup = static function (): object {
     $env = new class (migratedPdo()) {
         public int $now = 0;
         public int $id = 0;
+        /** Läuft einmal, sobald die Turnieruhr gefragt wird, also nach dem Lesen des Turniers. */
+        public ?Closure $onClock = null;
+        public bool $quiet = false;
         /** @var array<string, array{0: Router, 1: string}> */
         private array $logins = [];
 
@@ -36,6 +39,15 @@ $setup = static function (): object {
         public function berlin(string $time): void
         {
             $this->now = (new DateTimeImmutable($time, new DateTimeZone('Europe/Berlin')))->getTimestamp();
+        }
+
+        private function clock(): int
+        {
+            [$hook, $this->onClock] = [$this->onClock, null];
+            if ($hook !== null) {
+                $hook();
+            }
+            return $this->now;
         }
 
         public function send(string $person, string $method, string $path, mixed $body = null): Response
@@ -56,12 +68,14 @@ $setup = static function (): object {
             });
             $users = new UserRepo($this->pdo);
             $guard = new AuthGuard($session, $users, 3600, $sessionClock);
-            $router = new Router($guard, static function (string $line): void {
-                fwrite(STDERR, $line . "\n");
+            $router = new Router($guard, function (string $line): void {
+                if (!$this->quiet) {
+                    fwrite(STDERR, $line . "\n");
+                }
             });
             (new AuthController($session, $users, $guard, new TestAuthProvider(TestAuthProvider::defaultPersonas()),
                 new Config(['env' => 'development', 'test_auth' => true]), $sessionClock))->routes($router);
-            (new TournamentsController($this->pdo, Permissions::fromDb($this->pdo), $guard, fn(): int => $this->now))->routes($router);
+            (new TournamentsController($this->pdo, Permissions::fromDb($this->pdo), $guard, $this->clock(...)))->routes($router);
             $res = $router->dispatch(Request::fromParts('POST', '/api/auth/test-login', [], ['Content-Type' => 'application/json'], json_encode(['person' => $person])));
             if ($res->status !== 200) {
                 throw new RuntimeException('Anmeldung fehlgeschlagen: ' . $person);
@@ -94,6 +108,10 @@ $setup = static function (): object {
     return $env;
 };
 
+/** Alle Schreibrouten eines Turniers: [Methode, Pfad nach der ID]. */
+const FLOW_WRITES = [['PUT', ''], ['DELETE', ''], ['PUT', '/coaches'], ['PUT', '/coaches/11'], ['POST', '/participants'],
+    ['PUT', '/participants/99'], ['DELETE', '/participants/99'], ['POST', '/expenses'], ['PUT', '/expenses/99'],
+    ['DELETE', '/expenses/99'], ['POST', '/incomes'], ['PUT', '/incomes/99'], ['DELETE', '/incomes/99']];
 const FLOW_FORWARD = [null, 'planning to accounting'];
 const FLOW_BACK = [null, 'accounting to planning'];
 
@@ -135,9 +153,7 @@ return [
         $env = $setup();
         $env->berlin('2026-03-02 10:00');
         $base = "/api/tournaments/$env->id";
-        foreach ([['PUT', ''], ['DELETE', ''], ['PUT', '/coaches'], ['PUT', '/coaches/11'], ['POST', '/participants'],
-            ['PUT', '/participants/99'], ['DELETE', '/participants/99'], ['POST', '/expenses'], ['PUT', '/expenses/99'],
-            ['DELETE', '/expenses/99'], ['POST', '/incomes'], ['PUT', '/incomes/99'], ['DELETE', '/incomes/99']] as [$method, $path]) {
+        foreach (FLOW_WRITES as [$method, $path]) {
             $env->pdo->exec("UPDATE tournaments SET status = 'planning'");
             $res = $env->send('trainer', $method, $base . $path, $method === 'DELETE' ? null : ['x' => 1]);
             assertTrue(in_array($res->status, [403, 404], true), "$method $path: $res->status");
@@ -192,11 +208,53 @@ return [
         assertSame(false, $other->changeStatus($env->id, 'planning', 'accounting', '2026-03-01'), 'der zweite ändert nichts');
         assertSame('accounting', $env->status());
     },
+    'Zwei öffnen gleichzeitig: Liste und Turnier melden den neuen Stand, ein Protokolleintrag (Review Focus 2)' => function () use ($setup): void {
+        $env = $setup();
+        $env->berlin('2026-03-02 10:00');
+        $other = testConnection();
+        foreach (['/api/tournaments', "/api/tournaments/$env->id"] as $path) {
+            $env->pdo->exec("UPDATE tournaments SET status = 'planning', title = 'Übungs-Cup'");
+            $env->pdo->exec("DELETE FROM audit_log WHERE action = 'status'");
+            // Zwischen Lesen und Wechsel speichert eine zweite Person den Wechsel und ändert den Namen.
+            $env->onClock = static function () use ($env, $other): void {
+                assertSame(true, (new TournamentRepo($other))->changeStatus($env->id, 'planning', 'accounting', '2026-03-01'));
+                (new App\Repo\AuditRepo($other))->log(null, 'status', 'tournament', $env->id, 'planning to accounting');
+                $other->exec("UPDATE tournaments SET title = 'Neuer Name'");
+            };
+            $body = $env->send('trainer', 'GET', $path)->body;
+            $t = $body['tournament'] ?? $body['tournaments'][0];
+            assertSame(null, $env->onClock, 'die Uhr wurde gefragt');
+            assertSame(['accounting', 'Neuer Name'], [$t['status'], $t['title']], $path);
+            assertSame([FLOW_FORWARD], $env->statusLog(), $path);
+        }
+    },
     'Veraltetes Enddatum löst keinen Wechsel aus' => function () use ($setup): void {
         $env = $setup();
         $env->pdo->exec("UPDATE tournaments SET end_date = '2026-04-01'");
         assertSame(false, (new TournamentRepo($env->pdo))->changeStatus($env->id, 'planning', 'accounting', '2026-03-01'));
         assertSame('planning', $env->status());
+    },
+    'Jede Schreibroute wartet auf die Sperre des Turniers' => function () use ($setup): void {
+        $env = $setup();
+        $env->send('trainer', 'GET', '/api/tournaments');
+        $other = testConnection();
+        $env->pdo->exec('SET SESSION innodb_lock_wait_timeout = 1');
+        $env->quiet = true;
+        $other->beginTransaction();
+        (new TournamentRepo($other))->lock($env->id);
+        try {
+            foreach (FLOW_WRITES as [$method, $path]) {
+                // Ohne Sperre käme 403 oder 404 (unbekanntes Feld, fehlende Zeile).
+                $res = $env->send('trainer', $method, "/api/tournaments/$env->id" . $path, $method === 'DELETE' ? null : ['x' => 1]);
+                assertSame(500, $res->status, "$method $path");
+                assertSame(false, $env->pdo->inTransaction(), "$method $path: zurückgerollt");
+            }
+            assertSame(200, $env->send('trainer', 'GET', "/api/tournaments/$env->id")->status, 'Lesen wartet nicht');
+        } finally {
+            $other->rollBack();
+            $env->pdo->exec('SET SESSION innodb_lock_wait_timeout = DEFAULT');
+        }
+        assertSame(['deleted' => true], $env->send('trainer', 'DELETE', "/api/tournaments/$env->id")->body);
     },
     'Schreiben sperrt das Turnier: eine zweite Änderung wartet' => function () use ($setup): void {
         $env = $setup();

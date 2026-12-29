@@ -291,6 +291,13 @@ return [
         $row = $pdo->query('SELECT kind, status FROM tournaments')->fetch(PDO::FETCH_ASSOC);
         assertSame(['kind' => 'tournament', 'status' => 'planning'], $row);
     },
+    'Migration 010 lässt sich nach einem Abbruch wiederholen' => function (): void {
+        $pdo = migratedPdo();
+        $pdo->exec("DELETE FROM schema_migrations WHERE filename = '010_tournament_flow.sql'");
+        assertSame(['010_tournament_flow.sql'], (new Migrator($pdo, MIGRATIONS_DIR))->migrate());
+        assertSame(1, (int) $pdo->query("SELECT COUNT(*) FROM information_schema.REFERENTIAL_CONSTRAINTS
+            WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = 'tournament_coaches' AND REFERENCED_TABLE_NAME = 'users'")->fetchColumn(), 'Fremdschlüssel nur einmal');
+    },
     'Turnierablauf: Vorgaben der neuen Spalten (Migration 010)' => function (): void {
         $pdo = migratedPdo();
         $pdo->exec("INSERT INTO tournaments (title, place, start_date, end_date, base_fee_cents, sibling_pct, cancel_pct)

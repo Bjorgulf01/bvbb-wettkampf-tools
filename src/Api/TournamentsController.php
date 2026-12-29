@@ -828,7 +828,12 @@ final class TournamentsController
             }
             return $changed;
         });
-        $t['status'] = $changed ? $due : ($this->tournaments->find($t['id'])['status'] ?? $t['status']);
+        if ($changed) {
+            $t['status'] = $due;
+        } else {
+            // Ein anderer war schneller: seinen Stand ganz übernehmen, nicht nur den Status.
+            $t = array_merge($t, array_intersect_key($this->tournaments->find($t['id']) ?? [], $t));
+        }
         if (isset($t['coaches_confirmed']) && $t['status'] === 'planning') {
             $t['coaches_confirmed'] = 0;
         }
