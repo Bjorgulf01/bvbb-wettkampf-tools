@@ -59,11 +59,29 @@ return [
         $rows = static fn(array ...$list): array => NetxpExport::rows($tournament, $list, 'netxp');
         $old = $rows($p(1, 'A', 6000), $p(2, 'B', 5000), $p(3, 'C', 4000), $p(4, 'D', 3000));
         assertSame([], NetxpExport::changes($old, $rows($p(4, 'Umbenannt', 3000), $p(3, 'C', 4000), $p(2, 'B', 5000), $p(1, 'A', 6000)), 'netxp'));
+        $brief = static fn(array $c): array => [$c['name'], $c['old_cents'], $c['new_cents'], $c['old_attended'], $c['new_attended']];
         assertSame([
-            ['kind' => 'netxp', 'name' => 'A, Ada', 'old_cents' => 6000, 'new_cents' => 3000, 'old_attended' => true, 'new_attended' => true],
-            ['kind' => 'netxp', 'name' => 'B, Ada', 'old_cents' => 5000, 'new_cents' => null, 'old_attended' => true, 'new_attended' => null],
-            ['kind' => 'netxp', 'name' => 'D, Ada', 'old_cents' => 3000, 'new_cents' => 3000, 'old_attended' => true, 'new_attended' => false],
-            ['kind' => 'netxp', 'name' => 'E, Ada', 'old_cents' => null, 'new_cents' => 100, 'old_attended' => null, 'new_attended' => true],
-        ], NetxpExport::changes($old, $rows($p(1, 'A', 3000), $p(3, 'C', 4000), $p(4, 'D', 3000, 'cancel'), $p(5, 'E', 100)), 'netxp'));
+            ['A, Ada', 6000, 3000, true, true],
+            ['B, Ada', 5000, null, true, null],
+            ['D, Ada', 3000, 3000, true, false],
+            ['E, Ada', null, 100, null, true],
+        ], array_map($brief, NetxpExport::changes($old, $rows($p(1, 'A', 3000), $p(3, 'C', 4000), $p(4, 'D', 3000, 'cancel'), $p(5, 'E', 100)), 'netxp')));
+    },
+    'Anderer Verein oder andere Vereinsnummer seit dem Export' => function () use ($tournament, $p): void {
+        $rows = static fn(string $kind, array ...$list): array => NetxpExport::rows($tournament, $list, $kind);
+        $old = $rows('netxp', $p(1, 'A', 100), $p(2, 'B', 100), $p(3, 'C', 100), $p(4, 'D', 100));
+        $new = $rows('netxp', $p(1, 'A', 100, 'normal', ['member_no' => '08-0010']), $p(2, 'B', 100, 'normal', ['club_name' => 'BC Musterstadt', 'member_no' => '08-0002']),
+            $p(3, 'C', 100, 'normal', ['club_name' => 'SV Übungsheim 1920']), $p(4, 'D', 100, 'normal', ['club_name' => null, 'member_no' => null]));
+        $changes = NetxpExport::changes($old, $new, 'netxp');
+        assertSame([
+            ['A, Ada', 'SV Übungsheim', 'SV Übungsheim', '08-0001', '08-0010'],
+            ['B, Ada', 'SV Übungsheim', 'BC Musterstadt', '08-0001', '08-0002'],
+            ['D, Ada', 'SV Übungsheim', null, '08-0001', null],
+        ], array_map(static fn(array $c): array => [$c['name'], $c['old_club'], $c['new_club'], $c['old_member_no'], $c['new_member_no']], $changes),
+            'nur umbenannt, gleiche Nummer: kein Hinweis');
+        assertSame(['kind', 'name', 'old_cents', 'new_cents', 'old_attended', 'new_attended', 'old_club', 'new_club', 'old_member_no', 'new_member_no'], array_keys($changes[0]));
+        $guest = static fn(string $club): array => $rows('guests', $p(1, 'A', 100, 'guest', ['club_name' => $club]));
+        assertSame([], NetxpExport::changes($guest('TV Anderswo'), $guest('TV Anderswo'), 'guests'));
+        assertSame(1, count(NetxpExport::changes($guest('TV Anderswo'), $guest('TV Nirgendwo'), 'guests')), 'Gäste haben keine Nummer, hier zählt der Name');
     },
 ];

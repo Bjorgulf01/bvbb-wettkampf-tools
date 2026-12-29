@@ -14,8 +14,8 @@ final class TournamentExportRepo
     }
 
     /**
-     * Athleten des Turniers für NetxpExport::rows(). Eingefrorenen ohne Vereinsnummer wird die inzwischen eingetragene
-     * Nummer des Vereins gegeben, der genau so heißt oder hieß (club_aliases). in_club_list: dem Verein fehlt nur die Nummer.
+     * Athleten des Turniers für NetxpExport::rows(). Bei Eingefrorenen gilt die jetzige Nummer des Vereins, der genau so
+     * heißt oder hieß (club_aliases): Sie kann nachgetragen oder berichtigt sein. Sonst die eingefrorene. in_club_list: dem Verein fehlt nur die Nummer.
      * @return list<array<string, mixed>>
      */
     public function participants(int $id): array
@@ -24,12 +24,12 @@ final class TournamentExportRepo
         $clubs = null;
         foreach ($rows as &$r) {
             $r['in_club_list'] = $r['frozen'] ? $r['state'] !== null : $r['club_id'] !== null;
-            if ($r['frozen'] && $r['member_no'] === null && $r['club_name'] !== null) {
+            if ($r['frozen'] && $r['club_name'] !== null) {
                 // Vergleich in PHP: Die Sortierung der Datenbank hielte „Ü“ und „U“ für gleich.
                 $clubs ??= $this->pdo->query('SELECT name, member_no FROM clubs')->fetchAll(PDO::FETCH_KEY_PAIR)
                     + $this->pdo->query('SELECT a.alias, c.member_no FROM club_aliases a JOIN clubs c ON c.id = a.club_id')->fetchAll(PDO::FETCH_KEY_PAIR);
                 $r['in_club_list'] = $r['in_club_list'] || array_key_exists($r['club_name'], $clubs);
-                $r['member_no'] = $clubs[$r['club_name']] ?? null;
+                $r['member_no'] = $clubs[$r['club_name']] ?? $r['member_no'];
             }
         }
         return $rows;

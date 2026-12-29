@@ -190,7 +190,9 @@ return [
         $csv = $env->export()->body['csv'];
         assertTrue(str_contains($csv, "\r\nÄrmel, Ada;08-000001;SV Übungsheim;"), 'eingefrorener Name und Verein');
         assertTrue(str_contains($csv, ';SV Übungsheim;08-0077'), 'nachgetragene Nummer');
-        assertTrue(str_contains($csv, ';BC Musterstadt;08-0002'), 'eingefrorene Nummer geht vor');
+        assertTrue(str_contains($csv, ';BC Musterstadt;08-0099'), 'eine berichtigte Nummer gilt auch');
+        $env->pdo->exec("UPDATE clubs SET name = 'BC Ganz Anders' WHERE id = 2");
+        assertTrue(str_contains($env->export()->body['csv'], ';BC Musterstadt;08-0002'), 'Verein nicht mehr zu finden: eingefrorene Nummer');
     },
     'Änderungen nach dem Export' => function () use ($setup): void {
         $env = $setup();
@@ -251,6 +253,23 @@ return [
         $env->pdo->exec('DELETE FROM tournament_exports');
         assertSame(true, $env->send('trainer', 'GET')->body['can']['delete'], 'ohne Export wie bisher');
         assertSame(200, $env->send('trainer', 'DELETE')->status);
+    },
+    'Vereinswechsel und berichtigte Nummer nach dem Export' => function () use ($setup): void {
+        $env = $setup();
+        $clubs = static fn(): array => array_map(static fn(array $c): array => [$c['name'], $c['old_club'], $c['new_club'], $c['old_member_no'], $c['new_member_no']],
+            $env->send('trainer', 'GET')->body['export_changes']);
+        $env->export();
+        $env->pdo->exec('UPDATE players SET club_id = 2 WHERE id = 1');
+        assertSame([['Ärmel, Ada', 'SV Übungsheim', 'BC Musterstadt', '08-0001', '08-0002']], $clubs());
+        $env->export();
+        assertSame([], $clubs());
+        $env->send('trainer', 'PUT', '/coaches/11/confirmation', ['confirmation' => 'submitted']);
+        $env->pdo->exec('UPDATE players SET club_id = 1');
+        assertSame([], $clubs(), 'eingefroren: ein späterer Vereinswechsel zählt nicht');
+        $env->pdo->exec("UPDATE clubs SET member_no = '08-0022' WHERE id = 2");
+        assertSame([['Ärmel, Ada', 'BC Musterstadt', 'BC Musterstadt', '08-0002', '08-0022'], ['Brandt, Ben', 'BC Musterstadt', 'BC Musterstadt', '08-0002', '08-0022']], $clubs());
+        $env->export();
+        assertSame([], $clubs(), 'neuer Export enthält die berichtigte Nummer');
     },
     'Liste leer geworden: neuer Export leert den Hinweis' => function () use ($setup): void {
         $env = $setup();

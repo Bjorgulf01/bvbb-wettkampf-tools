@@ -64,10 +64,12 @@ final class NetxpExport
     }
 
     /**
-     * Was sich seit dem Export geändert hat: Betrag, Teilnahme, Athlet dazu oder weg (null heißt „nicht dabei“).
+     * Was sich seit dem Export geändert hat: Betrag, Teilnahme, Verein, Athlet dazu oder weg (null heißt „nicht dabei“).
+     * Für netXP zählt beim Verein die Nummer, eine bloße Umbenennung ist keine Änderung. Gäste haben keine, dort zählt der Name.
      * @param list<array<string, mixed>> $old exportierte Zeilen
      * @param list<array<string, mixed>> $new Zeilen, die ein Export jetzt enthielte
-     * @return list<array{kind: string, name: string, old_cents: ?int, new_cents: ?int, old_attended: ?bool, new_attended: ?bool}>
+     * @return list<array{kind: string, name: string, old_cents: ?int, new_cents: ?int, old_attended: ?bool, new_attended: ?bool,
+     *     old_club: ?string, new_club: ?string, old_member_no: ?string, new_member_no: ?string}>
      */
     public static function changes(array $old, array $new, string $kind): array
     {
@@ -83,8 +85,14 @@ final class NetxpExport
                 'new_cents' => $after['total_cents'] ?? null,
                 'old_attended' => $before['attended'] ?? null,
                 'new_attended' => $after['attended'] ?? null,
+                'old_club' => $before['club'] ?? null,
+                'new_club' => $after['club'] ?? null,
+                'old_member_no' => $before['member_no'] ?? null,
+                'new_member_no' => $after['member_no'] ?? null,
             ];
-            if ($change['old_cents'] !== $change['new_cents'] || $change['old_attended'] !== $change['new_attended']) {
+            $club = $kind === 'guests' ? 'club' : 'member_no';
+            if ($change['old_cents'] !== $change['new_cents'] || $change['old_attended'] !== $change['new_attended']
+                || $change["old_$club"] !== $change["new_$club"]) {
                 $out[] = $change;
             }
         }
