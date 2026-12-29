@@ -17,6 +17,42 @@ use App\Repo\UserRepo;
 
 require_once __DIR__ . '/support/db.php';
 
+/** Verbindung, die Abfragen mitschreibt und vor dem Sperren eines Turniers $onLock einmal ausführt. */
+final class RecordingPdo extends PDO
+{
+    /** @var list<string> */
+    public array $log = [];
+    public ?Closure $onLock = null;
+
+    public function prepare(string $query, array $options = []): PDOStatement|false
+    {
+        $this->log[] = $query;
+        if (str_contains($query, 'FOR UPDATE') && $this->onLock !== null) {
+            [$hook, $this->onLock] = [$this->onLock, null];
+            $hook();
+        }
+        return parent::prepare($query, $options);
+    }
+
+    public function query(string $query, ?int $fetchMode = null, mixed ...$args): PDOStatement|false
+    {
+        $this->log[] = $query;
+        return $fetchMode === null ? parent::query($query) : parent::query($query, $fetchMode, ...$args);
+    }
+
+    public function exec(string $statement): int|false
+    {
+        $this->log[] = $statement;
+        return parent::exec($statement);
+    }
+
+    public function beginTransaction(): bool
+    {
+        $this->log[] = 'BEGIN';
+        return parent::beginTransaction();
+    }
+}
+
 /**
  * Bestätigen, einfrieren, prüfen, zurückgeben, wieder öffnen (Plan 2c, Task 3; Entwurf 8.8, 8.9 und 8.15). Alle Namen erfunden.
  * Betreuer 11 „Training, Tina“ (trainer) und 12 „Doppelrolle, Theo“ (trainer-kaderpflege); 13 „Leitung, Lena“ (trainer-leitung),
@@ -70,6 +106,17 @@ $setup = static function (): object {
                 throw new RuntimeException('Anmeldung fehlgeschlagen: ' . $person);
             }
             return [$router, $res->body['csrf']];
+        }
+
+        /** Alle weiteren Anfragen laufen über eine mitschreibende Verbindung. */
+        public function record(): RecordingPdo
+        {
+            $pdo = new RecordingPdo((string) getenv('TEST_DB_DSN'), (string) getenv('TEST_DB_USER'), (string) getenv('TEST_DB_PASS'),
+                [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC, PDO::ATTR_EMULATE_PREPARES => false]);
+            $pdo->exec('SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci');
+            $pdo->exec("SET SESSION time_zone = '+00:00'");
+            [$this->pdo, $this->logins] = [$pdo, []];
+            return $pdo;
         }
 
         public function confirm(string $person, int $coach, ?string $value): Response
@@ -166,10 +213,11 @@ return [
             ['trainer', 11, 'none', null, 200, null], ['trainer', 11, 'none', 'submitted', 200, null],
             ['trainer', 12, null, 'none', 200, null], ['trainer', 12, null, 'submitted', 403, 'forbidden'],
             ['trainer', 12, 'submitted', null, 403, 'forbidden'], ['trainer', 12, 'submitted', 'none', 403, 'forbidden'], ['trainer', 12, 'none', null, 200, null],
+            ['trainer', 12, 'none', 'submitted', 403, 'forbidden'],
         ];
         foreach (['pruefer', 'admin'] as $person) {
             foreach ([11, 12] as $coach) {
-                foreach ([[null, 'submitted'], [null, 'none'], ['submitted', null], ['none', null], ['submitted', 'none']] as [$before, $after]) {
+                foreach ([[null, 'submitted'], [null, 'none'], ['submitted', null], ['none', null], ['submitted', 'none'], ['none', 'submitted']] as [$before, $after]) {
                     $cases[] = [$person, $coach, $before, $after, 200, null];
                 }
             }
@@ -330,14 +378,82 @@ return [
         assertSame([$eid => 'Ohnekonto, Olaf'], array_column($b['tournament']['expenses'], 'payer_name', 'id'));
         assertSame('Ohnekonto, Olaf', array_column($b['settlement']['reimbursements'], 'name', 'coach_id')[14]);
     },
+    'Betreuer entfernen umgeht die Bestätigung nicht' => function () use ($setup): void {
+        $env = $setup();
+        $env->confirm('trainer-kaderpflege', 12, 'submitted');
+        $res = $env->send('trainer', 'PUT', '/coaches', ['coach_ids' => [11]]);
+        assertSame([409, 'confirmed', [12]], [$res->status, $res->body['error'] ?? null, $res->body['coach_ids'] ?? null]);
+        assertSame([11 => null, 12 => 'submitted'], $env->confirmations());
+        $log = static fn(): array => $env->pdo->query("SELECT summary FROM audit_log WHERE action = 'unconfirm' ORDER BY id")->fetchAll(PDO::FETCH_COLUMN);
+        assertSame(200, $env->send('admin', 'PUT', '/coaches', ['coach_ids' => [11]])->status, 'Administrator darf jede zurücknehmen');
+        assertSame(['coach: 12'], $log());
+        $env->send('trainer', 'PUT', '/coaches', ['coach_ids' => [11, 14]]);
+        $env->confirm('trainer', 14, 'none');
+        assertSame(200, $env->send('trainer', 'PUT', '/coaches', ['coach_ids' => [11]])->status, '„reicht nichts ein“ darf jeder zurücknehmen');
+        assertSame(['coach: 12', 'coach: 14'], $log());
+    },
+    'Passiver Betreuer: sieht nichts, andere halten für ihn fest' => function () use ($setup): void {
+        $env = $setup();
+        $env->pdo->exec('UPDATE coaches SET active = 0 WHERE id = 12');
+        assertSame(404, $env->confirm('trainer-kaderpflege', 12, 'submitted')->status);
+        $env->toReview();
+    },
+    'Prüfer und Trainer zugleich: eigene Ausgaben nach dem Bestätigen gesperrt' => function () use ($setup): void {
+        $env = $setup();
+        $env->pdo->exec("INSERT INTO user_roles (user_id, role_id) SELECT u.id, r.id FROM users u JOIN roles r ON r.role_key = 'coach' WHERE u.subject = 'test:pruefer'");
+        $env->send('trainer', 'PUT', '/coaches', ['coach_ids' => [11, 15]]);
+        assertSame(201, $env->expense('pruefer', 15)->status);
+        assertSame(200, $env->confirm('pruefer', 15, 'submitted')->status);
+        assertSame([409, 'confirmed'], [($res = $env->expense('pruefer', 15))->status, $res->body['error']]);
+    },
+    'Verein ohne Bundesland: Warnung nur, solange nicht eingefroren' => function () use ($setup): void {
+        $env = $setup();
+        $env->pdo->exec("INSERT INTO clubs (id, name) VALUES (3, 'Neuer Verein')");
+        $env->pdo->exec('UPDATE players SET club_id = 3 WHERE id = 4');
+        $codes = static fn(): array => array_column($env->send('trainer', 'GET')->body['warnings'], 'code');
+        assertSame(['club_without_state'], $codes());
+        $env->toReview();
+        assertSame([], $codes());
+    },
+    'Jede Schreibroute sperrt vor jeder anderen Abfrage (Review Focus 1)' => function () use ($setup): void {
+        // Ein früheres SELECT legte den Lesestand vor dem Warten auf die Sperre fest: Eine Ausgabe käme nach dem Einfrieren durch.
+        $env = $setup();
+        $pdo = $env->record();
+        foreach (['trainer', 'pruefer'] as $person) {
+            foreach ([['PUT', ''], ['DELETE', ''], ['PUT', '/coaches'], ['PUT', '/coaches/11'], ['PUT', '/coaches/11/confirmation'], ['POST', '/check'], ['POST', '/return'],
+                ['POST', '/reopen'], ['POST', '/participants'], ['PUT', '/participants/99'], ['DELETE', '/participants/99'], ['POST', '/expenses'], ['PUT', '/expenses/99'],
+                ['DELETE', '/expenses/99'], ['POST', '/incomes'], ['PUT', '/incomes/99'], ['DELETE', '/incomes/99']] as [$method, $path]) {
+                $env->send($person, 'GET');
+                $pdo->log = [];
+                $env->send($person, $method, $path, $method === 'DELETE' ? null : ['x' => 1]);
+                $begin = array_search('BEGIN', $pdo->log, true);
+                assertSame('SELECT id FROM tournaments WHERE id = ? FOR UPDATE', $begin === false ? null : $pdo->log[$begin + 1], "$method $path");
+            }
+        }
+    },
+    'Beim Öffnen fällig, aber gerade zurückgenommen: nichts friert ein (Review Focus 1)' => function () use ($setup): void {
+        $env = $setup();
+        $other = testConnection();
+        $env->pdo->exec("UPDATE tournament_coaches SET confirmation = 'submitted', confirmed_at = '2026-03-10 08:00:00'"); // vollständig, aber noch nicht gewechselt
+        $pdo = $env->record();
+        foreach (['', '/api/tournaments'] as $path) {
+            $other->exec("UPDATE tournament_coaches SET confirmation = 'submitted'");
+            $pdo->onLock = static fn() => $other->exec('UPDATE tournament_coaches SET confirmation = NULL WHERE coach_id = 12');
+            assertSame(200, $env->send('trainer', 'GET', $path)->status);
+            assertSame([null, 'accounting'], [$pdo->onLock, $env->status()], "GET $path");
+        }
+        assertSame([0, 0], [(int) $other->query('SELECT COUNT(*) FROM tournament_participants WHERE frozen_last_name IS NOT NULL')->fetchColumn(),
+            (int) $other->query("SELECT COUNT(*) FROM audit_log WHERE summary = 'accounting to review'")->fetchColumn()]);
+    },
     'Eingefroren' => function () use ($setup, $content, $changeMasterData): void {
         $env = $setup();
         $env->expense('trainer', 11);
+        $iid = $env->send('trainer', 'POST', '/incomes', ['description' => 'Spende', 'amount_cents' => 100])->body['income']['id'];
         $before = $content($env);
         $env->toReview();
         $changeMasterData($env->pdo);
         assertSame($before, $content($env));
-        assertSame(['Ärmel', 'BER', 'SVÜ', 'U15', 'LK'], array_values(array_intersect_key($before['participants'][0],
+        assertSame(['Ärmel', 'SVÜ', 'BER', 'U15', 'LK'], array_values(array_intersect_key($before['participants'][0],
             array_flip(['last_name', 'state', 'club_short', 'ak', 'roster_status']))), 'geprüfte Werte');
         assertSame(['frozen_member_no' => '08-0001', 'frozen_nuliga_id' => '08-000001'], $env->pdo->query(
             'SELECT frozen_member_no, frozen_nuliga_id FROM tournament_participants WHERE player_id = 1')->fetch(PDO::FETCH_ASSOC));
@@ -347,7 +463,8 @@ return [
             ['POST', '/participants', ['player_id' => 1]], ['PUT', "/participants/$pid", ['fee_case' => 'sibling']], ['DELETE', "/participants/$pid", null],
             ['POST', '/expenses', ['cost_item' => 'Reisekosten', 'amount_cents' => 1, 'payer_coach_id' => null]],
             ['PUT', "/expenses/$eid", ['amount_cents' => 1]], ['DELETE', "/expenses/$eid", null],
-            ['POST', '/incomes', ['description' => 'x', 'amount_cents' => 1]]] as [$method, $path, $body]) {
+            ['POST', '/incomes', ['description' => 'x', 'amount_cents' => 1]],
+            ['PUT', "/incomes/$iid", ['amount_cents' => 1]], ['DELETE', "/incomes/$iid", null]] as [$method, $path, $body]) {
             foreach (['trainer', 'admin'] as $person) {
                 assertSame(403, $env->send($person, $method, $path, $body)->status, "$person $method $path");
             }
@@ -398,6 +515,10 @@ return [
             assertSame(422, $env->send('pruefer', 'POST', '/return', $body)->status, substr(json_encode($body), 0, 40));
         }
         assertSame(403, $env->send('trainer', 'POST', '/return', ['comment' => 'x'])->status);
+        foreach (['return', 'reopen'] as $path) {
+            $res = $env->send('pruefer', 'POST', "/$path", ['comment' => 'x', 'status' => 'checked', 'revision' => 1]);
+            assertSame([403, ['status', 'revision']], [$res->status, $res->body['fields']], $path);
+        }
         assertSame('review', $env->status());
         assertSame(['status' => 'accounting'], $env->send('pruefer', 'POST', '/return', ['comment' => " Beleg fehlt.\nBitte prüfen. "])->body);
         assertSame([11 => null, 12 => null], $env->confirmations());
@@ -412,7 +533,6 @@ return [
         $t = $env->send('trainer', 'GET')->body['tournament'];
         assertSame(['accounting', "Beleg fehlt.\nBitte prüfen.", 1, null], [$t['status'], $t['return_comment'], $t['revision'], $t['replaced_checked_at']]);
         assertTrue(in_array('Zander', array_column($t['participants'], 'last_name'), true), 'wieder aktuell');
-        assertSame(1000, mb_strlen(str_repeat('ü', 1000)));
         $env->toReview();
         assertSame(200, $env->send('admin', 'POST', '/return', ['comment' => str_repeat('ü', 1000)])->status);
         $env->toChecked();
@@ -527,7 +647,7 @@ return [
         $env->send('pruefer', 'POST', '/return', ['comment' => 'Geheimer Kommentar']);
         $env->toChecked();
         $env->send('pruefer', 'POST', '/reopen', ['comment' => 'Geheimer Kommentar']);
-        $rows = $env->pdo->query("SELECT u.subject, a.action, a.object_type, a.object_id, a.summary FROM audit_log a LEFT JOIN users u ON u.id = a.user_id WHERE a.id > $from ORDER BY a.id")->fetchAll(PDO::FETCH_NUM);
+        $rows = $env->pdo->query("SELECT u.subject, a.action, a.object_type, a.object_id, a.summary FROM audit_log a LEFT JOIN users u ON u.id = a.user_id WHERE a.id > $from AND a.object_type = 'tournament' ORDER BY a.id")->fetchAll(PDO::FETCH_NUM);
         $t = static fn(?string $who, string $action, string $summary): array => [$who === null ? null : "test:$who", $action, 'tournament', $env->id, $summary];
         $round = [$t('trainer', 'confirm', 'coach: 11, submitted'), $t('trainer', 'confirm', 'coach: 12, none'), $t(null, 'status', 'accounting to review')];
         assertSame([

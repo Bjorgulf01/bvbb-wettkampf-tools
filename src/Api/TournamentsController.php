@@ -286,12 +286,19 @@ final class TournamentsController
         if ($withAdvance !== []) {
             return Response::json(['error' => 'advance_set', 'coach_ids' => $withAdvance], 409);
         }
+        // Fremdes „Eingaben vollständig“ nimmt nur zurück, wer prüfen darf, auch nicht über die Betreuerliste (Entwurf 8.15).
+        $confirmations = $this->flow->confirmations($t['id']);
+        $submitted = array_values(array_filter(array_diff($t['coach_ids'], $ids), static fn(int $gone): bool => $confirmations[$gone] === 'submitted'));
+        if ($submitted !== [] && !$access->isReviewer()) {
+            return Response::json(['error' => 'confirmed', 'coach_ids' => $submitted], 409);
+        }
         $before = $t['coach_ids'];
         $after = $ids;
         sort($after);
         if ($before !== $after) {
             $user = $this->user();
             $this->transaction(function () use ($t, $ids, $user): void {
+                $this->withdraw($t, array_diff($t['coach_ids'], $ids)); // Protokoll, die Zeilen entfallen danach
                 $this->tournaments->setCoaches($t['id'], $ids);
                 $this->audit->log($user?->id, 'coaches', 'tournament', $t['id'], 'fields: coach_ids');
             });
