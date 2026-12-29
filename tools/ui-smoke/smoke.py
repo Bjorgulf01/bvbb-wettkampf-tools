@@ -659,7 +659,7 @@ def bvbb_only(table):
 
 
 def silvester_settlement(pg, bname):
-    """Task 4 (2b): Vorschuss ohne Auslagen, fremder Vorschuss gesperrt, nur Absage ergibt „–“."""
+    """Task 4 (2b): Vorschuss ohne Auslagen, fremder Vorschuss gesperrt, nur Absage: den Rest trägt der BVBB."""
     rb = pg.locator("section.reimbursements")
     me = rb.locator("tr", has_text="Training, Tina")
     me.locator("input.advance").fill("100,00")
@@ -832,8 +832,12 @@ def print_view(s, bname):
     # AD3: ohne zählende Köpfe trägt der BVBB den Rest
     nid = call(pg, "POST", "/api/tournaments", {"title": "Nur Absage", "place": "Cottbus", "start_date": "2035-06-01",
                                                "end_date": "2035-06-01", "base_fee_cents": 9000})["id"]
-    call(pg, "POST", f"/api/tournaments/{nid}/participants", {"player_id": used[0]["id"], "fee_case": "cancel"})
     pg.goto(BASE + f"/#/turniere/{nid}/druck")
+    expect(pg.locator(".print-paper")).to_be_visible()
+    cells = [c.strip() for c in pg.locator(".print-paper table.split tbody td").all_inner_texts()]
+    check(f"{bname} P5: ohne Athleten Berlin und Brandenburg „–“ (Review Focus 2)", cells[1::3] == ["–"] * 3 and cells[2::3] == ["–"] * 3, cells)
+    call(pg, "POST", f"/api/tournaments/{nid}/participants", {"player_id": used[0]["id"], "fee_case": "cancel"})
+    pg.reload()
     expect(pg.locator(".print-paper")).to_be_visible()
     text = pg.locator(".print-paper").inner_text()
     check(f"{bname} AD3: Druck ohne zählende Köpfe – „Gesamt“ und „BVBB“, keine Länder", bvbb_only(pg.locator(".print-paper table.split"))
@@ -1272,7 +1276,7 @@ def reviewed_print(browser, bname):
     def sheet():
         """Druckansicht neu öffnen: Vermerke im Tabellenkopf (steht im Druck auf jeder Seite), Text, Dateiname."""
         pg.goto(BASE + "/#/turniere")
-        expect(pg.locator(".count")).to_be_visible()
+        expect(pg.locator("table.tournaments")).to_be_visible()
         pg.goto(BASE + f"/#/turniere/{tid}/druck")
         expect(pg.locator(".print-paper")).to_be_visible()
         return pg.locator(".print-paper > thead").all_inner_texts(), nb(pg.locator(".print-paper").inner_text()), pg.title()
@@ -1317,6 +1321,17 @@ def reviewed_print(browser, bname):
     check(f"{bname} AD2: Vermerk im Druck sichtbar, Kopf wiederholt sich", pg.get_by_text(corrected).is_visible()
           and pg.locator(".print-paper > thead").evaluate("e => getComputedStyle(e).display") == "table-header-group")
     pg.emulate_media(media="screen")
+
+    # Zwei verschiedene Prüftage kurz vor Mitternacht UTC: richtiges Feld, Datum in deutscher Zeit
+    def two_days(route):
+        body = route.fetch().json()
+        body["tournament"].update(replaced_checked_at="2026-05-28T22:30:00Z", reviewed_at="2026-06-04T22:30:00Z")
+        route.fulfill(json=body)
+    pg.route(f"**{path}", two_days)
+    marks, text, title = sheet()
+    check(f"{bname} AD2: ersetzte Fassung und Prüfung mit eigenem Datum in deutscher Zeit", "vom 29.05.2026" in "".join(marks)
+          and "05.06.2026" in sign.inner_text(), (marks, sign.inner_text()))
+    pg.unroute(f"**{path}")
     admin.close("ausdruck-geprueft")
 
 

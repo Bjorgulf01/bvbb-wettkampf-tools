@@ -191,6 +191,8 @@ Jeder Punkt in Firefox und Safari. Für „Netzwerk“ die Entwicklerwerkzeuge �
 
 ## Ausdruck nach der Prüfung (Turnierabrechnung 2c: AD)
 
+Die Übersicht zeigt nur das laufende Jahr. Den Jahresfilter vorher auf „alle“ stellen, die Beispiele liegen in 2026 und 2035.
+
 | # | Schritt | Erwartet | Firefox | Safari |
 |---|---|---|---|---|
 | AD1 | „Beispiel: Zur Prüfung“ und „Beispiel: Geprüft“: Druckansicht | zur Prüfung „Entwurf, nicht geprüft“ auf jeder Seite; geprüft ohne Vermerk, Name und Datum des Prüfers im Feld „sachlich und rechnerisch richtig“ | | |
