@@ -29,6 +29,8 @@ function expectedGrants(): array
         'calendar.import'        => ['write', null,    null,    null,    null,    'write', null],
         'calendar.priority'      => ['write', null,    null,    'write', 'read',  'write', null],
         'calendar.nominations'   => ['write', null,    null,    'read',  'write', 'write', null],
+        // Schulbefreiungen (Migration 009)
+        'calendar.school_letters' => ['read', null,    null,    null,    null,    null,    null],
     ];
     $roles = ['admin', 'roster_editor', 'health_staff', 'reviewer', 'coach', 'lead_coach', 'basic'];
     $out = [];

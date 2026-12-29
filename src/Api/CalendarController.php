@@ -31,7 +31,8 @@ use Throwable;
 /**
  * Turniere im Kalender: Liste mit passenden Kaderathleten, von Hand anlegen, ändern, löschen, bewerten und
  * Athleten vormerken, in die Turnierabrechnung übergeben (Plan Turnierplanung, Task 3, 7 und 9). Namen von Athleten nur mit calendar.nominations.
- * Protokoll mit object_type calendar_event, nur Feldnamen.
+ * Daten für Schulbefreiungen nur mit calendar.school_letters (Plan Schulbefreiungen, Task 1).
+ * Protokoll mit object_type calendar_event, nur Feldnamen; bei den Schulbefreiungen Zahl der Athleten und Zeitraum.
  */
 final class CalendarController
 {
@@ -43,7 +44,12 @@ final class CalendarController
     /** Felder bei der Übergabe in die Turnierabrechnung; die Sätze kommen aus der Verwaltung. */
     private const HANDOVER_FIELDS = ['title', 'place', 'start_date', 'end_date', 'base_fee_cents', 'account'];
 
-    /** Einzige Spielerfelder der Turnierplanung (S10), dazu die berechnete AK. */
+    /** Felder für die Schulbefreiungen. Die Tage liegen höchstens so weit vor dem Beginn und nach dem Ende des Turniers. */
+    private const LETTER_FIELDS = ['player_ids', 'from', 'to'];
+    private const LETTER_MARGIN_DAYS = 14;
+    private const LETTER_MAX_ATHLETES = 500;
+
+    /** Einzige Spielerfelder der Turnierplanung (S10), dazu die berechnete AK. Ausnahme: die Schule in schoolLetters(). */
     private const PLAYER_FIELDS = ['last_name', 'first_name', 'club_short', 'gender', 'birth_year', 'roster_status'];
     private const TZ = 'Europe/Berlin';
 
@@ -76,6 +82,7 @@ final class CalendarController
         $router->add('PUT', '/api/calendar/events/{id}/nominations/{player_id}', $this->nominate(...));
         $router->add('DELETE', '/api/calendar/events/{id}/nominations/{player_id}', $this->removeNomination(...));
         $router->add('POST', '/api/calendar/events/{id}/tournament', $this->handover(...));
+        $router->add('POST', '/api/calendar/events/{id}/school-letters', $this->schoolLetters(...));
         $router->add('GET', '/api/calendar/athletes', $this->athletes(...));
     }
 
@@ -369,6 +376,63 @@ final class CalendarController
     {
         return ['player_id' => $p['id'], 'last_name' => $p['last_name'], 'first_name' => $p['first_name'], 'club_short' => $p['club_short'],
             'gender' => $p['gender'], 'birth_year' => $p['birth_year'], 'ak' => $age['own'][0] ?? '', 'roster_status' => $p['roster_status']];
+    }
+
+    /**
+     * Daten für die Schreiben an die Schulen: das Turnier und die Schule der ausgewählten Vorgemerkten.
+     * POST, damit keine Personendaten in der Adresse stehen. Gespeichert wird nur der Protokolleintrag, ohne Namen und Schule.
+     */
+    private function schoolLetters(Request $r, array $params): Response
+    {
+        foreach (['calendar', 'calendar.nominations', 'calendar.school_letters'] as $group) {
+            if (!$this->can($group, Permissions::READ)) {
+                return self::forbidden();
+            }
+        }
+        $body = self::body($r, self::LETTER_FIELDS);
+        if ($body instanceof Response) {
+            return $body;
+        }
+        return $this->transaction(function () use ($body, $params): Response {
+            $event = $this->load($params);
+            if ($event === null) {
+                return self::notFound();
+            }
+            if ($event['cancelled']) {
+                return Response::json(['error' => 'cancelled'], 409);
+            }
+            $body += array_fill_keys(self::LETTER_FIELDS, null);
+            $invalid = self::invalidLetterFields($body, $event);
+            if ($invalid !== []) {
+                return self::invalid($invalid);
+            }
+            $athletes = $this->calendar->nomineeSchools($event['id'], $body['player_ids']);
+            if (count($athletes) !== count($body['player_ids'])) {
+                return self::invalid(['player_ids']);
+            }
+            $this->audit->log($this->guard->currentUser()?->id, 'school_letters', 'calendar_event', $event['id'],
+                sprintf('athletes: %d, %s to %s', count($athletes), $body['from'], $body['to']));
+            return Response::json([
+                'event' => array_intersect_key($event, array_flip(['title', 'place', 'country', 'start_date', 'end_date'])),
+                'athletes' => array_map(static function (array $a): array {
+                    $school = trim((string) $a['school']);
+                    return array_replace($a, ['school' => $school === '' ? null : $school]);
+                }, $athletes),
+            ]);
+        });
+    }
+
+    /** @return list<string> ungültige Felder in der Reihenfolge von LETTER_FIELDS */
+    private static function invalidLetterFields(array $body, array $event): array
+    {
+        $ids = $body['player_ids'];
+        $validIds = is_array($ids) && $ids !== [] && array_is_list($ids) && count($ids) <= self::LETTER_MAX_ATHLETES
+            && array_filter($ids, static fn(mixed $id): bool => !is_int($id) || $id < 1) === [] && count(array_unique($ids)) === count($ids);
+        $day = static fn(string $date, string $sign): string => (new DateTimeImmutable($date))->modify($sign . self::LETTER_MARGIN_DAYS . ' days')->format('Y-m-d');
+        $validFrom = CalendarInput::isDate($body['from']) && $body['from'] >= $day($event['start_date'], '-');
+        $validTo = CalendarInput::isDate($body['to']) && $body['to'] <= $day($event['end_date'], '+')
+            && (!$validFrom || $body['to'] >= $body['from']);
+        return array_keys(array_filter(['player_ids' => !$validIds, 'from' => !$validFrom, 'to' => !$validTo]));
     }
 
     /** Jahr der Anfrage, null wenn ungültig. Ohne Angabe das laufende, ab Oktober das folgende, wenn es dort Turniere gibt. */

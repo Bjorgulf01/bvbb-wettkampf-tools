@@ -29,7 +29,7 @@ return [
         $applied = applySqlMigrations($pdo, __DIR__ . '/../migrations');
         $expected = array_map('basename', glob(__DIR__ . '/../migrations/*.sql') ?: []);
         sort($expected);
-        assertTrue(count($expected) >= 8, 'Migrationen 001 bis 008 gefunden');
+        assertTrue(count($expected) >= 9, 'Migrationen 001 bis 009 gefunden');
         assertSame($expected, $applied);
         $rows = $pdo->query('SELECT filename FROM schema_migrations ORDER BY filename')->fetchAll(PDO::FETCH_COLUMN);
         assertSame($expected, $rows);

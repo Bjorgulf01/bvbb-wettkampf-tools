@@ -216,6 +216,22 @@ final class CalendarRepo
             JOIN players p ON p.id = n.player_id WHERE n.event_id = ? ORDER BY p.last_name, p.first_name, p.id', [$id]);
     }
 
+    /**
+     * Schule der angegebenen Athleten, nur wenn sie für das Turnier vorgemerkt sind (Recht calendar.school_letters).
+     * @param list<int> $playerIds
+     * @return list<array{player_id: int, last_name: string, first_name: string, school: ?string}> nach Name
+     */
+    public function nomineeSchools(int $id, array $playerIds): array
+    {
+        if ($playerIds === []) {
+            return [];
+        }
+        $marks = implode(', ', array_fill(0, count($playerIds), '?'));
+        return $this->all("SELECT p.id AS player_id, p.last_name, p.first_name, pp.school FROM calendar_nominations n
+            JOIN players p ON p.id = n.player_id LEFT JOIN player_private pp ON pp.player_id = p.id
+            WHERE n.event_id = ? AND n.player_id IN ($marks) ORDER BY p.last_name, p.first_name, p.id", [$id, ...$playerIds]);
+    }
+
     /** Verknüpft mit dem Turnier der Abrechnung. Wird es dort gelöscht, löst die Datenbank die Verknüpfung. */
     public function linkTournament(int $id, int $tournamentId): void
     {

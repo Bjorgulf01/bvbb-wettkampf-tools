@@ -78,7 +78,8 @@ final class CalendarInput
         return mb_strlen($value, 'UTF-8') <= $limit && preg_match('/\p{Cc}/u', $value) !== 1 && (!$url || RowBuilder::isUrl($value));
     }
 
-    private static function isDate(mixed $value): bool
+    /** Gültiges Datum als JJJJ-MM-TT. */
+    public static function isDate(mixed $value): bool
     {
         return is_string($value) && preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $value, $m) === 1
             && RowBuilder::isDay((int) $m[1], (int) $m[2], (int) $m[3]);
