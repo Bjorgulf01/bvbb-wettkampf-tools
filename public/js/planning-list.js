@@ -445,7 +445,9 @@ export async function renderPlanList(box, sess) {
       el('div', { class: 'cal-next' },
         can.handover && !e.linked ? el('button', { type: 'button', dataset: { key: 'handover' }, onclick: () => handover(e) }, 'In Turnierabrechnung übernehmen') : null,
         can.nominate && !e.cancelled ? el('button', { type: 'button', 'aria-expanded': String(invite !== null), dataset: { key: 'invite' },
-          onclick: () => { invite = invite === null ? inviteText(e, new Date()) : null; draw(); } }, 'Einladungstext für Spond') : null),
+          onclick: () => { invite = invite === null ? inviteText(e, new Date()) : null; draw(); } }, 'Einladungstext für Spond') : null,
+        sess.can('calendar.school_letters') && e.nominated > 0 && !e.cancelled ? el('button', { type: 'button', dataset: { key: 'letters' },
+          onclick: async () => { await saving; if (page.isConnected) location.hash = '#/planung/schulbefreiung/' + e.id; } }, 'Schulbefreiungen') : null),
       invite !== null && !e.cancelled ? inviteBox(e) : null);
   }
 

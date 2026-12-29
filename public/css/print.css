@@ -41,6 +41,19 @@
   .cal-sheet .print-body td[data-label]::before { content: attr(data-label) ": "; color: #444; }
 }
 
+/* Schulbefreiungen: je Athlet ein Blatt */
+.print-paper.letter { display: block; }
+.letter h1 { font-size: 12.5pt; margin: 8mm 0 6mm; }
+.letter p { margin: 0 0 4mm; }
+.letter-to { margin-top: 8mm; min-height: 24mm; }
+.letter-school { white-space: pre-line; overflow-wrap: anywhere; }
+.letter-blank { border-bottom: 1px solid #111; height: 9mm; max-width: 90mm; }
+.letter .letter-date { text-align: right; }
+.letter dl { display: grid; grid-template-columns: max-content 1fr; gap: 2mm 6mm; margin: 0 0 5mm 6mm; }
+.letter dt { color: #333; }
+.letter dd { margin: 0; overflow-wrap: anywhere; }
+.letter-sign { max-width: 80mm; margin-top: 8mm; }
+
 @media (max-width: 700px) {
   .print-paper { padding: 6mm; }
   .signs { grid-template-columns: 1fr; }
@@ -51,7 +64,8 @@
   html, body { background: #fff !important; color: #111; }
   #bar, #flash, .noprint, .print-bar { display: none !important; }
   .print-paper { max-width: none; margin: 0; padding: 0; border: none; box-shadow: none; font-size: 11pt; }
-  .print-body tr, .print-body .balance, .print-body .sign { break-inside: avoid; page-break-inside: avoid; }
+  .print-body tr, .print-body .balance, .print-body .sign, .letter .sign { break-inside: avoid; page-break-inside: avoid; }
   .print-paper thead, .print-body thead { display: table-header-group; }
   .sc { overflow: visible; max-height: none; }
+  .letter + .letter { break-before: page; page-break-before: always; }
 }
