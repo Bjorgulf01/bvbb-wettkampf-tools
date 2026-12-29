@@ -1080,6 +1080,10 @@ def tournament_flow(browser, bname):
     expect(other).to_contain_text(f"bestätigt durch Ada Verwaltung am {today}")
     check(f"{bname} AB8: fremde Bestätigung – Meldung und aktuelle Ansicht", "Stand hat sich geändert" in pg.locator("#flash").inner_text()
           and other.locator("button").count() == 0, (pg.locator("#flash").inner_text(), other.inner_text()))
+    # Genau diese eine 403 ist gewollt und zählt nicht als Konsolenfehler (Firefox meldet sie nicht).
+    wanted = [e for e in tina.errors if "status of 403" in e]
+    check(f"{bname} AB8: nur die eine abgelehnte Anfrage", len(wanted) <= 1, wanted)
+    tina.errors = [e for e in tina.errors if e not in wanted]
     call(admin.page, "PUT", f"{path}/coaches/{jana}/confirmation", {"confirmation": None})
     flow = open_flow(tina)
     me, other = flow.locator("tr", has_text="Training, Tina"), flow.locator("tr", has_text="Ablauf, Jana")
@@ -1218,7 +1222,8 @@ def tournament_flow(browser, bname):
     for width in (375, 768):  # voller Abschnitt: Schaltflächen je Betreuer, Kommentar, Hinweis, Export
         pp.set_viewport_size({"width": width, "height": 900})
         check(f"{bname} AB8: in Abrechnung kein Überlauf bei {width} px", no_overflow(pp) and pf.locator("td.do button").count() >= 3)
-        pf.screenshot(path=os.path.join(OUT, f"{bname}-ablauf-offen-{width}.png"))
+        if bname != "webkit":  # siehe shot() in planning_import
+            pf.screenshot(path=os.path.join(OUT, f"{bname}-ablauf-offen-{width}.png"))
     pp.set_viewport_size({"width": 1280, "height": 900})
     pf.get_by_role("button", name="Liste für netXP").click()
     with pp.expect_download():
@@ -1237,7 +1242,8 @@ def tournament_flow(browser, bname):
     for width in (375, 768):
         pp.set_viewport_size({"width": width, "height": 900})
         check(f"{bname} AB8: kein Überlauf bei {width} px", no_overflow(pp))
-        pf.screenshot(path=os.path.join(OUT, f"{bname}-ablauf-{width}.png"))
+        if bname != "webkit":  # siehe shot() in planning_import
+            pf.screenshot(path=os.path.join(OUT, f"{bname}-ablauf-{width}.png"))
     tina.close("ablauf-trainer")
     paul.close("ablauf-pruefer")
     admin.close("ablauf-admin")
