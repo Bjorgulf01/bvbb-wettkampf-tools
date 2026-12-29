@@ -38,28 +38,30 @@ if ($sqlDir !== null) {
     (new Migrator($pdo, __DIR__ . '/../../migrations'))->migrate();
 }
 
+// Erfundene Vereinsnummern. Zwei Vereine haben noch keine: An ihnen sieht man das Pflichtfeld, und der Rauchtest
+// prüft, dass der Vereinsimport sie über den Namen verknüpft.
 $clubs = [
-    ['SV Berliner Brauereien', 'BER', ['SVBB']],
-    ['Berliner SC', 'BER', []],
-    ['Pro Sport Berlin', 'BER', []],
-    ['SG EBT Berlin', 'BER', []],
-    ['BC Tempelhof', 'BER', []],
-    ['TSV Tempelhof-Mariendorf', 'BER', []],
-    ['SC Siemensstadt', 'BER', []],
-    ['Zehlendorfer TSV', 'BER', []],
-    ['TSV Spandau', 'BER', ['TSV-Spandau']],
-    ['BG Neukölln', 'BER', []],
-    ['BC Eintracht Südring', 'BER', []],
-    ['Vfb Kiefholz', 'BER', []],
-    ['BC Potsdam', 'BRA', []],
-    ['SC Brandenburg', 'BRA', []],
-    ['BC Schöneiche/Rüdersdorf', 'BRA', []],
-    ['SG RW Neuenhagen', 'BRA', []],
+    ['SV Berliner Brauereien', 'BER', ['SVBB'], null],
+    ['Berliner SC', 'BER', [], '08-0902'],
+    ['Pro Sport Berlin', 'BER', [], '08-0903'],
+    ['SG EBT Berlin', 'BER', [], '08-0904'],
+    ['BC Tempelhof', 'BER', [], '08-0905'],
+    ['TSV Tempelhof-Mariendorf', 'BER', [], '08-0906'],
+    ['SC Siemensstadt', 'BER', [], '08-0907'],
+    ['Zehlendorfer TSV', 'BER', [], '08-0908'],
+    ['TSV Spandau', 'BER', ['TSV-Spandau'], '08-0909'],
+    ['BG Neukölln', 'BER', [], '08-0910'],
+    ['BC Eintracht Südring', 'BER', [], '08-0911'],
+    ['Vfb Kiefholz', 'BER', [], '08-0912'],
+    ['BC Potsdam', 'BRA', [], null],
+    ['SC Brandenburg', 'BRA', [], '08-0914'],
+    ['BC Schöneiche/Rüdersdorf', 'BRA', [], '08-0915'],
+    ['SG RW Neuenhagen', 'BRA', [], '08-0916'],
 ];
-$club = $pdo->prepare("INSERT INTO clubs (name, short, state) VALUES (?, '', ?)");
+$club = $pdo->prepare("INSERT INTO clubs (name, short, state, member_no) VALUES (?, '', ?, ?)");
 $alias = $pdo->prepare('INSERT INTO club_aliases (club_id, alias) VALUES (?, ?)');
-foreach ($clubs as [$name, $state, $aliases]) {
-    $club->execute([$name, $state]);
+foreach ($clubs as [$name, $state, $aliases, $memberNo]) {
+    $club->execute([$name, $state, $memberNo]);
     $id = (int) $pdo->lastInsertId();
     foreach ($aliases as $a) {
         $alias->execute([$id, $a]);

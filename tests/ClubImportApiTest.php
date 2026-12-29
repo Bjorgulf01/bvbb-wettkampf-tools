@@ -295,7 +295,8 @@ return [
         [$router, $token] = $env->as('kaderpflege');
         $res = $send($router, $token, ['rows' => [$row(['verein_nr' => '40', 'dbv_nr' => '08-0040', 'name' => 'SV Sankt Neudorf'])], 'dry_run' => true]);
         assertSame(1, $res->body['players']['unlinked'] + $res->body['players']['moved']);
-        assertSame(['renamed', 'alias_conflict'], array_map(static fn(array $w): string => $w['code'], $res->body['warnings']));
+        // Die Nummer im Testbestand hat noch kein Import bestätigt.
+        assertSame(['renamed_unconfirmed', 'alias_conflict'], array_map(static fn(array $w): string => $w['code'], $res->body['warnings']));
     },
     'Vorschau nennt Spieler, die zu einem neuen Verein wechseln, mit Warnung' => function () use ($setup, $send, $row): void {
         $env = $setup();
@@ -316,6 +317,18 @@ return [
             assertSame(1, $res->body['unchanged']);
         }
         assertSame(0, $env->count("SELECT COUNT(*) FROM audit_log WHERE action LIKE 'club_import%'"));
+    },
+    'Der Import bestätigt eine von Hand eingetragene Nummer, auch wenn sich sonst nichts ändert' => function () use ($setup, $send, $row): void {
+        $env = $setup();
+        [$router, $token] = $env->as('kaderpflege');
+        assertSame(false, $env->club($router, 'SV Sankt Altdorf')['member_no_fixed']);
+        $r = $row(['verein_nr' => '40', 'dbv_nr' => '08-0040', 'name' => 'SV Sankt Altdorf']);
+        assertSame(1, $send($router, $token, ['rows' => [$r], 'dry_run' => true])->body['unchanged']);
+        assertSame(false, $env->club($router, 'SV Sankt Altdorf')['member_no_fixed'], 'die Vorschau bestätigt nichts');
+        $res = $send($router, $token, ['rows' => [$r], 'dry_run' => false]);
+        assertSame([0, 1], [$res->body['update'], $res->body['unchanged']]);
+        assertSame(true, $env->club($router, 'SV Sankt Altdorf')['member_no_fixed']);
+        assertSame(false, $env->club($router, 'BC Handgepflegt')['member_no_fixed'], 'nicht in der Datei');
     },
     'CSRF: ohne Token 403' => function () use ($setup, $three): void {
         $env = $setup();

@@ -227,7 +227,7 @@ Für Trainer gelten im Turnier nur die Spielerfelder der Druckansicht, nie `play
 - Gesperrt bleibt „Zur Prüfung“, wenn einem zählenden Athleten das Bundesland fehlt oder gar kein Athlet eingetragen ist. **[meine Festlegung]**
 
 **Vereinsnummer**
-- Sie ist in der Vereinspflege Pflichtfeld. **[Du]** Format `08-0000`. Verlangt wird sie beim Anlegen und beim Ändern eines aktiven Vereins, der noch keine hat. Eine vorhandene Nummer ändert weiter nur der nuLiga-Import. **[Du, Einzelheiten meine Festlegung]**
+- Sie ist in der Vereinspflege Pflichtfeld. **[Du]** Format `08-0000`. Verlangt wird sie beim Anlegen und beim Ändern eines aktiven Vereins, der noch keine hat. **Geändert am 29.12.2026 [Du]:** Eine von Hand eingetragene Nummer bleibt änderbar, bis der nuLiga-Import den Verein unter dieser Nummer findet und sie damit bestätigt. Danach ist sie fest. Vorher galt jede vorhandene Nummer als fest, ein Tippfehler hätte sich dann nicht berichtigen lassen, weil der Import vorhandene Nummern nicht ändert.
 - Wird sie erst nach dem Einfrieren eingetragen, gilt sie trotzdem für den netXP-Export. **[meine Festlegung]**
 
 **Rechte und Status**

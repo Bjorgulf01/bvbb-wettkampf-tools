@@ -38,6 +38,8 @@
 
 **Interfaces – Produces:** `PUT /api/clubs` nimmt `member_no` an. `ClubRepo::create()` und `update()` kennen `member_no`; `imported_at` setzt weiter nur der Import.
 
+**Geändert am 29.12.2026 (Projektinhaber):** „Vorhandene Nummer ist fest“ gilt erst, wenn der Import sie bestätigt hat (`imported_at` gesetzt, `member_no_fixed` in der Antwort). Bis dahin ist sie änderbar, aber nicht löschbar (Entwurf 8.15).
+
 - [ ] **Step 1: Write the failing tests** in `tests/ImportApiTest.php`:
 
 ```php

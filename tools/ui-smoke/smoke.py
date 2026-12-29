@@ -286,6 +286,39 @@ def csv_variant(bname, label, fn):
     return path
 
 
+def club_number(s, bname):
+    """Vereinsnummer als Pflichtfeld (Turnierabrechnung 2c, Task 1). Erwartet den offenen Reiter „Vereine“."""
+    pg = s.page
+    nos = {"chromium": "08-0921", "firefox": "08-0922", "webkit": "08-0923"}
+    name = "Nummerntest " + bname
+    pg.get_by_role("button", name="Verein hinzufügen").click()
+    row = pg.locator("table.clubs tbody tr").last
+    row.get_by_label("Name", exact=True).fill(name)
+    row.get_by_label("Bundesland").select_option("BER")
+    number = row.get_by_label("Vereinsnummer")
+    msg = pg.locator("p.msg.err")
+    pg.get_by_role("button", name="Speichern").click()
+    expect(msg).to_contain_text("Vereinsnummer fehlt oder ist ungültig (Format 08-0000).")
+    check(f"{bname} VN1: ohne Nummer – Meldung nennt den Verein, Feld markiert",
+          name + ": Vereinsnummer" in msg.inner_text() and "bad" in (number.get_attribute("class") or "")
+          and number.get_attribute("aria-invalid") == "true", msg.inner_text())
+    number.fill("08-0902")
+    pg.get_by_role("button", name="Speichern").click()
+    expect(msg).to_contain_text("Diese Vereinsnummer ist schon vergeben.")
+    check(f"{bname} VN1: vergebene Nummer abgelehnt", True)
+    # Zuerst vertippt gespeichert, dann berichtigt: Bis der Import sie bestätigt, bleibt die Nummer ein Eingabefeld.
+    for no in (nos[bname].replace("08-09", "08-08"), nos[bname]):
+        number.fill(no)
+        with pg.expect_response(lambda r: r.url.endswith("/api/clubs") and r.request.method == "GET") as loaded:
+            pg.get_by_role("button", name="Speichern").click()
+        stored = [c for c in loaded.value.json()["clubs"] if c["name"] == name]
+        check(f"{bname} VN1: {no} gespeichert und noch änderbar",
+              [(c["member_no"], c["member_no_fixed"]) for c in stored] == [(no, False)], stored)
+        index = [c["name"] for c in loaded.value.json()["clubs"]].index(name)
+        number = pg.locator("table.clubs tbody tr").nth(index).get_by_label("Vereinsnummer")
+        expect(number).to_have_value(no)
+
+
 def club_import(s, bname, first):
     """Vereinsimport aus nuLiga als Kaderpflege (Task 9b)."""
     pg = s.page
@@ -327,6 +360,8 @@ def club_import(s, bname, first):
         expect(panel).to_contain_text("Vereinsimport übernommen", timeout=20000)
         expect(pg.locator("table.clubs")).to_contain_text("08-0007")
         check(f"{bname} N4: Übernehmen aktualisiert die Vereinsliste", True)
+        check(f"{bname} N4: importierte Nummer ist fest, nur noch Text",
+              pg.locator("table.clubs tbody tr", has_text="08-0007").get_by_label("Vereinsnummer").count() == 0)
     else:
         panel.get_by_role("button", name="Abbrechen").click()
         expect(panel).to_have_count(0)
@@ -2507,6 +2542,7 @@ def run(p, bname, first):
     expect(s.page.locator("table.clubs")).to_be_visible()
     check(f"{bname} V2: Vereine bearbeitbar", s.page.locator("table.clubs input").count() > 0
           and s.page.get_by_role("button", name="Speichern").count() == 1)
+    club_number(s, bname)
     if tid:
         # Review Focus 1: ohne Zuordnung nicht in der Liste, direkter Aufruf „nicht gefunden“
         s.page.goto(BASE + "/#/turniere")
@@ -2528,8 +2564,24 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     only_planning = "--nur-planung" in sys.argv
     only_letters = "--nur-schule" in sys.argv
+    only_clubs = "--nur-vereine" in sys.argv
     names = [n for n in sys.argv[1:] if not n.startswith("--")] or ["chromium", "firefox", "webkit"]
     with sync_playwright() as p:
+        if only_clubs:  # nur die Vereinsnummer als Pflichtfeld
+            for name in names:
+                browser = getattr(p, name).launch()
+                try:
+                    s = Session(browser, name, "Theo Doppelrolle")
+                    s.open_roster()
+                    s.page.get_by_role("button", name="Vereine").click()
+                    expect(s.page.locator("table.clubs")).to_be_visible()
+                    club_number(s, name)
+                    s.close("vereine")
+                except Exception as e:
+                    check(f"{name}: Vereine ohne Abbruch", False, f"{type(e).__name__}: {str(e)[:600]}")
+                browser.close()
+            print(f"\n{len(failures)} Fehler")
+            sys.exit(1 if failures else 0)
         if only_letters:  # noch kürzer: nur die Schulbefreiungen
             for name in names:
                 browser = getattr(p, name).launch()

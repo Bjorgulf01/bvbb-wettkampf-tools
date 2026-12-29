@@ -14,12 +14,13 @@ const SKIP_TEXT = {
   member_no_mismatch: 'DBV-Nummer passt nicht zur Vereinsnummer',
   duplicate_in_file: 'doppelt in der Datei',
   bad_status: 'Status weder „aktiv“ noch „Archiv“',
-  ambiguous_name: 'mehrere Vereine ohne Mitgliedsnummer mit diesem Namen',
+  ambiguous_name: 'mehrere Vereine ohne Vereinsnummer mit diesem Namen',
   duplicate_name: 'Name gehört schon einem anderen Verein',
 };
 
 const WARN_TEXT = {
   renamed: (d) => `umbenannt: ${d}`,
+  renamed_unconfirmed: (d) => `umbenannt: ${d}. Achtung, die Vereinsnummer wurde von Hand eingetragen: Ist es wirklich derselbe Verein? Sonst abbrechen und die Nummer berichtigen`,
   member_no_derived: (d) => `DBV-Nummer aus Vereinsnummer gebildet: ${d}`,
   alias_conflict: (d) => `Alias „${d}“ gehört schon einem anderen Verein, nicht übernommen`,
   linked_by_name: (d) => `über den Namen mit „${d}“ verknüpft`,
@@ -75,9 +76,13 @@ export async function renderClubs(root, sess, imported = null) {
       active: el('input', { type: 'checkbox', checked: c.active, 'aria-label': 'aktiv' }),
       aliases: el('input', { type: 'text', value: c.aliases.join('; '), 'aria-label': 'Aliasnamen' }),
     };
+    // Hat der Import die Nummer bestätigt, ist sie fest und steht hier nur als Text.
+    if (!c.member_no_fixed) {
+      inputs.member_no = el('input', { type: 'text', value: c.member_no || '', maxlength: '20', placeholder: '08-0000', 'aria-label': 'Vereinsnummer' });
+    }
     entries.push({ orig: c, inputs });
     const tr = el('tr', {}, el('td', {}, inputs.name), el('td', {}, inputs.short), el('td', {}, inputs.state),
-      el('td', {}, el('label', {}, inputs.active, ' aktiv')), el('td', {}, inputs.aliases), el('td', {}, c.member_no || ''));
+      el('td', {}, el('label', {}, inputs.active, ' aktiv')), el('td', {}, inputs.aliases), el('td', {}, inputs.member_no || c.member_no));
     if (c.id !== undefined) trs.push({ club: c, tr });
     tbody.append(tr);
     return inputs;
@@ -168,6 +173,7 @@ export async function renderClubs(root, sess, imported = null) {
     const rowOf = []; // Index in changes => Eintrag in der Tabelle (für Fehlermeldungen)
     for (const entry of entries) {
       const { orig, inputs } = entry;
+      for (const input of Object.values(inputs)) { input.classList.remove('bad'); input.removeAttribute('aria-invalid'); }
       rowOf[changes.length] = entry;
       const now = {
         name: inputs.name.value.trim(),
@@ -176,12 +182,15 @@ export async function renderClubs(root, sess, imported = null) {
         active: inputs.active.checked,
         aliases: inputs.aliases.value.split(';').map((a) => a.trim()).filter(Boolean),
       };
+      const memberNo = inputs.member_no ? inputs.member_no.value.trim() : '';
       if (orig.id === undefined) {
-        if (now.name) changes.push(now);
+        if (memberNo) now.member_no = memberNo;
+        if (now.name || memberNo) changes.push(now);
         continue;
       }
       const diff = { id: orig.id };
       for (const k of ['name', 'short', 'state', 'active']) if (now[k] !== orig[k]) diff[k] = now[k];
+      if (inputs.member_no && memberNo !== (orig.member_no || '')) diff.member_no = memberNo;
       if (now.aliases.join('\n') !== orig.aliases.join('\n')) diff.aliases = now.aliases;
       if (Object.keys(diff).length > 1) changes.push(diff);
     }
@@ -192,7 +201,7 @@ export async function renderClubs(root, sess, imported = null) {
       renderClubs(root, sess);
     } catch (e) {
       // Pfade wie clubs.2.state auf den Verein und die Spalte zurückführen, Feld markieren.
-      const names = { name: 'Name', short: 'Kürzel', state: 'Bundesland', active: 'Status', aliases: 'Aliasnamen', id: 'Verein' };
+      const names = { name: 'Name', short: 'Kürzel', state: 'Bundesland', active: 'Status', aliases: 'Aliasnamen', member_no: 'Vereinsnummer', id: 'Verein' };
       const where = [];
       for (const f of (e.body && e.body.fields) || []) {
         const m = /^clubs\.(\d+)\.(\w+)$/.exec(f);
@@ -203,8 +212,15 @@ export async function renderClubs(root, sess, imported = null) {
         input.setAttribute('aria-invalid', 'true');
         where.push(`${entry.inputs.name.value.trim() || 'neuer Verein'}: ${names[m[2]] || m[2]}`);
       }
+      const fields = (e.body && e.body.fields) || [];
+      const noNumber = fields.length > 0 && e.body.error === 'invalid' && fields.every((f) => f.endsWith('.member_no'));
+      if (e.status === 403 && fields.includes('member_no')) {
+        msg.textContent = 'Eine Vereinsnummer ist inzwischen durch den Import festgelegt. Nichts gespeichert, bitte die Seite neu laden.';
+        msg.hidden = false;
+        return;
+      }
       msg.textContent = where.length
-        ? errorText(new ApiError(e.status, { error: e.body.error })) + ' Betroffen: ' + where.join('; ')
+        ? (noNumber ? 'Vereinsnummer fehlt oder ist ungültig (Format 08-0000).' : errorText(new ApiError(e.status, { error: e.body.error }))) + ' Betroffen: ' + where.join('; ')
         : errorText(e);
       msg.hidden = false;
     }
@@ -219,12 +235,13 @@ export async function renderClubs(root, sess, imported = null) {
       canWrite ? el('button', { type: 'button', class: 'p', onclick: save }, 'Speichern') : null,
       canWrite ? el('button', { type: 'button', onclick: pickImport }, 'Vereine aus nuLiga importieren') : null),
     canWrite ? el('p', { class: 'msg' }, 'Aliasnamen mit Semikolon trennen. Vereine werden nicht gelöscht, sondern auf inaktiv gesetzt. '
+      + 'Jeder aktive Verein braucht seine Vereinsnummer (Format 08-0000), nach dem Vereinsimport ist sie fest. '
       + 'Das Bundesland entscheidet, welches Amt fördert, und wird nie automatisch gesetzt.') : null,
     canWrite ? importBox : null,
     canWrite ? stateHint : null,
     msg,
     el('div', { class: 'sc' }, el('table', { class: 'clubs' },
-      el('thead', {}, el('tr', {}, ['Name', 'Kürzel', 'Bundesland', 'Status', 'Aliasnamen', 'Mitgliedsnummer'].map((h) => el('th', {}, h)))),
+      el('thead', {}, el('tr', {}, ['Name', 'Kürzel', 'Bundesland', 'Status', 'Aliasnamen', 'Vereinsnummer'].map((h) => el('th', {}, h)))),
       tbody)),
   );
   if (imported && canWrite) showResult(imported.file, imported.parsed, imported.res, true);
