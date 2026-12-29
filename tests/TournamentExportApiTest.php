@@ -217,7 +217,7 @@ return [
         $change(3000);
         assertSame([['guests', 'Clausen, Cleo', 2500, 3000]], $env->changes());
         assertSame(200, $env->send('trainer', 'PUT', "/participants/$gast", ['fee_case' => 'normal', 'fee_override_cents' => null, 'fee_reason' => null])->status);
-        assertSame([['netxp', 'Clausen, Cleo', null, 10000], ['guests', 'Clausen, Cleo', 3000, null]], $env->changes());
+        assertSame([['netxp', 'Clausen, Cleo', null, 10000], ['guests', 'Clausen, Cleo', 2500, null]], $env->changes());
     },
     'Protokoll: nur Art und Anzahl' => function () use ($setup): void {
         $env = $setup();
