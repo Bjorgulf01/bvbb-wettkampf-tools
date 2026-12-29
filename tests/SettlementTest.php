@@ -120,6 +120,20 @@ return [
         assertSame(25500, $r['income']['fees'], 'Absage und Gast zahlen trotzdem');
         assertSame(5000 - 25500, $r['subsidy_cents']);
     },
+    'mode: split, bvbb oder blocked (Entwurf 8.15)' => function (): void {
+        $mode = static fn(array ...$p): string => Settlement::compute($p, [stl_e(5000)], [], [])['mode'];
+        assertSame('split', Settlement::compute(...stl_friedrichsdorf())['mode']);
+        assertSame('split', $mode(stl_p('normal', 1, 'BRA'), stl_p('cancel', 1, null), stl_p('guest', 1, null)));
+        assertSame('bvbb', $mode(stl_p('cancel', 7500, 'BER'), stl_p('cancel', 7500, null)), 'nur Absagen');
+        assertSame('bvbb', $mode(stl_p('cancel', 7500, 'BER'), stl_p('guest', 18000, null)), 'Absage und Gast');
+        assertSame('bvbb', $mode(stl_p('guest', 18000, 'BER')), 'nur Gäste');
+        assertSame('blocked', $mode(stl_p('normal', 15000, null)), 'Bundesland fehlt');
+        assertSame('blocked', $mode(stl_p('normal', 15000, 'BER'), stl_p('normal', 15000, null)), 'auch neben anderen');
+        assertSame('blocked', $mode(stl_p('cancel', 7500, 'BER'), stl_p('normal', 15000, null)));
+        assertSame('blocked', $mode(), 'ohne Athleten');
+        $r = Settlement::compute([stl_p('cancel', 7500, 'BER'), stl_p('cancel', 4100, 'BRA')], [stl_e(20000)], [], []);
+        assertSame([null, 20000 - 11600], [$r['split'], $r['subsidy_cents']], 'BVBB trägt Ausgaben minus Eigenanteile');
+    },
     'ohne Athleten und Ausgaben: alles 0, split null' => function (): void {
         $r = Settlement::compute([], [], [], []);
         assertSame(null, $r['split']);

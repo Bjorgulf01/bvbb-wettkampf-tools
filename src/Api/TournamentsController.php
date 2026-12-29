@@ -9,6 +9,7 @@ use App\Domain\Fee;
 use App\Domain\PlayerInput;
 use App\Domain\Settlement;
 use App\Domain\TournamentAccess;
+use App\Domain\TournamentFlow;
 use App\Domain\TournamentInput;
 use App\Http\Request;
 use App\Http\Response;
@@ -18,6 +19,9 @@ use App\Repo\AuditRepo;
 use App\Repo\CoachRepo;
 use App\Repo\SettingsRepo;
 use App\Repo\TournamentRepo;
+use Closure;
+use DateTimeImmutable;
+use DateTimeZone;
 use PDO;
 use PDOException;
 use Throwable;
@@ -26,6 +30,9 @@ use Throwable;
  * Turniere, Betreuer je Turnier und Athleten (Plan 2a, Task 6; Design Turnierabrechnung 8.2 bis 8.4).
  * Prüfreihenfolge je Anfrage: Turnier laden (404), Sichtbarkeit (404), unbekannte Felder (403),
  * Werte (422), Bearbeitungsrecht (403), Transaktion.
+ * Ändernde Anfragen sperren das Turnier zuerst und laufen ganz in einer Transaktion (writing()). Vor jeder Antwort wird
+ * ein fälliger Wechsel zwischen Planung und In Abrechnung gespeichert (Plan 2c, Task 2), auch wenn die Anfrage
+ * danach abgelehnt wird.
  * Protokoll mit object_type tournament und der Turnier-ID, nur Feldnamen, keine Namen und keine Beträge.
  */
 final class TournamentsController
@@ -36,42 +43,47 @@ final class TournamentsController
     private const PARTICIPANT_CREATE = ['player_id', 'fee_case', 'fee_override_cents', 'fee_reason'];
     private const PARTICIPANT_UPDATE = ['fee_case', 'fee_override_cents', 'fee_reason'];
     private const REASON_MAX = 190;
+    private const TZ = 'Europe/Berlin';
 
     private TournamentRepo $tournaments;
     private CoachRepo $coaches;
     private SettingsRepo $settings;
     private AuditRepo $audit;
+    private Closure $clock;
 
+    /** @param (callable(): int)|null $clock Unixzeit, Standard time() */
     public function __construct(
         private PDO $pdo,
         private Permissions $permissions,
         private AuthGuard $guard,
+        ?callable $clock = null,
     ) {
         $this->tournaments = new TournamentRepo($pdo);
         $this->coaches = new CoachRepo($pdo);
         $this->settings = new SettingsRepo($pdo);
         $this->audit = new AuditRepo($pdo);
+        $this->clock = $clock !== null ? Closure::fromCallable($clock) : time(...);
     }
 
     public function routes(Router $router): void
     {
         // Feste Teilpfade vor /{id}.
-        $router->add('PUT', '/api/tournaments/{id}/coaches/{cid}', $this->setAdvance(...));
-        $router->add('PUT', '/api/tournaments/{id}/coaches', $this->setCoaches(...));
-        $router->add('POST', '/api/tournaments/{id}/expenses', $this->addExpense(...));
-        $router->add('PUT', '/api/tournaments/{id}/expenses/{eid}', $this->updateExpense(...));
-        $router->add('DELETE', '/api/tournaments/{id}/expenses/{eid}', $this->removeExpense(...));
-        $router->add('POST', '/api/tournaments/{id}/incomes', $this->addIncome(...));
-        $router->add('PUT', '/api/tournaments/{id}/incomes/{iid}', $this->updateIncome(...));
-        $router->add('DELETE', '/api/tournaments/{id}/incomes/{iid}', $this->removeIncome(...));
-        $router->add('POST', '/api/tournaments/{id}/participants', $this->addParticipant(...));
-        $router->add('PUT', '/api/tournaments/{id}/participants/{pid}', $this->updateParticipant(...));
-        $router->add('DELETE', '/api/tournaments/{id}/participants/{pid}', $this->removeParticipant(...));
+        $router->add('PUT', '/api/tournaments/{id}/coaches/{cid}', $this->writing($this->setAdvance(...)));
+        $router->add('PUT', '/api/tournaments/{id}/coaches', $this->writing($this->setCoaches(...)));
+        $router->add('POST', '/api/tournaments/{id}/expenses', $this->writing($this->addExpense(...)));
+        $router->add('PUT', '/api/tournaments/{id}/expenses/{eid}', $this->writing($this->updateExpense(...)));
+        $router->add('DELETE', '/api/tournaments/{id}/expenses/{eid}', $this->writing($this->removeExpense(...)));
+        $router->add('POST', '/api/tournaments/{id}/incomes', $this->writing($this->addIncome(...)));
+        $router->add('PUT', '/api/tournaments/{id}/incomes/{iid}', $this->writing($this->updateIncome(...)));
+        $router->add('DELETE', '/api/tournaments/{id}/incomes/{iid}', $this->writing($this->removeIncome(...)));
+        $router->add('POST', '/api/tournaments/{id}/participants', $this->writing($this->addParticipant(...)));
+        $router->add('PUT', '/api/tournaments/{id}/participants/{pid}', $this->writing($this->updateParticipant(...)));
+        $router->add('DELETE', '/api/tournaments/{id}/participants/{pid}', $this->writing($this->removeParticipant(...)));
         $router->add('GET', '/api/tournaments', $this->list(...));
         $router->add('POST', '/api/tournaments', $this->create(...));
         $router->add('GET', '/api/tournaments/{id}', $this->show(...));
-        $router->add('PUT', '/api/tournaments/{id}', $this->update(...));
-        $router->add('DELETE', '/api/tournaments/{id}', $this->delete(...));
+        $router->add('PUT', '/api/tournaments/{id}', $this->writing($this->update(...)));
+        $router->add('DELETE', '/api/tournaments/{id}', $this->writing($this->delete(...)));
     }
 
     private function list(Request $r, array $params): Response
@@ -87,6 +99,7 @@ final class TournamentsController
             if (!$access->visible($t['coach_ids'])) {
                 continue;
             }
+            $t = $this->applyDue($t);
             $ids = $t['coach_ids'];
             unset($t['coach_ids']);
             $confirmed = $t['coaches_confirmed'];
@@ -216,6 +229,7 @@ final class TournamentsController
             }
             if ($changed !== []) {
                 $this->audit->log($user?->id, 'update', 'tournament', $t['id'], 'fields: ' . implode(', ', $changed));
+                $this->applyDue($this->tournaments->find($t['id'])); // Das Enddatum kann sich geändert haben.
             }
             return $changed;
         });
@@ -780,13 +794,51 @@ final class TournamentsController
      */
     private function load(array $params): array
     {
-        [$access, $me] = $this->access();
+        // Beim Ändern zuerst sperren, dann alles andere lesen (TournamentRepo::lock).
         $id = self::id($params['id'] ?? '');
-        $t = $id === null ? null : $this->tournaments->find($id);
+        $t = match (true) {
+            $id === null => null,
+            $this->pdo->inTransaction() => $this->tournaments->lock($id),
+            default => $this->tournaments->find($id),
+        };
+        [$access, $me] = $this->access();
         if ($t !== null && !$access->visible($t['coach_ids'])) {
             $t = null;
         }
-        return [$t, $access, $me];
+        return [$t === null ? null : $this->applyDue($t), $access, $me];
+    }
+
+    /**
+     * Speichert einen fälligen Wechsel zwischen Planung und In Abrechnung, Protokoll ohne handelnde Person.
+     * Öffnen zwei Personen gleichzeitig, wechselt und protokolliert nur einer.
+     * @param array<string, mixed> $t aus find() oder overview()
+     * @return array<string, mixed> dasselbe Turnier mit dem gültigen Status
+     */
+    private function applyDue(array $t): array
+    {
+        $today = (new DateTimeImmutable('@' . ($this->clock)()))->setTimezone(new DateTimeZone(self::TZ))->format('Y-m-d');
+        $due = TournamentFlow::dueStatus($t['status'], $t['end_date'], $today);
+        if ($due === $t['status']) {
+            return $t;
+        }
+        $changed = $this->transaction(function () use ($t, $due): bool {
+            $changed = $this->tournaments->changeStatus($t['id'], $t['status'], $due, $t['end_date']);
+            if ($changed) {
+                $this->audit->log(null, 'status', 'tournament', $t['id'], $t['status'] . ' to ' . $due);
+            }
+            return $changed;
+        });
+        $t['status'] = $changed ? $due : ($this->tournaments->find($t['id'])['status'] ?? $t['status']);
+        if (isset($t['coaches_confirmed']) && $t['status'] === 'planning') {
+            $t['coaches_confirmed'] = 0;
+        }
+        return $t;
+    }
+
+    /** Ändernde Route: Prüfen und Speichern in einer Transaktion, load() sperrt das Turnier. Auch eine Ablehnung wird abgeschlossen. */
+    private function writing(callable $handler): Closure
+    {
+        return fn(Request $r, array $params): Response => $this->transaction(static fn(): Response => $handler($r, $params));
     }
 
     /** @return array{0: TournamentAccess, 1: ?int} Rechte und eigener aktiver Betreuer-Eintrag */
@@ -842,8 +894,12 @@ final class TournamentsController
         return is_array($json) && $json !== [] && !array_is_list($json) ? $json : null;
     }
 
+    /** Innerhalb einer laufenden Transaktion läuft $fn in dieser mit. */
     private function transaction(callable $fn): mixed
     {
+        if ($this->pdo->inTransaction()) {
+            return $fn();
+        }
         $this->pdo->beginTransaction();
         try {
             $result = $fn();

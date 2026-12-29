@@ -11,6 +11,9 @@ use InvalidArgumentException;
  * Es zählt, wer weder abgesagt (cancel) noch Gast (guest) ist und einen Verein mit Bundesland BER oder BRA hat.
  * Berlin wird kaufmännisch auf den Cent gerundet, Brandenburg erhält den Rest. Ohne zählenden Kopf gibt es keine
  * Aufteilung (split null), Summen und Erstattungen schon.
+ *
+ * mode (Entwurf 8.15): split = Aufteilung auf beide Länder, bvbb = niemand zählt, den Rest trägt der BVBB,
+ * blocked = noch nicht prüfbar, weil Athleten fehlen oder bei einem zählenden das Bundesland fehlt.
  */
 final class Settlement
 {
@@ -29,7 +32,7 @@ final class Settlement
      * @param list<array{amount_cents: int, payer_coach_id: ?int, payer_name: ?string}> $expenses
      * @param list<array{amount_cents: int}> $incomes
      * @param list<array{coach_id: int, name: string, advance_cents: int}> $coaches Betreuer des Turniers
-     * @return array<string, mixed> heads, expenses, income, subsidy_cents, split, reimbursements
+     * @return array<string, mixed> heads, expenses, income, subsidy_cents, mode, split, reimbursements
      */
     public static function compute(array $participants, array $expenses, array $incomes, array $coaches): array
     {
@@ -105,6 +108,11 @@ final class Settlement
             'expenses' => ['total' => $expenseTotal, 'card' => $card],
             'income' => ['fees' => $fees, 'other' => $other, 'total' => $incomeTotal],
             'subsidy_cents' => $subsidy,
+            'mode' => match (true) {
+                $participants === [] || $heads['no_state'] > 0 => 'blocked',
+                $heads['total'] > 0 => 'split',
+                default => 'bvbb',
+            },
             'split' => $split,
             'reimbursements' => $reimbursements,
         ];

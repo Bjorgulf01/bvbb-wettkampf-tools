@@ -31,6 +31,9 @@ function expectedGrants(): array
         'calendar.nominations'   => ['write', null,    null,    'read',  'write', 'write', null],
         // Schulbefreiungen (Migration 009)
         'calendar.school_letters' => ['read', null,    null,    null,    null,    null,    null],
+        // Turnierabrechnung Stufe 2c (Migration 011)
+        'tournaments.review'     => ['write', null,    null,    'write', null,    null,    null],
+        'tournaments.export'     => ['write', null,    null,    'write', null,    null,    null],
     ];
     $roles = ['admin', 'roster_editor', 'health_staff', 'reviewer', 'coach', 'lead_coach', 'basic'];
     $out = [];
@@ -241,7 +244,7 @@ return [
             'audit_log', 'calendar_event_classes', 'calendar_event_sources', 'calendar_events', 'calendar_imports',
             'calendar_nominations', 'club_aliases', 'clubs', 'coaches', 'fee_settings', 'player_private', 'players',
             'role_permissions', 'roles', 'schema_migrations', 'setting_lists',
-            'tournament_coaches', 'tournament_expenses', 'tournament_incomes', 'tournament_participants', 'tournaments',
+            'tournament_coaches', 'tournament_expenses', 'tournament_exports', 'tournament_incomes', 'tournament_participants', 'tournaments',
             'user_roles', 'users',
         ], $tables);
         foreach ($rows as $r) {
@@ -288,6 +291,22 @@ return [
         $row = $pdo->query('SELECT kind, status FROM tournaments')->fetch(PDO::FETCH_ASSOC);
         assertSame(['kind' => 'tournament', 'status' => 'planning'], $row);
     },
+    'Turnierablauf: Vorgaben der neuen Spalten (Migration 010)' => function (): void {
+        $pdo = migratedPdo();
+        $pdo->exec("INSERT INTO tournaments (title, place, start_date, end_date, base_fee_cents, sibling_pct, cancel_pct)
+            VALUES ('A-RLT', 'Friedrichsdorf', '2026-02-27', '2026-03-01', 15000, 75, 50)");
+        $t = (int) $pdo->lastInsertId();
+        assertSame(['reviewed_name' => null, 'revision' => 1, 'replaced_checked_at' => null],
+            $pdo->query('SELECT reviewed_name, revision, replaced_checked_at FROM tournaments')->fetch(PDO::FETCH_ASSOC));
+        $pdo->exec("INSERT INTO coaches (last_name, first_name) VALUES ('Muster', 'Jana')");
+        $c = (int) $pdo->lastInsertId();
+        $pdo->exec("INSERT INTO tournament_coaches (tournament_id, coach_id) VALUES ($t, $c)");
+        assertSame(['confirmation' => null, 'confirmed_by' => null],
+            $pdo->query('SELECT confirmation, confirmed_by FROM tournament_coaches')->fetch(PDO::FETCH_ASSOC));
+        assertThrows(fn() => $pdo->exec('UPDATE tournament_coaches SET confirmed_by = 9999'), PDOException::class);
+        $pdo->exec("INSERT INTO tournament_expenses (tournament_id, cost_item, amount_cents) VALUES ($t, 'Reisekosten', 520)");
+        assertSame(null, $pdo->query('SELECT frozen_payer_name FROM tournament_expenses')->fetchColumn());
+    },
     'Löschen eines Turniers löscht Athleten, Betreuer, Ausgaben und Einnahmen' => function (): void {
         $pdo = migratedPdo();
         $pdo->exec("INSERT INTO players (last_name, first_name) VALUES ('Muster', 'Mia')");
@@ -303,8 +322,9 @@ return [
             PDOException::class);
         $pdo->exec("INSERT INTO tournament_expenses (tournament_id, cost_item, amount_cents, payer_coach_id) VALUES ($t, 'Reisekosten', 520, $coachId)");
         $pdo->exec("INSERT INTO tournament_incomes (tournament_id, description, amount_cents) VALUES ($t, 'Zuschuss Verein für Bälle', 2000)");
+        $pdo->exec("INSERT INTO tournament_exports (tournament_id, kind, rows_json) VALUES ($t, 'netxp', '[]')");
         $pdo->exec("DELETE FROM tournaments WHERE id = $t");
-        foreach (['tournament_coaches', 'tournament_participants', 'tournament_expenses', 'tournament_incomes'] as $table) {
+        foreach (['tournament_coaches', 'tournament_participants', 'tournament_expenses', 'tournament_incomes', 'tournament_exports'] as $table) {
             assertSame(0, (int) $pdo->query("SELECT COUNT(*) FROM $table")->fetchColumn(), $table);
         }
         assertSame(1, (int) $pdo->query('SELECT COUNT(*) FROM players')->fetchColumn(), 'Spieler bleibt');
