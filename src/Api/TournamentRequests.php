@@ -11,6 +11,7 @@ use App\Http\Request;
 use App\Http\Response;
 use App\Repo\AuditRepo;
 use App\Repo\CoachRepo;
+use App\Repo\TournamentExportRepo;
 use App\Repo\TournamentFlowRepo;
 use App\Repo\TournamentRepo;
 use Closure;
@@ -20,13 +21,14 @@ use LogicException;
 use Throwable;
 
 /**
- * Gemeinsame Teile von TournamentsController und TournamentReviewController: Turnier laden und sperren, fällige
+ * Gemeinsame Teile der Turnier-Controller (Turniere, Prüfung, Export): Turnier laden und sperren, fällige
  * Statuswechsel, Transaktion und Fehlerantworten. Erwartet $pdo, $permissions und $guard in der Klasse.
  */
 trait TournamentRequests
 {
     private TournamentRepo $tournaments;
     private TournamentFlowRepo $flow;
+    private TournamentExportRepo $exports;
     private CoachRepo $coaches;
     private AuditRepo $audit;
     private Closure $clock;
@@ -36,6 +38,7 @@ trait TournamentRequests
     {
         $this->tournaments = new TournamentRepo($this->pdo);
         $this->flow = new TournamentFlowRepo($this->pdo, $this->tournaments);
+        $this->exports = new TournamentExportRepo($this->pdo, $this->tournaments);
         $this->coaches = new CoachRepo($this->pdo);
         $this->audit = new AuditRepo($this->pdo);
         $this->clock = $clock !== null ? Closure::fromCallable($clock) : time(...);

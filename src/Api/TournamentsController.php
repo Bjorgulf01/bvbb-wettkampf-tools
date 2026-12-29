@@ -173,6 +173,7 @@ final class TournamentsController
                 count($tournament['participants']), $settlement['heads']['no_state']),
             'warnings' => $this->tournaments->warnings($t['id']),
             'settlement' => $settlement,
+            ...$this->exports->summary($t),
             'options' => [
                 'accounts' => $labels($this->settings->list('account', true)),
                 'cost_items' => $labels($this->settings->list('cost_item', true)),

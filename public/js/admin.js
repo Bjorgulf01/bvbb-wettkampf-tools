@@ -8,7 +8,7 @@ const ACTIONS = {
   user_created: 'Person angelegt (erste Anmeldung)', roles: 'Rollen geändert', activate: 'aktiviert', deactivate: 'deaktiviert',
   delete: 'gelöscht', settings_update: 'Einstellungen geändert', coaches: 'Betreuer geändert',
   participant_add: 'Athlet hinzugefügt', participant_update: 'Athlet geändert', participant_remove: 'Athlet entfernt',
-  school_letters: 'Schulbefreiungen erstellt', status: 'Status geändert', confirm: 'Eingaben bestätigt', unconfirm: 'Bestätigung aufgehoben',
+  school_letters: 'Schulbefreiungen erstellt', status: 'Status geändert', confirm: 'Eingaben bestätigt', unconfirm: 'Bestätigung aufgehoben', export: 'Liste exportiert',
   expense_add: 'Ausgabe hinzugefügt', expense_update: 'Ausgabe geändert', expense_remove: 'Ausgabe entfernt',
 };
 const OBJECTS = { player: 'Spieler', club: 'Verein', user: 'Person', coach: 'Betreuer', tournament: 'Turnier', calendar_event: 'Kalenderturnier', settings: 'Einstellungen' };
