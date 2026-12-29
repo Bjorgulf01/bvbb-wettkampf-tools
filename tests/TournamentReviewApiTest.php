@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 use App\Api\AuthController;
+use App\Api\TournamentExportController;
 use App\Api\TournamentReviewController;
 use App\Api\TournamentsController;
 use App\Auth\AuthGuard;
@@ -101,6 +102,7 @@ $setup = static function (): object {
             $permissions = Permissions::fromDb($this->pdo);
             (new TournamentsController($this->pdo, $permissions, $guard, fn(): int => $this->now))->routes($router);
             (new TournamentReviewController($this->pdo, $permissions, $guard, fn(): int => $this->now))->routes($router);
+            (new TournamentExportController($this->pdo, $permissions, $guard, fn(): int => $this->now))->routes($router);
             $res = $router->dispatch(Request::fromParts('POST', '/api/auth/test-login', [], ['Content-Type' => 'application/json'], json_encode(['person' => $person])));
             if ($res->status !== 200) {
                 throw new RuntimeException('Anmeldung fehlgeschlagen: ' . $person);
@@ -422,7 +424,8 @@ return [
         foreach (['trainer', 'pruefer'] as $person) {
             foreach ([['PUT', ''], ['DELETE', ''], ['PUT', '/coaches'], ['PUT', '/coaches/11'], ['PUT', '/coaches/11/confirmation'], ['POST', '/check'], ['POST', '/return'],
                 ['POST', '/reopen'], ['POST', '/participants'], ['PUT', '/participants/99'], ['DELETE', '/participants/99'], ['POST', '/expenses'], ['PUT', '/expenses/99'],
-                ['DELETE', '/expenses/99'], ['POST', '/incomes'], ['PUT', '/incomes/99'], ['DELETE', '/incomes/99']] as [$method, $path]) {
+                ['DELETE', '/expenses/99'], ['POST', '/incomes'], ['PUT', '/incomes/99'], ['DELETE', '/incomes/99'],
+                ['POST', '/exports']] as [$method, $path]) {
                 $env->send($person, 'GET');
                 $pdo->log = [];
                 $env->send($person, $method, $path, $method === 'DELETE' ? null : ['x' => 1]);

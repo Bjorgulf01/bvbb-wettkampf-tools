@@ -15,7 +15,7 @@ final class TournamentExportRepo
 
     /**
      * Athleten des Turniers für NetxpExport::rows(). Eingefrorenen ohne Vereinsnummer wird die inzwischen eingetragene
-     * Nummer des Vereins mit genau demselben Namen gegeben. in_club_list: dem Verein fehlt nur die Nummer.
+     * Nummer des Vereins gegeben, der genau so heißt oder hieß (club_aliases). in_club_list: dem Verein fehlt nur die Nummer.
      * @return list<array<string, mixed>>
      */
     public function participants(int $id): array
@@ -26,12 +26,21 @@ final class TournamentExportRepo
             $r['in_club_list'] = $r['frozen'] ? $r['state'] !== null : $r['club_id'] !== null;
             if ($r['frozen'] && $r['member_no'] === null && $r['club_name'] !== null) {
                 // Vergleich in PHP: Die Sortierung der Datenbank hielte „Ü“ und „U“ für gleich.
-                $clubs ??= $this->pdo->query('SELECT name, member_no FROM clubs')->fetchAll(PDO::FETCH_KEY_PAIR);
+                $clubs ??= $this->pdo->query('SELECT name, member_no FROM clubs')->fetchAll(PDO::FETCH_KEY_PAIR)
+                    + $this->pdo->query('SELECT a.alias, c.member_no FROM club_aliases a JOIN clubs c ON c.id = a.club_id')->fetchAll(PDO::FETCH_KEY_PAIR);
                 $r['in_club_list'] = $r['in_club_list'] || array_key_exists($r['club_name'], $clubs);
                 $r['member_no'] = $clubs[$r['club_name']] ?? null;
             }
         }
         return $rows;
+    }
+
+    /** Gibt es schon einen Export, bei $kind einen dieser Art? */
+    public function exists(int $id, ?string $kind = null): bool
+    {
+        $st = $this->pdo->prepare('SELECT 1 FROM tournament_exports WHERE tournament_id = ? AND kind = COALESCE(?, kind) LIMIT 1');
+        $st->execute([$id, $kind]);
+        return $st->fetchColumn() !== false;
     }
 
     /** @param list<array<string, mixed>> $rows aus NetxpExport::rows() @param string $at UTC */

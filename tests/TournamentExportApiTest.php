@@ -134,6 +134,9 @@ return [
         foreach (['trainer' => 403, 'trainer-leitung' => 404, 'kaderpflege' => 404, 'basis' => 404, 'ohne-rolle' => 404] as $person => $status) {
             assertSame($status, $env->export('netxp', $person)->status, $person);
         }
+        $env->pdo->exec("INSERT INTO coaches (id, last_name, first_name, user_id) SELECT 13, 'Leitung', 'Lena', id FROM users WHERE subject = 'test:trainer-leitung'");
+        $env->pdo->exec('INSERT INTO tournament_coaches (tournament_id, coach_id) SELECT id, 13 FROM tournaments');
+        assertSame(403, $env->export('netxp', 'trainer-leitung')->status, 'verantwortliche Trainerin als Betreuerin');
         foreach ([['kind' => 'alles'], ['kind' => null], ['kind' => ['netxp']]] as $body) {
             assertSame(422, $env->send('pruefer', 'POST', '/exports', $body)->status);
         }
@@ -223,6 +226,52 @@ return [
         assertSame([['tournament', 'netxp, 2 rows'], ['tournament', 'guests, 1 rows']], array_map('array_values',
             $env->pdo->query("SELECT object_type, summary FROM audit_log WHERE action = 'export' ORDER BY id")->fetchAll(PDO::FETCH_ASSOC)));
     },
+    'Verein nach dem Einfrieren umbenannt: der frühere Name gilt, „U“ ist nicht „Ü“' => function () use ($setup): void {
+        $env = $setup();
+        $env->pdo->exec('UPDATE clubs SET member_no = NULL WHERE id = 1');
+        $env->send('trainer', 'PUT', '/coaches/11/confirmation', ['confirmation' => 'submitted']);
+        $env->pdo->exec("UPDATE clubs SET name = 'SV Ubungsheim', member_no = '08-0077' WHERE id = 1");
+        $res = $env->export();
+        assertSame([409, ['SV Übungsheim']], [$res->status, $res->body['clubs']], 'ähnlicher Name genügt nicht');
+        $env->pdo->exec("INSERT INTO club_aliases (club_id, alias) VALUES (1, 'SV Übungsheim')"); // so hinterlässt es der Vereinsimport
+        $res = $env->export();
+        assertSame(200, $res->status);
+        assertTrue(str_contains($res->body['csv'], ';SV Übungsheim;08-0077'));
+    },
+    'Exportiertes Turnier lässt sich nicht mehr löschen' => function () use ($setup): void {
+        $env = $setup();
+        $later = static fn() => assertSame(200, $env->send('trainer', 'PUT', '', ['end_date' => '2026-03-20'])->status);
+        $env->export();
+        $later();
+        foreach (['trainer', 'admin'] as $person) {
+            $b = $env->send($person, 'GET')->body;
+            assertSame(['planning', false], [$b['tournament']['status'], $b['can']['delete']], $person);
+            assertSame(403, $env->send($person, 'DELETE')->status, $person);
+        }
+        $env->pdo->exec('DELETE FROM tournament_exports');
+        assertSame(true, $env->send('trainer', 'GET')->body['can']['delete'], 'ohne Export wie bisher');
+        assertSame(200, $env->send('trainer', 'DELETE')->status);
+    },
+    'Liste leer geworden: neuer Export leert den Hinweis' => function () use ($setup): void {
+        $env = $setup();
+        $env->export('guests');
+        $env->send('trainer', 'DELETE', '/participants/' . $env->rowIds()[3]);
+        assertSame([['guests', 'Clausen, Cleo', 2000, null]], $env->changes());
+        $res = $env->export('guests');
+        assertSame([200, 1], [$res->status, substr_count($res->body['csv'], "\r\n")], 'nur die Kopfzeile');
+        assertSame([], $env->changes());
+    },
+    'Hinweis bleibt nach Prüfen und Wiederöffnen, Teilnahme zählt auch bei gleichem Betrag' => function () use ($setup): void {
+        $env = $setup();
+        $env->export();
+        $env->send('trainer', 'PUT', '/coaches/11/confirmation', ['confirmation' => 'submitted']);
+        assertSame([200, 200], [$env->send('pruefer', 'POST', '/check')->status, $env->send('pruefer', 'POST', '/reopen', ['comment' => 'Korrektur'])->status]);
+        assertSame([], $env->changes(), 'Einfrieren und Status ändern nichts');
+        $rows = $env->rowIds();
+        assertSame(200, $env->send('trainer', 'PUT', "/participants/$rows[1]", ['fee_case' => 'cancel', 'fee_override_cents' => 10000, 'fee_reason' => 'Stornokosten'])->status);
+        $change = $env->send('trainer', 'GET')->body['export_changes'][0];
+        assertSame([10000, 10000, true, false], [$change['old_cents'], $change['new_cents'], $change['old_attended'], $change['new_attended']]);
+    },
     'Export wartet auf eine laufende Änderung' => function () use ($setup): void {
         $env = $setup();
         $env->send('pruefer', 'GET');
@@ -238,5 +287,6 @@ return [
             $env->pdo->exec('SET SESSION innodb_lock_wait_timeout = DEFAULT');
         }
         assertSame(0, $env->stored());
+        assertSame(200, $env->export()->status, 'danach geht es');
     },
 ];

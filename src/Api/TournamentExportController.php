@@ -60,7 +60,8 @@ final class TournamentExportController
         }
         $participants = $this->exports->participants($t['id']);
         $rows = NetxpExport::rows($t, $participants, $kind);
-        if ($rows === []) {
+        // Leer nur, wenn es schon einen Export gibt: Danach ist der Hinweis auf Änderungen wieder weg.
+        if ($rows === [] && !$this->exports->exists($t['id'], $kind)) {
             return Response::json(['error' => 'empty'], 409);
         }
         if ($kind === 'netxp' && ($missing = self::withoutNumber($rows, $participants)) !== null) {
