@@ -191,8 +191,8 @@ return [
         assertTrue(str_contains($csv, "\r\nÄrmel, Ada;08-000001;SV Übungsheim;"), 'eingefrorener Name und Verein');
         assertTrue(str_contains($csv, ';SV Übungsheim;08-0077'), 'nachgetragene Nummer');
         assertTrue(str_contains($csv, ';BC Musterstadt;08-0099'), 'eine berichtigte Nummer gilt auch');
-        $env->pdo->exec("UPDATE clubs SET name = 'BC Ganz Anders' WHERE id = 2");
-        assertTrue(str_contains($env->export()->body['csv'], ';BC Musterstadt;08-0002'), 'Verein nicht mehr zu finden: eingefrorene Nummer');
+        $env->pdo->exec('UPDATE clubs SET member_no = NULL WHERE id = 2');
+        assertTrue(str_contains($env->export()->body['csv'], ';BC Musterstadt;08-0002'), 'keine jetzige Nummer: die eingefrorene');
     },
     'Änderungen nach dem Export' => function () use ($setup): void {
         $env = $setup();
@@ -228,17 +228,17 @@ return [
         assertSame([['tournament', 'netxp, 2 rows'], ['tournament', 'guests, 1 rows']], array_map('array_values',
             $env->pdo->query("SELECT object_type, summary FROM audit_log WHERE action = 'export' ORDER BY id")->fetchAll(PDO::FETCH_ASSOC)));
     },
-    'Verein nach dem Einfrieren umbenannt: der frühere Name gilt, „U“ ist nicht „Ü“' => function () use ($setup): void {
+    'Nach dem Einfrieren umbenannt, der alte Name gehört einem anderen Verein' => function () use ($setup): void {
         $env = $setup();
         $env->pdo->exec('UPDATE clubs SET member_no = NULL WHERE id = 1');
         $env->send('trainer', 'PUT', '/coaches/11/confirmation', ['confirmation' => 'submitted']);
-        $env->pdo->exec("UPDATE clubs SET name = 'SV Ubungsheim', member_no = '08-0077' WHERE id = 1");
-        $res = $env->export();
-        assertSame([409, ['SV Übungsheim']], [$res->status, $res->body['clubs']], 'ähnlicher Name genügt nicht');
-        $env->pdo->exec("INSERT INTO club_aliases (club_id, alias) VALUES (1, 'SV Übungsheim')"); // so hinterlässt es der Vereinsimport
+        $env->pdo->exec("UPDATE clubs SET name = 'SV Neu', member_no = '08-0077' WHERE id = 1");
+        $env->pdo->exec("INSERT INTO clubs (id, member_no, name, state) VALUES (3, '08-0050', 'SV Übungsheim', 'BER')");
         $res = $env->export();
         assertSame(200, $res->status);
-        assertTrue(str_contains($res->body['csv'], ';SV Übungsheim;08-0077'));
+        assertTrue(str_contains($res->body['csv'], ';SV Übungsheim;08-0077'), 'Nummer des gemeinten Vereins');
+        $env->pdo->exec("UPDATE clubs SET member_no = '08-0078' WHERE id = 1");
+        assertSame([['netxp', 'Ärmel, Ada', 10000, 10000]], $env->changes(), 'Berichtigung wird gemeldet');
     },
     'Exportiertes Turnier lässt sich nicht mehr löschen' => function () use ($setup): void {
         $env = $setup();

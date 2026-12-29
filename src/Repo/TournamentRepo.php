@@ -471,9 +471,9 @@ final class TournamentRepo
     {
         $field = static fn(string $live, string $name): string => "IF(p.frozen_last_name IS NULL, $live, p.frozen_$name) AS $name";
         $st = $this->pdo->prepare(
-            'SELECT p.id, p.player_id, p.frozen_last_name IS NOT NULL AS frozen, pl.club_id, p.frozen_ak, '
+            'SELECT p.id, p.player_id, p.frozen_last_name IS NOT NULL AS frozen, p.frozen_ak, '
             . implode(', ', [
-                $field('pl.last_name', 'last_name'), $field('pl.first_name', 'first_name'),
+                $field('pl.club_id', 'club_id'), $field('pl.last_name', 'last_name'), $field('pl.first_name', 'first_name'),
                 $field("NULLIF(COALESCE(cl.name, pl.club_name), '')", 'club_name'), $field("NULLIF(cl.short, '')", 'club_short'),
                 $field('cl.state', 'state'), $field('cl.member_no', 'member_no'), $field('pl.nuliga_id', 'nuliga_id'),
                 $field('pl.gender', 'gender'), $field('pl.birth_year', 'birth_year'), $field('pl.roster_status', 'roster_status'),

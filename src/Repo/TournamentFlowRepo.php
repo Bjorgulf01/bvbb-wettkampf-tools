@@ -13,7 +13,7 @@ use PDO;
  */
 final class TournamentFlowRepo
 {
-    private const FROZEN = ['last_name', 'first_name', 'club_name', 'club_short', 'state', 'member_no', 'nuliga_id', 'gender',
+    private const FROZEN = ['last_name', 'first_name', 'club_id', 'club_name', 'club_short', 'state', 'member_no', 'nuliga_id', 'gender',
         'birth_year', 'ak', 'roster_status'];
 
     public function __construct(private PDO $pdo, private TournamentRepo $tournaments)

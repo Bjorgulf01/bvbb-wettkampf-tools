@@ -14,25 +14,17 @@ final class TournamentExportRepo
     }
 
     /**
-     * Athleten des Turniers für NetxpExport::rows(). Bei Eingefrorenen gilt die jetzige Nummer des Vereins, der genau so
-     * heißt oder hieß (club_aliases): Sie kann nachgetragen oder berichtigt sein. Sonst die eingefrorene. in_club_list: dem Verein fehlt nur die Nummer.
+     * Athleten des Turniers für NetxpExport::rows(). Bei Eingefrorenen gilt die jetzige Nummer ihres Vereins, denn sie
+     * kann nachgetragen oder berichtigt sein, sonst die eingefrorene. Ohne club_id fehlt der Verein, nicht nur die Nummer.
      * @return list<array<string, mixed>>
      */
     public function participants(int $id): array
     {
         $rows = $this->tournaments->participantRows('p.tournament_id = ?', [$id]);
-        $clubs = null;
-        foreach ($rows as &$r) {
-            $r['in_club_list'] = $r['frozen'] ? $r['state'] !== null : $r['club_id'] !== null;
-            if ($r['frozen'] && $r['club_name'] !== null) {
-                // Vergleich in PHP: Die Sortierung der Datenbank hielte „Ü“ und „U“ für gleich.
-                $clubs ??= $this->pdo->query('SELECT name, member_no FROM clubs')->fetchAll(PDO::FETCH_KEY_PAIR)
-                    + $this->pdo->query('SELECT a.alias, c.member_no FROM club_aliases a JOIN clubs c ON c.id = a.club_id')->fetchAll(PDO::FETCH_KEY_PAIR);
-                $r['in_club_list'] = $r['in_club_list'] || array_key_exists($r['club_name'], $clubs);
-                $r['member_no'] = $clubs[$r['club_name']] ?? $r['member_no'];
-            }
-        }
-        return $rows;
+        $st = $this->pdo->prepare('SELECT DISTINCT c.id, c.member_no FROM tournament_participants p JOIN clubs c ON c.id = p.frozen_club_id WHERE p.tournament_id = ?');
+        $st->execute([$id]);
+        $numbers = $st->fetchAll(PDO::FETCH_KEY_PAIR);
+        return array_map(static fn(array $r): array => ['member_no' => $numbers[$r['club_id']] ?? $r['member_no']] + $r, $rows);
     }
 
     /** Gibt es schon einen Export, bei $kind einen dieser Art? */

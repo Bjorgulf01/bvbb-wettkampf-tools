@@ -79,13 +79,13 @@ final class TournamentExportController
      */
     private static function withoutNumber(array $rows, array $participants): ?array
     {
-        $listed = array_column($participants, 'in_club_list', 'player_id');
+        $listed = array_column($participants, 'club_id', 'player_id');
         $clubs = $athletes = [];
         foreach ($rows as $r) {
             if ($r['member_no'] !== null) {
                 continue;
             }
-            if ($listed[$r['player_id']]) {
+            if ($listed[$r['player_id']] !== null) {
                 $clubs[] = (string) $r['club'];
             } else {
                 $athletes[] = $r['name'];
