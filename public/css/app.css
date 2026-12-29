@@ -323,3 +323,20 @@ dialog .hint { color: var(--muted); font-size: 13.5px; }
 .letter-form .letter-days { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-bottom: 10px; }
 .letter-form .letter-days label { display: flex; align-items: center; gap: 8px; }
 .letters .letter-missing { margin: 0 12px 12px; }
+
+/* Ablauf im Turnier (tournament-flow.js) */
+.flow td.state { width: 45%; }
+.flow td.do { text-align: right; }
+.flow td.do button { margin: 2px 0 2px 6px; }
+.flow .return-comment, .flow .export-changes { white-space: pre-wrap; overflow-wrap: anywhere; }
+.flow .export-changes ul { white-space: normal; }
+.flow .reviewed { margin: 0 0 8px; font-weight: bold; }
+.flow .toolbar { flex-wrap: wrap; }
+@media (max-width: 600px) {
+  .confirmations, .confirmations tbody, .confirmations tr, .confirmations td { display: block; width: auto; }
+  .confirmations tr { padding: 6px 0; border-bottom: 1px solid var(--bd); }
+  .confirmations td { border: 0; }
+  .flow td.state { width: auto; }
+  .flow td.do { text-align: left; }
+  .flow td.do button { margin: 2px 6px 2px 0; }
+}
