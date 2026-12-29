@@ -1002,7 +1002,7 @@ def flow_texts(pg, bname):
         const row = { kind: 'netxp', name: 'Muster, Kim', old_cents: 6000, new_cents: 6000, old_attended: true, new_attended: true,
           old_club: 'BC Nord', new_club: 'BC Nord', old_member_no: '08-0001', new_member_no: '08-0001' };
         const c = (more) => m.changeText({ ...row, ...more }).replace(/\\u00a0/g, ' ');
-        const x = (body) => m.exportError({ body });
+        const x = (body, t) => m.exportError({ body }, t);
         return {
           blockers: ['no_submission', 'no_state', 'no_athletes', 'no_coach'].map((b) => m.blockerText(b)),
           frozen: m.blockerText('no_state', 2),
@@ -1011,6 +1011,7 @@ def flow_texts(pg, bname):
             c({ new_member_no: null, new_club: 'BC Nord' }), c({ kind: 'guests', old_member_no: null, new_member_no: null, new_club: 'TV Süd' })],
           clubs: x({ error: 'member_no_missing', clubs: ['BC Nord'], athletes: [] }),
           athletes: x({ error: 'member_no_missing', clubs: [], athletes: ['Muster, Kim'] }),
+          frozenAthletes: x({ error: 'member_no_missing', clubs: [], athletes: ['Muster, Kim'] }, { status: 'checked', revision: 2 }),
         };
     }""")
     check(f"{bname} AB0: Sperren im Wortlaut", t["blockers"] == [
@@ -1021,6 +1022,7 @@ def flow_texts(pg, bname):
         "Muster, Kim nicht dabei → 60,00 €", "Muster, Kim BC Nord (08-0001) → BC Nord (08-0002)",
         "Muster, Kim BC Nord (08-0001) → keinem Verein mit Nummer zugeordnet", "Muster, Kim BC Nord → TV Süd"], t["changes"])
     check(f"{bname} AB0: fehlende Nummer nennt Verein oder Athlet mit Ausweg", "BC Nord" in t["clubs"] and "Muster, Kim" not in t["clubs"]
+          and "wieder in Abrechnung" in t["frozenAthletes"] and "neu hinzufügen" in t["frozenAthletes"] and "wieder in Abrechnung" not in t["athletes"]
           and "Muster, Kim" in t["athletes"] and "anderer Landesverband" in t["athletes"], (t["clubs"], t["athletes"]))
 
 
@@ -1032,8 +1034,12 @@ def tournament_flow(browser, bname):
     path = f"/api/tournaments/{tid}"
     today = berlin_today().strftime("%d.%m.%Y")
 
-    def open_flow(s):
+    def open_list(s):
         s.page.goto(BASE + "/#/turniere")
+        s.page.locator('label[data-filter="year"] select').select_option("2026")
+
+    def open_flow(s):
+        open_list(s)
         expect(s.page.locator(f'tr[data-id="{tid}"]')).to_be_visible()
         s.page.goto(BASE + f"/#/turniere/{tid}")
         expect(s.page.locator("section.flow")).to_be_visible()
@@ -1067,6 +1073,28 @@ def tournament_flow(browser, bname):
         press(pg, row.get_by_role("button", name="Zurücknehmen"), "/confirmation", "PUT")
         expect(row).to_contain_text("offen")
 
+    # AB8: veraltete Ansicht – die Verwaltung hat Jana schon bestätigt, Tina darf das nicht ersetzen
+    jana = next(c["coach_id"] for c in call(pg, "GET", path)["tournament"]["coaches"] if c["last_name"] == "Ablauf")
+    call(admin.page, "PUT", f"{path}/coaches/{jana}/confirmation", {"confirmation": "submitted"})
+    other.get_by_role("button", name="Reicht nichts ein").click()
+    expect(other).to_contain_text(f"bestätigt durch Ada Verwaltung am {today}")
+    check(f"{bname} AB8: fremde Bestätigung – Meldung und aktuelle Ansicht", "Stand hat sich geändert" in pg.locator("#flash").inner_text()
+          and other.locator("button").count() == 0, (pg.locator("#flash").inner_text(), other.inner_text()))
+    call(admin.page, "PUT", f"{path}/coaches/{jana}/confirmation", {"confirmation": None})
+    flow = open_flow(tina)
+    me, other = flow.locator("tr", has_text="Training, Tina"), flow.locator("tr", has_text="Ablauf, Jana")
+
+    # Nicht gespeicherte Ausgabe: Rückfrage statt stillem Verlust
+    pg.locator("section.expenses label[data-field='description'] input").fill("Parkschein")
+    me.get_by_role("button", name="Meine Eingaben sind vollständig").click()
+    warn = pg.locator("dialog[open]")
+    expect(warn).to_contain_text("nicht gespeichert")
+    warn.get_by_role("button", name="Abbrechen").click()
+    expect(warn).to_have_count(0)
+    check(f"{bname} AB2: Warnung vor nicht gespeicherter Ausgabe, Eingabe bleibt",
+          pg.locator("section.expenses label[data-field='description'] input").input_value() == "Parkschein" and "offen" in me.inner_text())
+    pg.locator("section.expenses label[data-field='description'] input").fill("")
+
     # AB8: Doppelklick löst nur eine Anfrage aus
     sent = []
     pg.on("request", lambda r: sent.append(r.url) if r.method == "PUT" and r.url.endswith("/confirmation") else None)
@@ -1077,7 +1105,7 @@ def tournament_flow(browser, bname):
     check(f"{bname} AB2: bestätigt – Ausgaben und Vorschuss gesperrt mit Hinweis", pg.locator(".expense-form").count() == 1
           and pg.locator("section.expenses .locked").count() == 1 and pg.locator("input.advance").count() == 0,
           (pg.locator(".expense-form").count(), pg.locator("section.expenses .locked").count()))
-    pg.goto(BASE + "/#/turniere")
+    open_list(tina)
     row = pg.locator(f'tr[data-id="{tid}"]')
     expect(row).to_be_visible()
     check(f"{bname} AB1: Übersicht zeigt „1 von 2 bestätigt“", "1 von 2 bestätigt" in row.inner_text(), row.inner_text())
@@ -1119,6 +1147,24 @@ def tournament_flow(browser, bname):
     dlg.get_by_role("button", name="Abbrechen").click()
     expect(dlg).to_have_count(0)
     check(f"{bname} AB5: Abbrechen prüft nicht", "check" not in posts, posts)
+    # Hängende Anfrage: Der Dialog bleibt offen, der Fehler ist sichtbar
+    held = []
+    pp.route("**/check", lambda r: held.append(r))
+    pf.get_by_role("button", name="Als geprüft markieren").click()
+    dlg.get_by_role("button", name="Geprüft", exact=True).click()
+    for _ in range(100):
+        if held:
+            break
+        pp.wait_for_timeout(50)
+    pp.keyboard.press("Escape")
+    still_open = dlg.count() == 1 and dlg.get_by_role("button", name="Abbrechen").is_disabled()
+    held[0].fulfill(status=422, content_type="application/json", body='{"error":"invalid"}')
+    expect(dlg.locator(".msg.err")).to_be_visible()
+    check(f"{bname} AB8: Esc während der Anfrage schließt nicht, Fehler steht im Dialog", still_open, still_open)
+    pp.unroute("**/check")
+    dlg.get_by_role("button", name="Abbrechen").click()
+    expect(dlg).to_have_count(0)
+    posts.clear()
     pf.get_by_role("button", name="Als geprüft markieren").click()
     dlg.get_by_role("button", name="Geprüft", exact=True).dblclick()
     expect(pf.locator(".reviewed")).to_have_text(f"Geprüft durch Paul Prüfer am {today}.")
@@ -1126,13 +1172,26 @@ def tournament_flow(browser, bname):
           and pf.get_by_role("button", name="Zurückgeben").count() == 0, posts)
     pf.get_by_role("button", name="Wieder öffnen").click()
     dlg.locator("textarea").fill("Rechnung nachgereicht")
-    press(pp, dlg.get_by_role("button", name="Turnier öffnen"), "/reopen")
+    dlg.get_by_role("button", name="Turnier öffnen").dblclick()
     expect(pf.locator(".return-comment")).to_have_text("Wieder geöffnet: Rechnung nachgereicht")
-    check(f"{bname} AB5: wieder geöffnet, in Abrechnung", "In Abrechnung" in pp.locator(".toolbar .count").first.inner_text())
+    check(f"{bname} AB5: wieder geöffnet, in Abrechnung, Doppelklick nur eine Anfrage", "In Abrechnung" in pp.locator(".toolbar .count").first.inner_text()
+          and posts.count("reopen") == 1, posts)
 
     # ---- AB7: Export
+    # Während der Anfrage ist der ganze Abschnitt gesperrt (sonst ginge ein zweiter Schritt still verloren)
+    waiting = []
+    pp.route("**/exports", lambda r: waiting.append(r))
     with pp.expect_download() as dl:
-        press(pp, pf.get_by_role("button", name="Liste für netXP"), "/exports")
+        pf.get_by_role("button", name="Liste für netXP").dblclick()
+        for _ in range(100):
+            if waiting:
+                break
+            pp.wait_for_timeout(50)
+        blocked = pf.locator("button").evaluate_all("bs => bs.length > 0 && bs.every((b) => b.disabled)")
+        pp.unroute("**/exports")
+        waiting[0].continue_()
+    check(f"{bname} AB8: laufender Export sperrt den Abschnitt, Doppelklick lädt einmal", blocked and len(waiting) == 1, (blocked, len(waiting)))
+    expect(pf.locator("button:disabled")).to_have_count(0)
     with open(dl.value.path(), encoding="utf-8", newline="") as f:
         csv = f.read()
     check(f"{bname} AB7: netXP-Datei mit BOM, zwei Athleten, ohne Gast", dl.value.suggested_filename == "netXP_2026-04-11_Übungshausen.csv"
@@ -1142,6 +1201,7 @@ def tournament_flow(browser, bname):
         press(pp, pf.get_by_role("button", name="Gastspieler (von Hand abrechnen)"), "/exports")
     with open(dl.value.path(), encoding="utf-8") as f:
         check(f"{bname} AB7: Gastspieler in eigener Datei", names[2] in f.read())
+    pf = open_flow(paul)
     check(f"{bname} AB7: ohne Änderung kein Hinweis", pf.locator(".export-changes").count() == 0)
     before = posts.count("exports")
     pf.get_by_role("button", name="Liste für netXP").click()
@@ -1155,6 +1215,11 @@ def tournament_flow(browser, bname):
     expect(hint).to_be_visible()
     check(f"{bname} AB7: Hinweis nennt alten und neuen Betrag", nb(hint.inner_text()) == f"Nach dem netXP-Export geändert: {names[0]} 60,00 € → 30,00 €",
           hint.inner_text())
+    for width in (375, 768):  # voller Abschnitt: Schaltflächen je Betreuer, Kommentar, Hinweis, Export
+        pp.set_viewport_size({"width": width, "height": 900})
+        check(f"{bname} AB8: in Abrechnung kein Überlauf bei {width} px", no_overflow(pp) and pf.locator("td.do button").count() >= 3)
+        pf.screenshot(path=os.path.join(OUT, f"{bname}-ablauf-offen-{width}.png"))
+    pp.set_viewport_size({"width": 1280, "height": 900})
     pf.get_by_role("button", name="Liste für netXP").click()
     with pp.expect_download():
         press(pp, dlg.get_by_role("button", name="Exportieren"), "/exports")

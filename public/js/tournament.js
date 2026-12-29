@@ -23,7 +23,7 @@ function centsInput(cents) {
   return cents === null || cents === undefined ? '' : formatEuro(cents).replace(/\s*€$/, '').replace(/ /g, '');
 }
 
-const LOCKED = 'Sie haben Ihre Eingaben bestätigt. Zum Ändern die Bestätigung oben zurücknehmen.';
+const LOCKED = 'Für Sie ist oben schon „vollständig“ oder „reicht nichts ein“ festgehalten. Zum Ändern dort „Zurücknehmen“ wählen.';
 
 function fail(e) {
   if (e instanceof ApiError && e.status === 401) return;
@@ -55,6 +55,8 @@ export async function renderTournament(root, sess, id) {
       fail(e);
     }
   }
+  // Inzwischen auf einer anderen Seite: deren Inhalt nicht überschreiben.
+  if (!new RegExp(`^#/turniere/${id}/?$`).test(location.hash)) return;
   const scroll = window.scrollY;
   const reload = () => renderTournament(root, sess, id);
   // Wer selbst bestätigt ist, ändert Ausgaben und Vorschuss erst nach dem Zurücknehmen; der Server lehnt es sonst ab.

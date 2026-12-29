@@ -50,22 +50,30 @@ export function changeText(c) {
   return `${c.name} ${parts.join(', ')}`;
 }
 
-/** Verständliche Meldung, wenn der Export nicht geht. */
-export function exportError(e) {
+/** Verständliche Meldung, wenn der Export nicht geht. Ab „Zur Prüfung“ sind Vereine eingefroren und Fälle gesperrt. */
+export function exportError(e, t = {}) {
   const b = e.body || {};
   if (b.error === 'empty') return 'Es gibt niemanden mit einem Betrag für diese Liste.';
   if (b.error !== 'member_no_missing') return flowError(e);
   const out = [];
-  if (b.clubs && b.clubs.length) out.push(`Diesen Vereinen fehlt die Vereinsnummer: ${b.clubs.join(', ')}. Bitte in der Kaderliste unter „Vereine“ eintragen.`);
+  if (b.clubs && b.clubs.length) out.push(`Diesen Vereinen fehlt die Vereinsnummer: ${b.clubs.join(', ')}. Sie wird in der Kaderliste unter „Vereine“ eingetragen.`);
   if (b.athletes && b.athletes.length) {
-    out.push(`Ohne Verein der Vereinsliste: ${b.athletes.join('; ')}. Bitte den Verein zuordnen. Für Gastspieler den Fall „anderer Landesverband“ wählen, bei einer Absage mit eigenem Betrag.`);
+    if (t.status === 'review' || t.status === 'checked') out.push('Zum Berichtigen muss das Turnier zuerst wieder in Abrechnung.');
+    out.push(`Ohne Verein der Vereinsliste: ${b.athletes.join('; ')}. Der Verein wird in der Kaderliste zugeordnet.`);
+    if (t.revision > 1) out.push('Danach den Athleten im Turnier entfernen und neu hinzufügen.');
+    out.push('Für Gastspieler den Fall „anderer Landesverband“ wählen, bei einer Absage mit eigenem Betrag.');
   }
   return `Nicht exportiert. ${out.join(' ')}`;
 }
 
+/** Fehler, nach denen die angezeigte Ansicht nicht mehr stimmt. */
+const OUTDATED = ['wrong_status', 'forbidden', 'not_found', 'has_expenses'];
+
 function flowError(e) {
   const texts = {
     wrong_status: 'Das Turnier hat inzwischen einen anderen Status. Die Ansicht ist jetzt aktuell.',
+    forbidden: 'Das geht nicht mehr, der Stand hat sich geändert. Die Ansicht ist jetzt aktuell.',
+    not_found: 'Das geht nicht mehr, der Stand hat sich geändert. Die Ansicht ist jetzt aktuell.',
     has_expenses: 'Für diesen Betreuer sind Auslagen oder ein Vorschuss eingetragen. „Reicht nichts ein“ geht deshalb nicht.',
   };
   return (e.body && texts[e.body.error]) || errorText(e);
@@ -82,11 +90,16 @@ function saveFile(filename, text) {
 
 /**
  * Rückfrage vor einem Schritt, auf Wunsch mit Pflichtkommentar. run(comment) liefert bei einem Fehler dessen Text.
+ * Solange die Anfrage läuft, lässt sich der Dialog nicht schließen: Sonst sähe niemand, ob sie gelungen ist.
  */
 function ask({ title, text, button, comment = false, run }) {
   const input = comment ? el('textarea', { rows: '4', maxlength: String(COMMENT_MAX) }) : null;
-  const err = el('p', { class: 'msg err', hidden: true });
+  const err = el('p', { class: 'msg err', role: 'alert', hidden: true });
   let busy = false;
+  const setBusy = (on) => {
+    busy = on;
+    for (const b of dlg.querySelectorAll('button')) b.disabled = on;
+  };
   const submit = async () => {
     if (busy) return;
     const value = input ? input.value.trim() : null;
@@ -96,68 +109,99 @@ function ask({ title, text, button, comment = false, run }) {
       input.focus();
       return;
     }
-    busy = true;
+    setBusy(true);
     err.hidden = true;
     const problem = await run(value);
-    busy = false;
+    setBusy(false);
     if (problem) {
       err.textContent = problem;
       err.hidden = false;
     } else dlg.close();
   };
-  const dlg = el('dialog', { class: 'flow-ask' }, el('h2', {}, title), el('p', {}, text),
+  const dlg = el('dialog', { class: 'flow-ask', 'aria-labelledby': 'flow-ask-title' }, el('h2', { id: 'flow-ask-title' }, title), el('p', {}, text),
     input ? el('div', { class: 'form' }, el('label', { class: 'full' }, 'Was soll geändert werden?', input)) : null, err,
     el('div', { class: 'actions' },
       el('button', { type: 'button', onclick: () => dlg.close() }, 'Abbrechen'),
       el('button', { type: 'button', class: 'p', onclick: submit }, button)));
+  dlg.addEventListener('cancel', (e) => { if (busy) e.preventDefault(); });
   dlg.addEventListener('close', () => dlg.remove());
   document.body.append(dlg);
   dlg.showModal();
 }
 
-/** Abschnitt oben im Turnier; v ist die Ansicht aus renderTournament. Vor „In Abrechnung“ null. */
+/** Steht in einem Formular für Ausgaben oder Einnahmen noch etwas, das nicht gespeichert ist? */
+function hasUnsaved(root) {
+  return [...root.querySelectorAll('.expense-form label[data-field="description"] input, .expense-form label[data-field="amount"] input')]
+    .some((i) => i.value.trim() !== '');
+}
+
+/**
+ * Abschnitt oben im Turnier; v ist die Ansicht aus renderTournament. In „Planung“ nur, wenn es nach einem späteren
+ * Enddatum noch einen Kommentar oder Hinweis zum Export gibt.
+ */
 export function flowSection(v) {
   const { t, data } = v;
-  if (t.status === 'planning') return null;
+  const planning = t.status === 'planning';
+  if (planning && !t.return_comment && !data.export_changes.length) return null;
   const path = `/api/tournaments/${t.id}`;
+  const section = el('section', { class: 'panel flow' });
+  const problemBox = el('p', { class: 'msg err', role: 'alert', hidden: true });
   let busy = false; // bleibt nach Erfolg gesetzt: danach ersetzt die neu geladene Ansicht diese hier
+  const setBusy = (on) => {
+    busy = on;
+    for (const b of section.querySelectorAll('button')) b.disabled = on;
+  };
+  const refresh = async () => {
+    await v.reload();
+    const head = v.root.querySelector('section.flow h2');
+    if (head) head.focus({ preventScroll: true }); // die gedrückte Schaltfläche gibt es nicht mehr
+  };
 
   /** Eine Aktion zur Zeit. Liefert bei einem Fehler dessen Text, sonst null. */
   const act = async (fn, describe = flowError) => {
-    if (busy) return null;
-    busy = true;
+    if (busy) return 'Es läuft noch eine andere Aktion. Bitte gleich noch einmal versuchen.';
+    setBusy(true);
+    problemBox.hidden = true;
     try {
       const done = await fn();
       if (done) flash(done);
-      await v.reload();
+      await refresh();
       return null;
     } catch (e) {
-      busy = false;
       if (e instanceof ApiError && e.status === 401) return null;
-      if (e.body && e.body.error === 'wrong_status') {
+      if (e.body && OUTDATED.includes(e.body.error)) {
         flash(flowError(e), 'err');
-        await v.reload();
+        await refresh();
         return null;
       }
+      setBusy(false);
       return describe(e);
     }
   };
   const now = async (fn, describe) => {
+    if (busy) return;
     const problem = await act(fn, describe);
-    if (problem) flash(problem, 'err');
+    problemBox.textContent = problem || '';
+    problemBox.hidden = !problem;
   };
 
-  const confirm = (c, value) => now(async () => {
+  const send = (c, value) => async () => {
     const res = await api('PUT', `${path}/coaches/${c.coach_id}/confirmation`, { confirmation: value });
     if (res.status === 'review') return 'Alle Betreuer sind bestätigt. Das Turnier ist jetzt zur Prüfung.';
     return value === null ? 'Bestätigung zurückgenommen.' : 'Gespeichert.';
-  });
+  };
+  const confirm = (c, value) => {
+    // Das Bestätigen lädt neu, und beim letzten Betreuer ist das Turnier danach gesperrt.
+    if (value === null || !hasUnsaved(v.root)) return now(send(c, value));
+    return ask({ title: 'Nicht gespeicherte Eingaben', text: 'Im Formular für Ausgaben oder Einnahmen steht noch etwas, das nicht gespeichert ist. Es geht beim Bestätigen verloren.',
+      button: 'Trotzdem bestätigen', run: () => act(send(c, value)) });
+  };
   const labels = { submitted: (c) => (c.is_me ? 'Meine Eingaben sind vollständig' : `Für ${fullName(c)} bestätigen`), none: () => 'Reicht nichts ein', undo: () => 'Zurücknehmen' };
   const coachRow = (c) => el('tr', { dataset: { coach: String(c.coach_id) } },
     el('td', {}, `${c.last_name}, ${c.first_name}`, c.is_me ? ' (ich)' : ''),
     el('td', { class: 'state' }, confirmationText(c)),
     el('td', { class: 'do' }, c.can_confirm.map((k) => el('button', {
-      type: 'button', class: k === 'submitted' ? 'p' : null, onclick: () => confirm(c, k === 'undo' ? null : k),
+      type: 'button', class: k === 'submitted' ? 'p' : null, 'aria-label': k === 'submitted' ? null : `${labels[k](c)}: ${fullName(c)}`, onclick: () => confirm(c, k === 'undo' ? null : k),
     }, labels[k](c)))));
 
   const step = (action, message, body) => act(async () => {
@@ -180,18 +224,16 @@ export function flowSection(v) {
   ].filter(Boolean);
 
   const last = Object.fromEntries(data.exports.map((e) => [e.kind, e]));
-  const download = (kind) => act(async () => {
+  const fetchList = (kind) => async () => {
     const res = await api('POST', `${path}/exports`, { kind });
     saveFile(res.filename, res.csv);
     return 'Die Liste ist heruntergeladen.';
-  }, exportError);
-  const exportButton = (kind, text) => el('button', { type: 'button', onclick: async () => {
+  };
+  const describeExport = (e) => exportError(e, t);
+  const exportButton = (kind, text) => el('button', { type: 'button', onclick: () => {
     if (last[kind]) {
-      ask({ title: text, text: `Zuletzt exportiert am ${day(last[kind].at)}. Noch einmal exportieren?`, button: 'Exportieren', run: () => download(kind) });
-      return;
-    }
-    const problem = await download(kind);
-    if (problem) flash(problem, 'err');
+      ask({ title: text, text: `Zuletzt exportiert am ${day(last[kind].at)}. Noch einmal exportieren?`, button: 'Exportieren', run: () => act(fetchList(kind), describeExport) });
+    } else now(fetchList(kind), describeExport);
   } }, text);
   const guests = last.guests || t.participants.some((p) => p.fee_case === 'guest');
   const exportsBar = data.can.export ? el('div', { class: 'toolbar exports' }, exportButton('netxp', 'Liste für netXP'),
@@ -207,16 +249,19 @@ export function flowSection(v) {
   const total = t.coaches.length;
   const confirmed = t.coaches.filter((c) => c.confirmation !== null).length;
   const accounting = t.status === 'accounting';
-  return el('section', { class: 'panel flow' },
-    el('h2', {}, 'Ablauf'),
+  section.append(...[
+    el('h2', { tabindex: '-1' }, 'Ablauf'),
     t.return_comment ? el('p', { class: 'warn return-comment' }, `${t.revision > 1 ? 'Wieder geöffnet' : 'Zurückgegeben'}: ${t.return_comment}`) : null,
     changed('netxp', 'Nach dem netXP-Export geändert'),
     changed('guests', 'Nach dem Export der Gastspieler geändert'),
     accounting ? el('p', { class: 'hint' }, `${confirmed} von ${total} bestätigt. Sind alle bestätigt, geht das Turnier von selbst zur Prüfung.`) : null,
-    data.blockers.map((code) => el('p', { class: 'warn blocker' }, blockerText(code, t.revision))),
+    ...data.blockers.map((code) => el('p', { class: 'warn blocker' }, blockerText(code, t.revision))),
     t.status === 'review' ? el('p', { class: 'hint' }, 'Zur Prüfung: Die Daten sind eingefroren und lassen sich nicht mehr ändern.') : null,
     t.status === 'checked' ? el('p', { class: 'reviewed' }, `Geprüft durch ${t.reviewed_name || '?'} am ${day(t.reviewed_at)}.`) : null,
-    total ? el('table', { class: 'confirmations' }, el('tbody', {}, t.coaches.map(coachRow))) : null,
+    total && !planning ? el('table', { class: 'confirmations' }, el('tbody', {}, t.coaches.map(coachRow))) : null,
     review.length ? el('div', { class: 'toolbar review' }, review) : null,
-    exportsBar);
+    exportsBar,
+    problemBox,
+  ].filter(Boolean));
+  return section;
 }
