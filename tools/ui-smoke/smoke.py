@@ -960,7 +960,9 @@ def tournaments_trainer(s, bname):
           and pg.locator(f'tr[data-id="{sid}"]').count() == 1)
     pg.locator(f'tr[data-id="{sid}"]').click()
     expect(pg).to_have_url(re.compile(rf"#/turniere/{sid}$"))
-    check(f"{bname} T8: künftiges Turnier steht in Planung", "Planung" in pg.locator(".toolbar").first.inner_text())
+    head = pg.locator(".toolbar", has_text=re.compile("Planung|In Abrechnung")).first
+    expect(head).to_be_visible()  # erst lesen, wenn das Turnier geladen ist
+    check(f"{bname} T8: künftiges Turnier steht in Planung", "Planung" in head.inner_text(), head.inner_text())
     pg.get_by_role("button", name="Turnier löschen").click()
     with pg.expect_response(lambda r: r.url.endswith(f"/api/tournaments/{sid}") and r.request.method == "DELETE"):
         pg.locator("dialog[open]").get_by_role("button", name="Löschen").click()
