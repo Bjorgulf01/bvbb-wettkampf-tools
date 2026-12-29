@@ -129,7 +129,9 @@ final class ClubImport
                 $c = $clubs[$id];
                 if ($name !== (string) $c['name']) {
                     $data['name'] = $name;
-                    $warnings[] = ['row' => $n, 'code' => 'renamed', 'detail' => $c['name'] . ' → ' . $name];
+                    // Über eine von Hand eingetragene Nummer gefunden: Ein Tippfehler träfe hier den falschen Verein.
+                    $unconfirmed = isset($byMemberNo[$memberNo]) && ($c['member_no_fixed'] ?? true) === false;
+                    $warnings[] = ['row' => $n, 'code' => $unconfirmed ? 'renamed_unconfirmed' : 'renamed', 'detail' => $c['name'] . ' → ' . $name];
                 }
             }
             // Ein Name, der Kürzel oder Alias eines anderen Vereins ist, zieht dessen Spieler mit diesem Text

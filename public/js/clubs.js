@@ -20,6 +20,7 @@ const SKIP_TEXT = {
 
 const WARN_TEXT = {
   renamed: (d) => `umbenannt: ${d}`,
+  renamed_unconfirmed: (d) => `umbenannt: ${d}. Achtung, die Vereinsnummer wurde von Hand eingetragen: Ist es wirklich derselbe Verein? Sonst abbrechen und die Nummer berichtigen`,
   member_no_derived: (d) => `DBV-Nummer aus Vereinsnummer gebildet: ${d}`,
   alias_conflict: (d) => `Alias „${d}“ gehört schon einem anderen Verein, nicht übernommen`,
   linked_by_name: (d) => `über den Namen mit „${d}“ verknüpft`,

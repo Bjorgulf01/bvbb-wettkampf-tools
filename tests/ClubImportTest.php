@@ -155,6 +155,14 @@ return [
         $p2 = ClubImport::plan([$row(), $row(['verein_nr' => '71', 'dbv_nr' => null, 'name' => 'TSV  Musterstadt'])], []);
         assertSame([['row' => 2, 'reason' => 'duplicate_name']], $p2['skipped']);
     },
+    'plan: Umbenennung über eine von Hand eingetragene Nummer warnt gesondert' => function () use ($row, $club, $codes): void {
+        $unconfirmed = ClubImport::plan([$row()], [$club(['member_no_fixed' => false])]);
+        assertSame(['renamed_unconfirmed'], $codes($unconfirmed['warnings']));
+        assertSame('SV Altname → TSV Musterstadt', $unconfirmed['warnings'][0]['detail']);
+        assertSame(['renamed'], $codes(ClubImport::plan([$row()], [$club(['member_no_fixed' => true])])['warnings']));
+        $linked = ClubImport::plan([$row(['name' => 'Altname'])], [$club(['member_no' => null, 'member_no_fixed' => false])]);
+        assertSame(['linked_by_name', 'renamed'], $codes($linked['warnings']), 'über den Namen gefunden, die Nummer kommt aus der Datei');
+    },
     'plan: Umbenennung auf den Namen eines anderen Vereins' => function () use ($row, $club): void {
         $existing = [$club(), $club(['id' => 2, 'member_no' => '08-0050', 'name' => 'BC Andere', 'short' => '', 'aliases' => []])];
         $p = ClubImport::plan([$row(['name' => 'BC Andere'])], $existing);

@@ -64,6 +64,12 @@ final class ClubRepo
         return (int) $this->pdo->lastInsertId();
     }
 
+    /** Sperrt alle Vereine bis zum Ende der Transaktion, damit der Import keinen veralteten Stand bestätigt. */
+    public function lockAll(): void
+    {
+        $this->pdo->query('SELECT id FROM clubs FOR UPDATE')->fetchAll();
+    }
+
     /** Vom Import bestätigte Vereinsnummer oder null. Der Verein bleibt bis zum Ende der Transaktion gesperrt. */
     public function lockFixedMemberNo(int $id): ?string
     {

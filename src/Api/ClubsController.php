@@ -133,6 +133,7 @@ final class ClubsController
      */
     private function applyImport(array $clean, ?int $userId): array
     {
+        $this->clubs->lockAll();
         $plan = ClubImport::plan($clean, $this->clubs->all());
         $before = $this->clubIdsOfPlayers();
         foreach ($plan['unchanged_ids'] as $id) {

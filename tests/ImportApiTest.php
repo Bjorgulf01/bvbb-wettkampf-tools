@@ -560,6 +560,15 @@ return [
         assertSame(['error' => 'duplicate_member_no', 'fields' => ['clubs.1.member_no']], $res->body);
         assertSame('SVBB', $env->pdo->query('SELECT short FROM clubs WHERE id = 1')->fetchColumn(), 'alles zurückgerollt');
     },
+    'ClubRepo: nur eine vom Import bestätigte Nummer gilt als fest' => function () use ($setup): void {
+        $env = $setup();
+        $repo = new App\Repo\ClubRepo($env->pdo);
+        assertSame(null, $repo->lockFixedMemberNo(1), 'von Hand eingetragen');
+        $repo->confirmImported(1);
+        assertSame('01-001', $repo->lockFixedMemberNo(1));
+        $repo->confirmImported(3);
+        assertSame(null, $repo->lockFixedMemberNo(3), 'ohne Nummer');
+    },
     'Import mit zu vielen Zeilen: 413' => function () use ($setup, $send): void {
         [$router, $token] = $setup()->as('kaderpflege');
         $rows = array_fill(0, 3001, ['last_name' => 'A', 'first_name' => 'B']);
