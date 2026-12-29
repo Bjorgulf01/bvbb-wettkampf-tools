@@ -25,7 +25,7 @@ Stand: offen · in Prüfung · eingeplant (mit Verweis auf Plan oder Etappe) · 
 | Import aus Spond (Turniere, Lehrgänge, Anmeldungen) | Schnittstelle | offen, nach Etappe 2 | hier |
 | Abgleich Kaderliste mit nuLiga-Spielerkader | Schnittstelle | offen, nach Task 9b | hier, `beispieldaten/README.md` |
 | Spieler-ID aus nuLiga | Schnittstelle | teilweise eingeplant (Feld von Hand in Etappe 2) | hier, `claude/design-turnierabrechnung-etappe-2.md` 8.14 |
-| Schulbefreiungen automatisch | Kader | eingeplant, Entwurf und Plan vom 28.12.2026 | `superpowers/specs/2026-12-28-schulbefreiungen-design.md` |
+| Schulbefreiungen automatisch | Kader | umgesetzt mit Version 1.8.0 (28.12.2026), lokal abgenommen am 29.12.2026 | `superpowers/specs/2026-12-28-schulbefreiungen-design.md` |
 | Bereiche für Verwaltung und Trainer/Athleten trennen (Kacheln nach Freigabe) | Oberfläche | offen, später | hier |
 
 Reihenfolge laut Torsten (26.11.2026): Alle Kader-Ideen kommen erst nach der Turnierabrechnung (Etappe 2). Die Oberfläche wird neu geordnet, wenn es mehr Funktionen gibt. **Geändert am 27.12.2026 (Torsten):** Stufe 2c der Turnierabrechnung ist zurückgestellt, die Turnierplanung kommt davor.
