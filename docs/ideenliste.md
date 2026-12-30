@@ -11,7 +11,7 @@ Stand: offen · in Prüfung · eingeplant (mit Verweis auf Plan oder Etappe) · 
 | Entwicklungsumgebung: Editor statt nur Terminal | Entwicklung | in Prüfung (VS Code auf dem PC installiert) | hier |
 | Weg B: automatisch zusammenführen | Entwicklung | offen, vorgemerkt | `claude/entwicklungsablauf-design.md` |
 | Auslieferung per SSH samt Datenbank automatisieren | Entwicklung | wartet auf den SSH-Zugang (etwa Anfang Januar 2027) | hier, später `claude/design-auslieferung-ssh.md` |
-| Turnierabrechnung | Fachlich | Etappe 2: Stufen 2a und 2b fertig, 2c geklärt und geplant (28.12.2026) | `claude/design-turnierabrechnung-etappe-2.md`, `claude/umsetzungsplan-turnierabrechnung-2a.md` |
+| Turnierabrechnung | Fachlich | Etappe 2 fertig: Stufen 2a, 2b und 2c umgesetzt, 2c mit Version 1.9.0 abgenommen am 30.12.2026 | `claude/design-turnierabrechnung-etappe-2.md`, `claude/umsetzungsplan-turnierabrechnung-2a.md` |
 | E-Mail an Betreuer im Turnierablauf (Benachrichtigung, Erinnerung) | Fachlich | offen, nach dem ersten Schritt von Etappe 2 | hier |
 | Vier-Augen-Prinzip bei der Prüfung | Fachlich | offen, vorerst nicht nötig | hier |
 | NADA und Sportmedizin | Fachlich | offen, später | `entwurf.md` Abschnitt 7.5 |
@@ -87,7 +87,7 @@ Reihenfolge laut Torsten (26.11.2026): Alle Kader-Ideen kommen erst nach der Tur
 
 **Hinweis 26.11.2026:** Lehrgänge sind rechnerisch fast wie Turniere. Das Datenmodell sieht deshalb eine Veranstaltungsart (Turnier, Lehrgang, Sichtung) vor, damit Lehrgänge später ohne Umbau dazukommen.
 
-**Nächster Schritt:** 2a und 2b sind umgesetzt. Stufe 2c war zurückgestellt (27.12.2026), die offenen Punkte sind am 28.12.2026 mit Torsten geklärt (Entwurf, Abschnitt 8.15). Plan: `superpowers/plans/2026-12-28-turnierabrechnung-2c.md`.
+**Nächster Schritt:** 2a und 2b sind umgesetzt. Stufe 2c war zurückgestellt (27.12.2026), die offenen Punkte sind am 28.12.2026 mit Torsten geklärt (Entwurf, Abschnitt 8.15). Plan: `superpowers/plans/2026-12-28-turnierabrechnung-2c.md`. Umgesetzt mit Version 1.9.0, abgenommen am 30.12.2026.
 
 ### E-Mail an Betreuer im Turnierablauf
 
